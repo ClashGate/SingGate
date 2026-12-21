@@ -125,3 +125,60 @@ func TestBridgePairSSOAndSubscription(t *testing.T) {
 		t.Fatal("orphan import")
 	}
 }
+
+func TestBridgeOpensOnlyNativeMembers(t *testing.T) {
+	anchor, _, _, _ := setupTestServer(t)
+	target, _, _, _ := setupTestServer(t)
+	anchor.httpsMode, target.httpsMode = true, true
+	const p = "https://requester.example.org"
+	const a = "https://anchor.example.org"
+	const b = "https://other.example.org"
+	key := strings.Repeat("a", 64)
+	out, in := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	anchor.cluster.transport = localPeers{"other.example.org": target}
+	if err := anchor.savePeersLocked([]peerRecord{{Origin: b, IncomingHash: digestKey(in), Outgoing: out}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.savePeersLocked([]peerRecord{{Origin: a, IncomingHash: digestKey(out), Outgoing: in}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal([]bridgeLink{{Origin: p, Key: key}})
+	if err := config.AtomicWrite(anchor.bridgePath(), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	request := func(action, member string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", a+"/api/bridge/v1/"+action, nil)
+		r.Header.Set("Authorization", "Bearer "+key)
+		r.Header.Set("X-Bridge-Origin", p)
+		r.Header.Set("X-Bridge-Product", "clashgate")
+		r.Header.Set("X-Bridge-Member", member)
+		w := httptest.NewRecorder()
+		anchor.ServeHTTP(w, r)
+		return w
+	}
+	var view bridgeReply
+	w := request("members", "")
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &view) != nil || len(view.Members) != 1 || view.Members[0] != b || len(view.Nodes) != 0 {
+		t.Fatal("directory should expose the native member and no node data")
+	}
+	if request("member-sso", "https://not-enrolled.example.org").Code != 403 || request("sync-config", b).Code != 403 {
+		t.Fatal("request escaped native membership or login scope")
+	}
+	w = request("member-sso", b)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &view) != nil || !isMemberLogin(view.URL, b) {
+		t.Fatalf("native member open: %d", w.Code)
+	}
+	for _, want := range []string{"/", "/login"} {
+		w := httptest.NewRecorder()
+		target.ServeHTTP(w, httptest.NewRequest("GET", view.URL, nil))
+		if w.Header().Get("Location") != want {
+			t.Fatalf("ticket returned %s, expected %s", w.Header().Get("Location"), want)
+		}
+	}
+	if err := anchor.savePeersLocked(nil); err != nil {
+		t.Fatal(err)
+	}
+	if request("member-sso", b).Code != 403 {
+		t.Fatal("removed member still opens")
+	}
+}

@@ -24,6 +24,7 @@ const bridgeLimit = 32
 const bridgePrefix = "bridge:"
 const bridgeMaxJSON = 256 << 10
 
+var bridgeMemberToken = regexp.MustCompile(`^[A-Za-z0-9_-]{32,96}$`)
 var bridgeUUID = regexp.MustCompile("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 
 type bridgeLink struct {
@@ -54,6 +55,7 @@ type bridgeReply struct {
 	Members []string     `json:"members"`
 	Nodes   []bridgeNode `json:"nodes"`
 	Token   string       `json:"token,omitempty"`
+	URL     string       `json:"url,omitempty"`
 }
 
 func (s *Server) bridgePath() string { return filepath.Join(s.paths.Root, "bridge.json") }
@@ -147,16 +149,64 @@ func (s *Server) bridgeSnapshot() (bridgeReply, error) {
 		}
 		res.Nodes = append(res.Nodes, row)
 	}
-	s.cluster.Lock()
-	peers, e := s.peersLocked()
-	s.cluster.Unlock()
-	if e != nil {
-		return bridgeReply{}, e
+	members, err := s.bridgeMemberOrigins()
+	if err != nil {
+		return bridgeReply{}, err
 	}
-	for _, p := range peers {
-		res.Members = append(res.Members, p.Origin)
-	}
+	res.Members = members
 	return res, nil
+}
+
+// Only the anchor's own native links are exported. Existing bridge links
+// must never expand what another cluster member is allowed to introduce.
+func (s *Server) bridgeMemberOrigins() ([]string, error) {
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
+	peers, err := s.peersLocked()
+	if err != nil {
+		return nil, err
+	}
+	members := make([]string, 0, len(peers))
+	for _, p := range peers {
+		if !p.LegacyLimited {
+			members = append(members, p.Origin)
+		}
+	}
+	return members, nil
+}
+
+func (s *Server) bridgeAuthorized(origin, key string) bool {
+	s.bridge.Lock()
+	defer s.bridge.Unlock()
+	links, err := s.readBridge()
+	i := findBridge(links, origin)
+	return err == nil && i >= 0 && config.ConstantTimeEqual(links[i].Key, key)
+}
+
+func (s *Server) bridgeNativeLogin(ctx context.Context, supplied string) (string, error) {
+	target, err := peerOrigin(supplied)
+	if err != nil || target != supplied {
+		return "", errPeer
+	}
+	members, err := s.bridgeMemberOrigins()
+	if err != nil || !slices.Contains(members, target) {
+		return "", errPeer
+	}
+	login, err := s.openPeerSSO(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	members, err = s.bridgeMemberOrigins()
+	if err != nil || !slices.Contains(members, target) {
+		return "", errPeer
+	}
+	return login, nil
+}
+
+func isMemberLogin(raw, target string) bool {
+	const prefix = "/cluster-login?token="
+	t, ok := strings.CutPrefix(raw, target+prefix)
+	return ok && bridgeMemberToken.MatchString(t)
 }
 
 func (s *Server) peerBridge(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +216,7 @@ func (s *Server) peerBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := r.PathValue("action")
-	if action != "snapshot" && action != "sso" {
+	if action != "snapshot" && action != "sso" && action != "members" && action != "member-sso" {
 		fail()
 		return
 	}
@@ -206,18 +256,18 @@ func (s *Server) peerBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.bridge.Unlock()
-	out, err := s.bridgeSnapshot()
-	if err != nil {
-		fail()
-		return
+	out := bridgeReply{Product: "singgate", Version: version.Version}
+	switch action {
+	case "members":
+		out.Nodes = []bridgeNode{}
+		out.Members, err = s.bridgeMemberOrigins()
+	case "member-sso":
+		out.URL, err = s.bridgeNativeLogin(r.Context(), r.Header.Get("X-Bridge-Member"))
+	default:
+		out, err = s.bridgeSnapshot()
 	}
-	s.bridge.Lock()
-	links, err = s.readBridge()
-	i = findBridge(links, origin)
-	authorized := err == nil && i >= 0 && config.ConstantTimeEqual(links[i].Key, key)
-	s.bridge.Unlock()
 	raw, e := json.Marshal(out)
-	if !authorized || e != nil || len(raw) > bridgeMaxJSON {
+	if err != nil || !s.bridgeAuthorized(origin, key) || e != nil || len(raw) > bridgeMaxJSON {
 		fail()
 		return
 	}
@@ -250,7 +300,7 @@ func (s *Server) bridgeLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", 303)
 }
 
-func (s *Server) callBridge(ctx context.Context, link bridgeLink, action string) (bridgeReply, error) {
+func (s *Server) callBridge(ctx context.Context, link bridgeLink, action, member string) (bridgeReply, error) {
 	var out bridgeReply
 	st, e := config.LoadState(s.paths)
 	origin, e2 := peerOrigin(config.PanelBaseURL(st.Settings))
@@ -264,6 +314,9 @@ func (s *Server) callBridge(ctx context.Context, link bridgeLink, action string)
 	req.Header.Set("Authorization", "Bearer "+link.Key)
 	req.Header.Set("X-Bridge-Origin", origin)
 	req.Header.Set("X-Bridge-Product", "singgate")
+	if member != "" {
+		req.Header.Set("X-Bridge-Member", member)
+	}
 	var tr http.RoundTripper = &http.Transport{DialContext: peerDial(st.Settings), TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, DisableCompression: true, DisableKeepAlives: true, MaxResponseHeaderBytes: 8192}
 	if s.cluster.transport != nil {
 		tr = s.cluster.transport
@@ -288,7 +341,7 @@ func (s *Server) manageBridge(w http.ResponseWriter, r *http.Request, _ string, 
 		fail()
 		return
 	}
-	var q struct{ Action, Origin, Key, Name string }
+	var q struct{ Action, Origin, Key, Name, Member string }
 	if status, _ := s.decodeJSONBody(r, &q); status != 0 {
 		fail()
 		return
@@ -384,8 +437,19 @@ func (s *Server) manageBridge(w http.ResponseWriter, r *http.Request, _ string, 
 	link := links[i]
 	s.bridge.Unlock()
 	action := "snapshot"
-	if q.Action == "open" {
+	var member string
+	switch q.Action {
+	case "open":
 		action = "sso"
+	case "members":
+		action = "members"
+	case "open-member":
+		member, e = peerOrigin(q.Member)
+		if e != nil || member == own || member == origin {
+			fail()
+			return
+		}
+		action = "member-sso"
 	}
 	if q.Action == "unimport" {
 		if s.updateBridgeSubscription(link, q.Name, nil) != nil {
@@ -395,13 +459,21 @@ func (s *Server) manageBridge(w http.ResponseWriter, r *http.Request, _ string, 
 		s.writeJSON(w, r, 200, map[string]bool{"ok": true})
 		return
 	}
-	if q.Action != "open" && q.Action != "read" && q.Action != "import" {
+	if q.Action != "open" && q.Action != "read" && q.Action != "import" && q.Action != "members" && q.Action != "open-member" {
 		fail()
 		return
 	}
-	reply, e := s.callBridge(r.Context(), link, action)
-	if e != nil {
+	reply, e := s.callBridge(r.Context(), link, action, member)
+	if e != nil || !s.bridgeAuthorized(origin, link.Key) {
 		fail()
+		return
+	}
+	if q.Action == "open-member" {
+		if !isMemberLogin(reply.URL, member) {
+			fail()
+			return
+		}
+		s.writeJSON(w, r, 200, map[string]any{"ok": true, "url": reply.URL})
 		return
 	}
 	if q.Action == "open" {

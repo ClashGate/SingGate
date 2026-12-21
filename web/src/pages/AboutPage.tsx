@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.20',
+    zh: '一次对接，自动显示对方集群成员并支持免登。',
+    en: 'Connect once to discover and open other members of the linked cluster.',
+  },
+  {
     v: '0.19',
     zh: '集群支持与 ClashGate 双向对接、免登录打开及兼容节点导入。',
     en: 'Added two-way ClashGate connections, quick sign-in, and import of compatible nodes.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.13',
     zh: '集群新增共享集群入站（防多跳直连）与 <host>|Cluster 分流出站、一键同步入站/出站/分流配置到成员，以及基于 SSH TOFU 的一键远程部署新服务器。',
     en: 'Shared cluster inbound (direct exit, no multi-hop loops), <host>|Cluster routing exits, one-click portable config sync to members, and SSH TOFU one-click remote VPS deployment.',
-  },
-  {
-    v: '0.12',
-    zh: '集群新增 SSO 免密快捷打开成员面板（退出/移除立即失效）、远程一键升级成员，以及成员节点分享链接复制与一键导入/移出本机客户端订阅。',
-    en: 'Cluster SSO quick-open (revoked on leave/remove), remote member upgrade, share link copy, and one-click member node import/removal for local client subscriptions.',
   },
 ]
 

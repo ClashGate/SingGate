@@ -3,7 +3,7 @@ import type { LangCode } from './types'
 const STORAGE_KEY = 'singgate_lang'
 
 export const EN_UI: Record<string, string> = {
-  '添加发现的成员': 'Add discovered member',
+  '只对接一台面板，其余集群成员会自动显示，可直接免登。': 'Connect one panel to discover and open its other cluster members without signing in.',
   '不兼容': 'Incompatible',
   '导入订阅': 'Import into subscription',
   '解除对接': 'Disconnect',
