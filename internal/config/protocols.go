@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,13 +34,14 @@ var (
 	}
 
 	DefaultNodeNames = map[ProtocolKind]string{
-		ProtoHysteria2: "Hysteria2",
-		ProtoTUIC:      "TUIC",
-		ProtoAnyTLS:    "AnyTLS",
-		ProtoNaive:     "NaiveProxy",
-		ProtoSnell:     "Snell",
+		ProtoHysteria2:        "Hysteria2",
+		ProtoTUIC:             "TUIC",
+		ProtoAnyTLS:           "AnyTLS",
+		ProtoNaive:            "NaiveProxy",
+		ProtoSnell:            "Snell",
 		ProtoShadowTLS:        "ShadowTLS",
 		ProtoVMessHTTPUpgrade: "VMess-HTTPUpgrade",
+		ProtoVMessWS:          "VMess-WS",
 		ProtoShadowsocks:      "Shadowsocks",
 		ProtoMixed:            "Mixed",
 	}
@@ -52,6 +54,7 @@ var (
 		ProtoSnell:            "Snell v6",
 		ProtoShadowTLS:        "ShadowTLS v3",
 		ProtoVMessHTTPUpgrade: "VMess + HTTPUpgrade",
+		ProtoVMessWS:          "VMess + WS (legacy)",
 		ProtoShadowsocks:      "Shadowsocks",
 		ProtoMixed:            "Mixed",
 	}
@@ -276,10 +279,31 @@ type AddInboundInput struct {
 // BuildInbound validates input, allocates a port if blank, and generates a new Inbound with secure defaults.
 func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos []string) bool) (Inbound, error) {
 	kind := ProtocolKind(strings.ToLower(strings.TrimSpace(in.Kind)))
-	if !IsSupportedProtocol(kind) {
+	if !IsSupportedProtocol(kind) || kind == ProtoVMessWS {
 		return Inbound{}, NewValidationError("invalid_protocol", nil)
 	}
+	return configureInbound(in, st, Inbound{Kind: kind}, portCheck)
+}
 
+// UpdateInbound changes managed settings without replacing the node or its credentials.
+func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port int, protos []string) bool) (Inbound, error) {
+	current := st.Inbounds[index]
+	if !IsSupportedProtocol(current.Kind) || (in.Kind != "" && ProtocolKind(in.Kind) != current.Kind) {
+		return Inbound{}, NewValidationError("invalid_protocol", nil)
+	}
+	if strings.TrimSpace(in.Name) == "" {
+		in.Name = current.Name
+	}
+	if strings.TrimSpace(in.Port) == "" {
+		in.Port = strconv.Itoa(current.Port)
+	}
+	st.Inbounds = slices.Delete(slices.Clone(st.Inbounds), index, index+1)
+	return configureInbound(in, st, current, portCheck)
+}
+
+func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(port int, protos []string) bool) (Inbound, error) {
+	kind := inb.Kind
+	creating := inb.ID == ""
 	usedPorts := UsedPorts(st)
 	livePorts := make(map[int]bool, len(st.Live))
 	for _, n := range st.Live {
@@ -334,53 +358,37 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 		return Inbound{}, NewValidationError("duplicate_node_name", map[string]any{"name": name})
 	}
 
-	inb := Inbound{
-		ID:      TokenHex(6),
-		Kind:    kind,
-		Name:    name,
-		Port:    port,
-		Created: time.Now().Unix(),
-	}
+	inb.Name, inb.Port = name, port
 
 	switch kind {
-	case ProtoHysteria2:
-		inb.Password = TokenURLSafe(18)
 	case ProtoTUIC:
 		cc := strings.TrimSpace(in.CongestionControl)
 		if cc != "bbr" && cc != "cubic" && cc != "new_reno" {
 			cc = "bbr"
 		}
-		inb.UUID = NewUUIDv4()
-		inb.Password = TokenURLSafe(18)
 		inb.CongestionControl = cc
-	case ProtoAnyTLS:
-		inb.Password = TokenURLSafe(18)
-		inb.PaddingScheme = RandomAnyTLSPadding()
-		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
-	case ProtoNaive:
-		inb.Username = "u" + TokenHex(5)
-		inb.Password = TokenURLSafe(18)
-	case ProtoSnell:
-		inb.PSK = TokenURLSafe(18)
 	case ProtoShadowTLS:
 		sni := NormalizeHost(in.SNI)
 		if sni == "" {
-			sni = ShadowTLSSNIPool[cryptoRandInt(0, len(ShadowTLSSNIPool)-1)]
+			sni = inb.SNI
+			if creating {
+				sni = ShadowTLSSNIPool[cryptoRandInt(0, len(ShadowTLSSNIPool)-1)]
+			}
 		} else if !IsValidDomain(sni, false) {
 			return Inbound{}, NewValidationError("invalid_sni", nil)
 		}
-		inb.Password = TokenURLSafe(18)
-		inb.InnerPassword = TokenURLSafe(24)
 		inb.SNI = sni
-		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
-	case ProtoVMessHTTPUpgrade:
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 		wsHost := NormalizeHost(in.WSHost)
 		if wsHost != "" && !IsValidDomain(wsHost, false) && !IsIP(wsHost) {
 			return Inbound{}, NewValidationError("invalid_ws_host", nil)
 		}
 		wsPath := strings.TrimSpace(in.WSPath)
 		if wsPath == "" {
-			wsPath = "/" + TokenHex(6)
+			wsPath = inb.WSPath
+			if creating {
+				wsPath = "/" + TokenHex(6)
+			}
 		} else {
 			normPath, ok := NormalizeWSPath(wsPath)
 			if !ok {
@@ -388,14 +396,37 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 			}
 			wsPath = normPath
 		}
-		inb.UUID = NewUUIDv4()
 		inb.WSHost = wsHost
 		inb.WSPath = wsPath
+	}
+	if !creating {
+		return inb, nil
+	}
+
+	inb.ID, inb.Created = TokenHex(6), time.Now().Unix()
+	switch kind {
+	case ProtoHysteria2:
+		inb.Password = TokenURLSafe(18)
+	case ProtoTUIC:
+		inb.UUID = NewUUIDv4()
+		inb.Password = TokenURLSafe(18)
+	case ProtoAnyTLS:
+		inb.Password = TokenURLSafe(18)
+		inb.PaddingScheme = RandomAnyTLSPadding()
+		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+	case ProtoNaive, ProtoMixed:
+		inb.Username = "u" + TokenHex(5)
+		inb.Password = TokenURLSafe(18)
+	case ProtoSnell:
+		inb.PSK = TokenURLSafe(18)
+	case ProtoShadowTLS:
+		inb.Password = TokenURLSafe(18)
+		inb.InnerPassword = TokenURLSafe(24)
+		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+	case ProtoVMessHTTPUpgrade:
+		inb.UUID = NewUUIDv4()
 		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
 	case ProtoShadowsocks:
-		inb.Password = TokenURLSafe(18)
-	case ProtoMixed:
-		inb.Username = "u" + TokenHex(5)
 		inb.Password = TokenURLSafe(18)
 	}
 	return inb, nil
@@ -436,7 +467,7 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 		if cp.ClientFingerprint == "" {
 			cp.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
 		}
-	case ProtoVMessHTTPUpgrade:
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 		cp.UUID = NewUUIDv4()
 		if cp.WSPath == "" {
 			cp.WSPath = "/" + TokenHex(6)
@@ -546,7 +577,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		q.Set("plugin", pluginVal)
 		return fmt.Sprintf("ss://%s@%s:%d/?%s#%s", userInfo, uh, inb.Port, q.Encode(), frag)
 
-	case ProtoVMessHTTPUpgrade:
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 		targetHost := inb.WSHost
 		if targetHost == "" {
 			targetHost = host
@@ -554,6 +585,10 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		wsPath := inb.WSPath
 		if wsPath == "" {
 			wsPath = "/"
+		}
+		transport := "httpupgrade"
+		if inb.Kind == ProtoVMessWS {
+			transport = "ws"
 		}
 		vObj := map[string]string{
 			"v":    "2",
@@ -563,7 +598,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 			"id":   inb.UUID,
 			"aid":  "0",
 			"scy":  "auto",
-			"net":  "httpupgrade",
+			"net":  transport,
 			"type": "none",
 			"host": targetHost,
 			"path": wsPath,
@@ -717,7 +752,7 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 			},
 		}
 
-	case ProtoVMessHTTPUpgrade:
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 		targetHost := inb.WSHost
 		if targetHost == "" {
 			targetHost = host
@@ -729,6 +764,10 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 		fp := inb.ClientFingerprint
 		if fp == "" {
 			fp = "chrome"
+		}
+		transport := map[string]any{"type": "httpupgrade", "host": targetHost, "path": wsPath}
+		if inb.Kind == ProtoVMessWS {
+			transport = map[string]any{"type": "ws", "path": wsPath, "headers": map[string]any{"Host": targetHost}}
 		}
 		return []map[string]any{{
 			"type":        "vmess",
@@ -746,11 +785,7 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 					"fingerprint": fp,
 				},
 			},
-			"transport": map[string]any{
-				"type": "httpupgrade",
-				"host": targetHost,
-				"path": wsPath,
-			},
+			"transport": transport,
 		}}
 
 	case ProtoShadowsocks:

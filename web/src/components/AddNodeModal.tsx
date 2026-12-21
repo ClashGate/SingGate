@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
-import type { ProtocolKind } from '../lib/types'
+import type { InboundView, ProtocolKind } from '../lib/types'
 
 export interface AddNodePayload {
   kind: ProtocolKind
@@ -16,6 +16,7 @@ export interface AddNodePayload {
 
 interface AddNodeModalProps {
   open: boolean
+  node?: InboundView
   busy: boolean
   t: (k: string, params?: Record<string, string | number>) => string
   onClose: () => void
@@ -34,14 +35,14 @@ const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string 
   { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
 ]
 
-export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalProps) {
-  const [kind, setKind] = useState<ProtocolKind>('hysteria2')
-  const [name, setName] = useState('Hysteria2')
-  const [port, setPort] = useState('')
-  const [tuicCC, setTuicCC] = useState('bbr')
-  const [sni, setSni] = useState('')
-  const [wsHost, setWsHost] = useState('')
-  const [wsPath, setWsPath] = useState('')
+export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNodeModalProps) {
+  const [kind, setKind] = useState<ProtocolKind>(node?.kind ?? 'hysteria2')
+  const [name, setName] = useState(node?.name ?? 'Hysteria2')
+  const [port, setPort] = useState(node ? String(node.port) : '')
+  const [tuicCC, setTuicCC] = useState(node?.congestion_control ?? 'bbr')
+  const [sni, setSni] = useState(node?.sni ?? '')
+  const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
+  const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
   const reqIdRef = useRef('')
 
   const current = PROTOCOLS.find((p) => p.kind === kind) ?? PROTOCOLS[0]
@@ -89,7 +90,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
     }
     const ok = await onSubmit({
       kind,
-      name: name.trim() || current.defaultName,
+      name: name.trim() || node?.name || current.defaultName,
       port: port.trim(),
       tuic_cc: tuicCC,
       sni: sni.trim(),
@@ -109,9 +110,9 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
   }
 
   return (
-    <Modal open={open} title={t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
+    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
+        {node ? <p className="text-sm">{node.kind_label}</p> : <div>
           <label className="block text-xs font-medium mb-2" style={{ color: 'var(--sg-text-secondary)' }}>
             {t('协议类型')}
           </label>
@@ -148,7 +149,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
           <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
             {currentDesc}
           </p>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -175,7 +176,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
               inputMode="numeric"
               value={port}
               onChange={(e) => setPort(e.target.value)}
-              placeholder={t('留空随机端口')}
+              placeholder={node ? String(node.port) : t('留空随机端口')}
               className="sg-input w-full h-10 px-3 text-sm font-mono tabular-nums"
             />
           </div>
@@ -210,17 +211,17 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
               type="text"
               value={sni}
               onChange={(e) => setSni(e.target.value)}
-              placeholder={t('留空随机（如 www.microsoft.com）')}
+              placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')}
               className="sg-input w-full h-10 px-3 text-sm font-mono"
             />
           </div>
         )}
 
-        {kind === 'vmess-httpupgrade' && (
+        {(kind === 'vmess-httpupgrade' || kind === 'vmess-ws') && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ws-host" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('CDN / HTTPUpgrade Host（可选）')}
+                {kind === 'vmess-ws' ? 'CDN / WebSocket Host' : t('CDN / HTTPUpgrade Host（可选）')}
               </label>
               <input
                 id="ws-host"
@@ -234,7 +235,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
             </div>
             <div>
               <label htmlFor="ws-path" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('HTTPUpgrade 路径（可选）')}
+                {kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')}
               </label>
               <input
                 id="ws-path"
@@ -242,7 +243,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
                 type="text"
                 value={wsPath}
                 onChange={(e) => setWsPath(e.target.value)}
-                placeholder={t('留空自动生成随机路径')}
+                placeholder={node?.ws_path || t('留空自动生成随机路径')}
                 className="sg-input w-full h-10 px-3 text-sm font-mono"
               />
             </div>
@@ -255,7 +256,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
           </button>
           <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-md">
             {busy && <Spinner size={14} />}
-            {busy ? t('正在添加…') : t('添加入站节点')}
+            {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}
           </button>
         </div>
       </form>

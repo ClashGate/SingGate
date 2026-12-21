@@ -391,6 +391,8 @@ export const EN_UI: Record<string, string> = {
   '确认新密码': 'Confirm new password',
   '请再次输入新密码': 'Re-enter new password',
   '保存中…': 'Saving…',
+  '编辑节点': 'Edit node',
+  '保存节点草稿': 'Save node draft',
   '确认修改': 'Save password',
   '外观皮肤': 'Appearance',
   '仅改变面板外观，保存在当前浏览器': 'Stored locally in this browser',
@@ -469,6 +471,7 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
     zh: '已添加 {kind} 节点「{name}」（端口 {port}），请点顶部「应用配置」生效',
     en: 'Added {kind} node “{name}” (port {port}). Click “Apply config” at the top to activate.',
   },
+  inbound_edited: { zh: '已保存节点「{name}」的草稿，请点顶部「应用配置」生效', en: 'Saved the draft for “{name}”. Click “Apply config” to activate.' },
   inbound_deleted: {
     zh: '已标记删除节点「{name}」，请点顶部「应用配置」生效',
     en: 'Marked node “{name}” for deletion. Click “Apply config” at the top to activate.',

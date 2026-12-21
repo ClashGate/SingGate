@@ -236,7 +236,12 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			CFToken:    st.Settings.CFToken,
 			AutoUpdate: st.Settings.AutoUpdate,
 			MCPEnabled: st.Settings.MCPEnabled,
-			MCPToken:   func() string { if st.Settings.MCPEnabled { return st.Settings.MCPToken }; return "" }(),
+			MCPToken: func() string {
+				if st.Settings.MCPEnabled {
+					return st.Settings.MCPToken
+				}
+				return ""
+			}(),
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,
@@ -415,17 +420,24 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ st
 	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", []byte(text), "no-store")
 }
 
+type inboundInput struct {
+	Kind              string `json:"kind"`
+	Name              string `json:"name"`
+	Port              string `json:"port"`
+	CongestionControl string `json:"tuic_cc"`
+	SNI               string `json:"sni"`
+	WSHost            string `json:"ws_host"`
+	WSPath            string `json:"ws_path"`
+	ReqID             string `json:"req_id"`
+}
+
+func (b inboundInput) settings() config.AddInboundInput {
+	return config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
+		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath}
+}
+
 func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	var body struct {
-		Kind              string `json:"kind"`
-		Name              string `json:"name"`
-		Port              string `json:"port"`
-		CongestionControl string `json:"tuic_cc"`
-		SNI               string `json:"sni"`
-		WSHost            string `json:"ws_host"`
-		WSPath            string `json:"ws_path"`
-		ReqID             string `json:"req_id"`
-	}
+	var body inboundInput
 	if status, code := s.decodeJSONBody(r, &body); status != 0 {
 		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
 		return
@@ -457,15 +469,7 @@ func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ stri
 		return
 	}
 
-	inb, err := config.BuildInbound(config.AddInboundInput{
-		Kind:              body.Kind,
-		Name:              body.Name,
-		Port:              body.Port,
-		CongestionControl: body.CongestionControl,
-		SNI:               body.SNI,
-		WSHost:            body.WSHost,
-		WSPath:            body.WSPath,
-	}, st, s.ops.PortIsAvailable)
+	inb, err := config.BuildInbound(body.settings(), st, s.ops.PortIsAvailable)
 	if err != nil {
 		s.stateMu.Unlock()
 		var ve *config.ValidationError
@@ -493,6 +497,48 @@ func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ stri
 		"name": inb.Name,
 		"port": inb.Port,
 	}, "", sess.CSRF)
+}
+
+func (s *Server) handleEditInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	var body inboundInput
+	if status, code := s.decodeJSONBody(r, &body); status != 0 {
+		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
+		return
+	}
+	s.stateMu.Lock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
+		return
+	}
+	for i, n := range st.Inbounds {
+		if n.ID != r.PathValue("id") {
+			continue
+		}
+		edited, err := config.UpdateInbound(body.settings(), st, i, s.ops.PortIsAvailable)
+		if err != nil {
+			s.stateMu.Unlock()
+			var ve *config.ValidationError
+			if errors.As(err, &ve) {
+				s.respondMutation(w, r, false, ve.Code, ve.Params, "", sess.CSRF)
+				return
+			}
+			s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
+			return
+		}
+		st.Inbounds[i] = edited
+		err = config.SaveState(s.paths, st)
+		s.stateMu.Unlock()
+		if err != nil {
+			s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
+			return
+		}
+		s.respondMutation(w, r, true, CodeInboundEdited, map[string]any{"name": edited.Name}, "", sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+	s.respondMutation(w, r, false, CodeInboundNotFound, nil, "", sess.CSRF)
 }
 
 func (s *Server) handleDeleteInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {

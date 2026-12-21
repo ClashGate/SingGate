@@ -23,6 +23,7 @@ const (
 	CodeInvalidWSPath      = "invalid_ws_path"
 	CodeInboundNotFound    = "inbound_not_found"
 	CodeInboundAdded       = "inbound_added"
+	CodeInboundEdited      = "inbound_edited"
 	CodeInboundDeleted     = "inbound_deleted"
 	CodeInboundReset       = "inbound_reset"
 	CodeConfigApplied      = "config_applied"
@@ -116,6 +117,7 @@ var AllMessageCodes = []string{
 	CodeInvalidWSPath,
 	CodeInboundNotFound,
 	CodeInboundAdded,
+	CodeInboundEdited,
 	CodeInboundDeleted,
 	CodeInboundReset,
 	CodeConfigApplied,

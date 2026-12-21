@@ -91,7 +91,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.16')
+  const [metaVersion, setMetaVersion] = useState('0.17')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -113,6 +113,7 @@ export function App() {
 
   // Modals
   const [addModalOpen, setAddModalOpen] = useState(false)
+  const [editNode, setEditNode] = useState<InboundView | null>(null)
   const [pwModalOpen, setPwModalOpen] = useState(false)
   const [qrModal, setQrModal] = useState<{ open: boolean; title: string; caption: string; value: string }>({
     open: false,
@@ -203,7 +204,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.16')
+        setMetaVersion(sess.version || '0.17')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -1292,6 +1293,7 @@ export function App() {
                   onCopy={handleCopy}
                   onWarnToast={(msg) => showToast(msg, false)}
                   onOpenAddModal={() => setAddModalOpen(true)}
+                  onOpenEditModal={setEditNode}
                   onOpenNodeQr={(item) =>
                     setQrModal({
                       open: true,
@@ -1350,15 +1352,21 @@ export function App() {
       </div>
 
       {/* Dialogs & Toast */}
-      <AddNodeModal
-        open={addModalOpen}
-        busy={busyKey === 'add-inbound'}
-        t={t}
-        onClose={() => setAddModalOpen(false)}
-        onSubmit={(payload: AddNodePayload) =>
-          runMutation('/api/inbounds', { ...payload }, 'add-inbound')
-        }
-      />
+      {(addModalOpen || editNode) && !state.custom_active && (
+        <AddNodeModal
+          key={editNode?.id ?? 'add'}
+          open
+          node={editNode ?? undefined}
+          busy={busyKey === (editNode ? 'edit-inbound' : 'add-inbound')}
+          t={t}
+          onClose={() => { setAddModalOpen(false); setEditNode(null) }}
+          onSubmit={(payload: AddNodePayload) =>
+            editNode
+              ? runMutation(`/api/inbounds/${encodeURIComponent(editNode.id)}/edit`, { ...payload }, 'edit-inbound')
+              : runMutation('/api/inbounds', { ...payload }, 'add-inbound')
+          }
+        />
+      )}
 
       <PasswordModal
         open={pwModalOpen}

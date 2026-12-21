@@ -22,13 +22,14 @@ const (
 type ProtocolKind string
 
 const (
-	ProtoHysteria2 ProtocolKind = "hysteria2"
-	ProtoTUIC      ProtocolKind = "tuic"
-	ProtoAnyTLS    ProtocolKind = "anytls"
-	ProtoNaive     ProtocolKind = "naive"
-	ProtoSnell     ProtocolKind = "snell"
+	ProtoHysteria2        ProtocolKind = "hysteria2"
+	ProtoTUIC             ProtocolKind = "tuic"
+	ProtoAnyTLS           ProtocolKind = "anytls"
+	ProtoNaive            ProtocolKind = "naive"
+	ProtoSnell            ProtocolKind = "snell"
 	ProtoShadowTLS        ProtocolKind = "shadowtls"
 	ProtoVMessHTTPUpgrade ProtocolKind = "vmess-httpupgrade"
+	ProtoVMessWS          ProtocolKind = "vmess-ws" // v0.10 installations only
 	ProtoShadowsocks      ProtocolKind = "shadowsocks"
 	ProtoMixed            ProtocolKind = "mixed"
 )

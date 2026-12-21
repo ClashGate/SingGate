@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# SingGate v0.16 one-click installer
+# SingGate v0.17 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.17/install.sh | bash
 #
 # Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.16"
+SG_VERSION="0.17"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
@@ -416,7 +416,7 @@ install_binaries() {
     install -m 755 "$LOCAL_BINARY" "$SELF_BIN"
   else
     tmp=$(mktemp -d /tmp/sg-bin.XXXXXX)
-    url="https://github.com/${REPO_SLUG}/releases/latest/download/singgate-linux-${arch}.tar.gz"
+    url="https://github.com/${REPO_SLUG}/releases/download/v${SG_VERSION}/singgate-linux-${arch}.tar.gz"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
       || { rm -rf "$tmp"; die "$(L "下载 SingGate 失败：$url" "Failed to download SingGate: $url")"; }
     local sg_found

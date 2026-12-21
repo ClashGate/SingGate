@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, Code2, Copy, KeyRound, Link2, Plus, QrCode, Trash2 } from 'lucide-react'
+import { Check, Code2, Copy, KeyRound, Link2, Pencil, Plus, QrCode, Trash2 } from 'lucide-react'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
 
@@ -11,6 +11,7 @@ interface NodesPageProps {
   onCopy: (text: string, key: string) => void
   onWarnToast: (msg: string) => void
   onOpenAddModal: () => void
+  onOpenEditModal: (item: InboundView) => void
   onOpenNodeQr: (item: InboundView) => void
   onResetInbound: (item: InboundView) => void
   onDeleteInbound: (item: InboundView) => void
@@ -29,6 +30,7 @@ export function NodesPage({
   onCopy,
   onWarnToast,
   onOpenAddModal,
+  onOpenEditModal,
   onOpenNodeQr,
   onResetInbound,
   onDeleteInbound,
@@ -270,6 +272,15 @@ export function NodesPage({
                       title={t('二维码')}
                     >
                       <QrCode size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busyKey}
+                      onClick={() => onOpenEditModal(item)}
+                      className="sg-btn-secondary sg-btn-sm"
+                    >
+                      <Pencil size={13} />
+                      {t('编辑节点')}
                     </button>
                     {item.can_reset_password && (
                       <button

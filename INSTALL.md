@@ -2,9 +2,7 @@
 
 ## One-click install
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
-```
+Use the installation archive and bundled installer from the same [GitHub Release](https://github.com/ClashGate/SingGate/releases/latest), not the script on a development branch.
 
 ## Manual archive verification
 

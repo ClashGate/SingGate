@@ -7,6 +7,7 @@ export type ProtocolKind =
   | 'snell'
   | 'shadowtls'
   | 'vmess-httpupgrade'
+  | 'vmess-ws'
   | 'shadowsocks'
   | 'mixed'
 export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'

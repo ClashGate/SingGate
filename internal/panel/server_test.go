@@ -287,3 +287,118 @@ func TestPasswordChangeRevokesOtherSessions(t *testing.T) {
 		t.Fatalf("other session should be revoked (401), got %d", rec.Code)
 	}
 }
+
+func TestManagedInboundEditStaysInDraft(t *testing.T) {
+	srv, p, pw, token := setupTestServer(t)
+	cookie, csrf := loginTestUser(t, srv, pw)
+	mutate := func(path, body string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.AddCookie(cookie)
+		req.Header.Set("X-CSRF-Token", csrf)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		var reply struct{ Code string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		return reply.Code
+	}
+	load := func() config.State {
+		t.Helper()
+		st, err := config.LoadState(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	subscription := func() string {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sub/"+token+"/singbox.json", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("subscription: %d", rec.Code)
+		}
+		return rec.Body.String()
+	}
+	if got := mutate("/api/inbounds", `{"kind":"tuic","name":"Second","port":"25555","tuic_cc":"bbr"}`); got != CodeInboundAdded {
+		t.Fatal(got)
+	}
+	if got := mutate("/api/apply", ""); got != CodeConfigApplied {
+		t.Fatal(got)
+	}
+	original := load().Live[1]
+	route := "/api/inbounds/" + original.ID + "/edit"
+	srv.ops.PortIsAvailable = func(p int, _ []string) bool { return p != original.Port }
+	for body, want := range map[string]string{
+		`{"port":"24443"}`:     "port_in_use",
+		`{"name":"Hysteria2"}`: "duplicate_node_name",
+		`{"kind":"anytls"}`:    "invalid_protocol",
+	} {
+		if got := mutate(route, body); got != want {
+			t.Errorf("%s yielded %s, want %s", body, got, want)
+		}
+	}
+	if got := load(); len(config.ComputePending(got)) != 0 {
+		t.Fatal("invalid edits changed the draft")
+	}
+	edit := `{"kind":"tuic","name":"Edited","port":"25555","tuic_cc":"cubic"}`
+	if got := mutate(route, edit); got != CodeInboundEdited {
+		t.Fatal(got)
+	}
+	st := load()
+	n := st.Inbounds[1]
+	if n.ID != original.ID || n.UUID != original.UUID || n.Password != original.Password || n.Created != original.Created ||
+		n.CongestionControl != "cubic" || n.Port != original.Port || n.Name != "Edited" ||
+		st.Live[1].Name != "Second" || len(config.ComputePending(st)) != 1 {
+		t.Fatal("edit did not preserve identity or draft isolation")
+	}
+	if strings.Contains(subscription(), "Edited") {
+		t.Fatal("draft leaked into subscription")
+	}
+	mutate("/api/discard", "")
+	if load().Inbounds[1].Name != "Second" {
+		t.Fatal("discard did not restore live data")
+	}
+	if mutate(route, edit) != CodeInboundEdited || mutate("/api/apply", "") != CodeConfigApplied {
+		t.Fatal("could not apply edit")
+	}
+	if !strings.Contains(subscription(), "Edited") || load().Live[1].UUID != original.UUID {
+		t.Fatal("live subscription or identity was not preserved")
+	}
+}
+
+func TestV010VMessWSStateAndSubscription(t *testing.T) {
+	srv, p, _, token := setupTestServer(t)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy config.Inbound
+	if err := json.Unmarshal([]byte(`{"id":"fedcba987654","kind":"vmess-ws","name":"OldWS","port":24444,"uuid":"11111111-2222-4333-8444-555555555555","ws_host":"vpn.example.com","ws_path":"/legacy"}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	st.Inbounds, st.Live = []config.Inbound{legacy}, []config.Inbound{legacy}
+	if err := config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	st, err = config.LoadState(p)
+	if err != nil || len(st.Live) != 1 || st.Live[0].Kind != config.ProtoVMessWS {
+		t.Fatalf("read v0.10 config: %v", err)
+	}
+	raw, err := config.CompileServerConfig(p, st.Settings, st.Live)
+	if err != nil || !bytes.Contains(raw, []byte(`"type": "ws"`)) || !bytes.Contains(raw, []byte(`"/legacy"`)) {
+		t.Fatalf("v0.10 server transport missing: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sub/"+token+"/singbox.json", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "OldWS") ||
+		!strings.Contains(rec.Body.String(), `"type": "ws"`) || !strings.Contains(rec.Body.String(), legacy.UUID) {
+		t.Fatal("v0.10 subscription lost its old node or transport")
+	}
+	if !strings.HasPrefix(config.BuildShareURI(legacy, st.Settings), "vmess://") {
+		t.Fatal("v0.10 share URI missing")
+	}
+	if _, err := config.BuildInbound(config.AddInboundInput{Kind: "vmess-ws"}, st, nil); err == nil {
+		t.Fatal("legacy-only protocol offered for new nodes")
+	}
+}

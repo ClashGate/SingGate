@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 type deployTaskState struct {
@@ -143,8 +144,8 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 		installFlags = append(installFlags, "--cf-token", "\"$SG_CF_TOKEN\"")
 	}
 	remoteCmd := fmt.Sprintf(
-		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash -s -- %s",
-		strings.Join(installFlags, " "),
+		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v%s/install.sh | bash -s -- %s",
+		version.Version, strings.Join(installFlags, " "),
 	)
 	if cfToken != "" {
 		// Pass Cloudflare token via stdin/env instead of remote argv.

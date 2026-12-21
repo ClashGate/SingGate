@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Version: v0.16" src="https://img.shields.io/badge/version-v0.16-1d6fe0" />
+  <img alt="Source: v0.17" src="https://img.shields.io/badge/source-v0.17-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -29,11 +29,7 @@
 
 ## Install
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
-```
-
-> For manual archive checksum verification or local-binary installation, see [INSTALL.md](INSTALL.md).
+Download the archive for your architecture and the checksum file from the [latest GitHub Release](https://github.com/ClashGate/SingGate/releases/latest). See [INSTALL.md](INSTALL.md) for installation.
 
 ## Commands
 

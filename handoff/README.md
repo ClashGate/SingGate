@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.16`.** Replaced `vmess-ws` with `vmess-httpupgrade` (VMess + TLS + HTTPUpgrade for CDN) and added classic `shadowsocks` (`aes-256-gcm`, TCP + UDP, SIP002 `ss://` URI). [The latest published GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) remains `v0.10`. Custom mode activation remains disabled (restore-only).
+- **Current source version: `0.17`.** Adds typed ordinary-mode node editing, preserves v0.10 WebSocket nodes and limited legacy cluster pairing, and aligns installation with tagged assets. See [GitHub Releases](https://github.com/ClashGate/SingGate/releases) for publication status. Full custom activation remains disabled (restore-only).
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -225,6 +225,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.13 | Implemented — Shared cluster inbound (`cluster-in` -> direct), `<host>|Cluster` exits, portable cluster config sync, and SSH TOFU one-click deploy | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
 | 0.14 | Implemented — Home Zashboard card + `/clash-api/` proxy, MCP API Settings placeholder, and ClashGate-style README refresh | `panel/cg_http.py`, `InboundsPage.vue`, `README.md` |
 | 0.15 | Implemented — Portable Backup & Restore (`GET /api/backup`, `POST /api/backup/restore`) and opt-in MCP JSON-RPC API (`POST /mcp`) with Settings UI | `panel/cg_backup.py`, `panel/cg_mcp.py`, `SettingsPage.vue` |
+| 0.17 | Review and release candidate — typed node edit, v0.10 upgrade compatibility, and release-matched installer | INSTALL.md |
 | 0.16 | Implemented — Replaced `vmess-ws` with `vmess-httpupgrade` and added classic `shadowsocks` (`aes-256-gcm`) | `internal/config/protocols.go`, `compiler.go`, `AddNodeModal.tsx` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
@@ -504,3 +505,10 @@ Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./..
 - **Feature parity status:** All planned ClashGate features are implemented except explicitly deferred/disabled items: custom server mode activation remains disabled (restore-only, decision 24); Russian/Persian RTL, additional protocols beyond the current 9, and anonymous telemetry are indefinitely deferred (decision 26); extra client subscription formats (`clash.yaml` / `links.txt`) are skipped for now (decision 28).
 - **Before cutting the next public release:** run a full frontend Vite build (`cd web && npm ci && npm run check-i18n && npm run build`), full uncached `go test -count=1 ./...`, and `bash scripts/package.sh` + `SHA256SUMS`; note that `v0.11`–`v0.16` were verified with minimal automated checks only (decision 27) and still need real-VPS verification (clean `install.sh` run, ACME issuance, multi-member cluster pairing/SSO/relay/config-sync/SSH deploy, Zashboard `/clash-api/` proxy, Backup & Restore, MCP API, and VMess HTTPUpgrade / Shadowsocks with real `sing-box 1.14`).
 
+
+
+### 0.17 review and release
+
+Owner decision: ordinary managed nodes retain their typed settings in add/edit even with full custom mode disabled. Edits preserve identity, credentials and the protocol, are staged for Apply, and can be discarded. Legacy WebSocket nodes retain their original transport and share/subscription format; new VMess nodes still use HTTPUpgrade. Existing single-peer cluster files are read without rewriting at startup. Migrated peers retain prior health and read-only inventory grants, but require a fresh pairing on both updated panels to enable newer management actions.
+
+Use the matching installer from the release archive; the repository badge describes source, not which binary is available. No changes to the owner's live panels.

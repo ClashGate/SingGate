@@ -30,6 +30,7 @@ const (
 // challenges, and one-time SSO tokens live only in memory.
 type peerRecord struct {
 	ShareInventory                 bool `json:"share_inventory,omitempty"`
+	LegacyLimited                  bool `json:"legacy_limited,omitempty"`
 	Origin, IncomingHash, Outgoing string
 	Version                        string
 	Last                           int64
@@ -166,7 +167,7 @@ func matchIncomingPeer(members []peerRecord, token string) int {
 func matchScopedPeer(members []peerRecord, scope, token string) int {
 	matched := -1
 	for i, m := range members {
-		if config.ConstantTimeEqual(token, peerScopedToken(scope, m.IncomingHash, digestKey(m.Outgoing))) {
+		if !m.LegacyLimited && config.ConstantTimeEqual(token, peerScopedToken(scope, m.IncomingHash, digestKey(m.Outgoing))) {
 			matched = i
 		}
 	}
@@ -179,25 +180,8 @@ func (s *Server) peerPath() string { return filepath.Join(s.paths.Root, "cluster
 
 // All disk operations and invitation transitions are serialized, never across network calls.
 func (s *Server) peersLocked() ([]peerRecord, error) {
-	b, e := os.ReadFile(s.peerPath())
-	if errors.Is(e, os.ErrNotExist) {
-		return nil, nil
-	}
-	if e != nil {
-		return nil, errPeer
-	}
-	var store peerStore
-	if json.Unmarshal(b, &store) != nil || len(store.Members) > maxClusterMembers {
-		return nil, errPeer
-	}
-	seen := make(map[string]bool, len(store.Members))
-	for _, p := range store.Members {
-		if !validPeerRecord(p) || seen[p.Origin] {
-			return nil, errPeer
-		}
-		seen[p.Origin] = true
-	}
-	return store.Members, nil
+	store, err := s.readPeerStoreLocked()
+	return store.Members, err
 }
 
 func (s *Server) savePeersLocked(members []peerRecord) error {

@@ -56,6 +56,24 @@ func (s *Server) readPeerStoreLocked() (peerStore, error) {
 	if json.Unmarshal(b, &store) != nil || len(store.Members) > maxClusterMembers {
 		return peerStore{}, errPeer
 	}
+	// v0.10 stored a single member. Keep its old permissions while requiring
+	// a fresh pairing for the management scopes added after v0.10.
+	var shape struct {
+		Members json.RawMessage `json:"members"`
+		Origin  string
+	}
+	if json.Unmarshal(b, &shape) != nil {
+		return peerStore{}, errPeer
+	}
+	if len(shape.Members) == 0 && shape.Origin != "" {
+		var legacy peerRecord
+		if json.Unmarshal(b, &legacy) != nil || !validPeerRecord(legacy) {
+			return peerStore{}, errPeer
+		}
+		legacy.Relay = nil
+		legacy.LegacyLimited = true
+		store.Members = []peerRecord{legacy}
+	}
 	seen := make(map[string]bool, len(store.Members))
 	for _, p := range store.Members {
 		if !validPeerRecord(p) || seen[p.Origin] {

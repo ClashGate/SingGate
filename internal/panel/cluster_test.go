@@ -329,3 +329,28 @@ func TestPeerPolicy(t *testing.T) {
 		t.Fatal("oversize response")
 	}
 }
+
+func TestV010PeerKeepsOnlyLegacyPermissions(t *testing.T) {
+	srv, _, _, _ := setupTestServer(t)
+	in, out := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	raw := []byte(`{"Origin":"https://example.com","IncomingHash":"` + digestKey(in) +
+		`","Outgoing":"` + out + `","Version":"0.10","Last":123,"share_inventory":true}`)
+	if err := os.WriteFile(srv.peerPath(), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	members, err := srv.peersLocked()
+	if err != nil || len(members) != 1 || !members[0].ShareInventory || !members[0].LegacyLimited ||
+		matchIncomingPeer(members, in) != 0 {
+		t.Fatalf("old pairing not preserved: %v", err)
+	}
+	if _, err := srv.issueLocalSSO(peerScopedToken("sso", digestKey(in), digestKey(out))); err == nil {
+		t.Fatal("old pairing must not acquire newer management permissions")
+	}
+	if err := srv.savePeersLocked(members); err != nil {
+		t.Fatal(err)
+	}
+	members, err = srv.peersLocked()
+	if err != nil || len(members) != 1 || !members[0].LegacyLimited {
+		t.Fatalf("legacy restriction did not survive write: %v", err)
+	}
+}

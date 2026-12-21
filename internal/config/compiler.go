@@ -213,10 +213,14 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				},
 			)
 
-		case ProtoVMessHTTPUpgrade:
+		case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 			wsPath := inb.WSPath
 			if wsPath == "" {
 				wsPath = "/"
+			}
+			transport := "httpupgrade"
+			if inb.Kind == ProtoVMessWS {
+				transport = "ws"
 			}
 			compiledInbounds = append(compiledInbounds, map[string]any{
 				"type":        "vmess",
@@ -232,7 +236,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				},
 				"tls": tlsObj,
 				"transport": map[string]any{
-					"type": "httpupgrade",
+					"type": transport,
 					"path": wsPath,
 				},
 			})
