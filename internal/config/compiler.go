@@ -413,19 +413,50 @@ func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]by
 func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy ClientRouting, imported ...ImportedNode) ([]byte, error) {
 	nodeTags := make([]string, 0, len(liveInbounds)+len(imported))
 	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds)+len(imported))
-	usedTags := map[string]bool{"proxy": true, "auto": true, "direct": true}
+	usedTags := map[string]bool{
+		"proxy":              true,
+		"auto":               true,
+		"direct":             true,
+		clientOutboundDirect: true,
+		clientOutboundReject: true,
+		clientGroupGlobal:    true,
+		clientGroupProxy:     true,
+		clientGroupAuto:      true,
+		clientGroupMedia:     true,
+		clientGroupTelegram:  true,
+		clientGroupMicrosoft: true,
+		clientGroupApple:     true,
+		clientGroupGoogleFCM: true,
+		clientGroupDirect:    true,
+		clientGroupReject:    true,
+		clientGroupClean:     true,
+		clientGroupFinal:     true,
+	}
 
 	for _, inb := range liveInbounds {
 		outs := BuildClientOutbounds(inb, settings)
 		if len(outs) == 0 {
 			continue
 		}
-		nodeTags = append(nodeTags, inb.Name)
-		usedTags[inb.Name] = true
+		candidateTags := []string{inb.Name}
 		for _, o := range outs {
 			if tag, _ := o["tag"].(string); tag != "" {
-				usedTags[tag] = true
+				candidateTags = append(candidateTags, tag)
 			}
+		}
+		conflict := false
+		for _, tag := range candidateTags {
+			if usedTags[tag] {
+				conflict = true
+				break
+			}
+		}
+		if conflict {
+			continue
+		}
+		nodeTags = append(nodeTags, inb.Name)
+		for _, tag := range candidateTags {
+			usedTags[tag] = true
 		}
 		nodeOutbounds = append(nodeOutbounds, outs...)
 	}
@@ -474,55 +505,150 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 		nodeOutbounds = append(nodeOutbounds, cloned...)
 	}
 
-	outbounds := make([]map[string]any, 0, len(nodeOutbounds)+3)
-	if len(nodeTags) > 0 {
-		selectorChoices := make([]string, 0, len(nodeTags)+2)
-		selectorChoices = append(selectorChoices, "auto")
-		selectorChoices = append(selectorChoices, nodeTags...)
-		selectorChoices = append(selectorChoices, "direct")
-
-		outbounds = append(outbounds,
-			map[string]any{
-				"type":      "selector",
-				"tag":       "proxy",
-				"outbounds": selectorChoices,
-				"default":   "auto",
-			},
-			map[string]any{
-				"type":      "urltest",
-				"tag":       "auto",
-				"outbounds": nodeTags,
-				"url":       "https://www.gstatic.com/generate_204",
-				"interval":  "3m",
-				"tolerance": 50,
-			},
-		)
-		outbounds = append(outbounds, nodeOutbounds...)
-	} else {
-		outbounds = append(outbounds, map[string]any{
-			"type":      "selector",
-			"tag":       "proxy",
-			"outbounds": []string{"direct"},
-			"default":   "direct",
-		})
+	autoNodes := nodeTags
+	if len(autoNodes) == 0 {
+		autoNodes = []string{clientOutboundDirect}
 	}
-	outbounds = append(outbounds, map[string]any{
-		"type": "direct",
-		"tag":  "direct",
+	outbounds := []map[string]any{
+		clientSelector(clientGroupGlobal, clientGlobalBase(nodeTags), nodeTags),
+		clientSelector(clientGroupProxy, []string{clientGroupAuto, clientOutboundDirect}, nodeTags),
+		{
+			"type":      "urltest",
+			"tag":       clientGroupAuto,
+			"outbounds": autoNodes,
+			"url":       "https://www.gstatic.com/generate_204",
+			"interval":  "3m",
+			"tolerance": 50,
+		},
+		clientSelector(clientGroupMedia, []string{clientGroupProxy, clientGroupAuto, clientGroupDirect}, nodeTags),
+		clientSelector(clientGroupTelegram, []string{clientGroupProxy, clientGroupDirect}, nodeTags),
+		clientSelector(clientGroupMicrosoft, []string{clientGroupDirect, clientGroupProxy}, nodeTags),
+		clientSelector(clientGroupApple, []string{clientGroupProxy, clientGroupDirect}, nodeTags),
+		clientSelector(clientGroupGoogleFCM, []string{clientGroupProxy, clientGroupDirect, clientGroupAuto}, nodeTags),
+		clientSelector(clientGroupDirect, []string{clientOutboundDirect, clientGroupProxy, clientGroupAuto}, nodeTags),
+		clientSelector(clientGroupReject, []string{clientOutboundReject, clientOutboundDirect}, nil),
+		clientSelector(clientGroupClean, []string{clientOutboundReject, clientOutboundDirect}, nil),
+		clientSelector(clientGroupFinal, []string{clientGroupProxy, clientGroupDirect, clientGroupAuto}, nodeTags),
+	}
+	outbounds = append(outbounds, nodeOutbounds...)
+	outbounds = append(outbounds,
+		map[string]any{"type": "block", "tag": clientOutboundReject},
+		map[string]any{"type": "direct", "tag": clientOutboundDirect},
+	)
+
+	prefixRules := []map[string]any{
+		{"action": "sniff"},
+		{
+			"type":   "logical",
+			"mode":   "or",
+			"action": "hijack-dns",
+			"rules": []map[string]any{
+				{"protocol": "dns"},
+				{"port": 53},
+			},
+		},
+		{"action": "resolve"},
+		{"clash_mode": "全局代理", "action": "route", "outbound": clientGroupGlobal},
+		{"clash_mode": "直接连接", "action": "route", "outbound": clientOutboundDirect},
+	}
+	rules := append([]map[string]any{}, prefixRules...)
+	rules = append(rules, clientRegionalRules()...)
+	routeFinal := clientGroupFinal
+	sets := clientRegionalRuleSets()
+	dnsRules := clientDNSRules()
+
+	if policy.Configured() {
+		plan, final, err := policy.compileClient()
+		if err != nil {
+			return nil, err
+		}
+		outbounds = append(outbounds, plan.selectors...)
+		rules = append([]map[string]any{}, prefixRules...)
+		rules = append(rules, plan.rules...)
+		if policy.DisableRegional {
+			dnsRules = nil
+			sets = nil
+		} else {
+			rules = append(rules, clientRegionalRules()...)
+			sets = clientRegionalRuleSets()
+		}
+		sets = append(sets, plan.sets...)
+		if final != "" {
+			routeFinal = final
+		}
+	}
+	rules = append(rules, map[string]any{
+		"action":     "route",
+		"clash_mode": "规则判定",
+		"outbound":   routeFinal,
 	})
 
-	remoteDNS := map[string]any{
-		"tag":    "remote-dns",
-		"type":   "https",
-		"server": "1.1.1.1",
+	dns := map[string]any{
+		"servers": []map[string]any{
+			{
+				"tag":         "remote",
+				"type":        "https",
+				"server":      "1.1.1.1",
+				"server_port": 443,
+				"path":        "/dns-query",
+				"detour":      clientGroupAuto,
+				"tls": map[string]any{
+					"enabled":     true,
+					"server_name": "cloudflare-dns.com",
+				},
+			},
+			{
+				"tag":         "local",
+				"type":        "https",
+				"server":      "223.5.5.5",
+				"server_port": 443,
+				"path":        "/dns-query",
+				"tls": map[string]any{
+					"enabled":     true,
+					"server_name": "dns.alidns.com",
+				},
+			},
+			{
+				"tag":         "remote-global",
+				"type":        "https",
+				"server":      "1.1.1.1",
+				"server_port": 443,
+				"path":        "/dns-query",
+				"detour":      clientGroupGlobal,
+				"tls": map[string]any{
+					"enabled":     true,
+					"server_name": "cloudflare-dns.com",
+				},
+			},
+			{
+				"tag":         "remote-cn",
+				"type":        "https",
+				"server":      "8.8.8.8",
+				"server_port": 443,
+				"path":        "/dns-query",
+				"detour":      clientGroupAuto,
+				"tls": map[string]any{
+					"enabled":     true,
+					"server_name": "dns.google",
+				},
+			},
+		},
+		"final":           "remote",
+		"reverse_mapping": true,
 	}
-	if len(nodeTags) > 0 {
-		remoteDNS["detour"] = "proxy"
+	if len(dnsRules) > 0 {
+		dns["rules"] = dnsRules
 	}
 
-	ruleSetDetour := "direct"
-	if len(nodeTags) > 0 {
-		ruleSetDetour = "proxy"
+	route := map[string]any{
+		"auto_detect_interface":   true,
+		"default_domain_resolver": "local",
+		"default_http_client":     clientHTTPClient,
+		"final":                   routeFinal,
+		"rules":                   rules,
+	}
+	if len(sets) > 0 {
+		route["rule_set"] = sets
 	}
 
 	cfg := map[string]any{
@@ -530,26 +656,23 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 			"level":     "warn",
 			"timestamp": true,
 		},
-		"dns": map[string]any{
-			"servers": []map[string]any{
-				{
-					"tag":  "local",
-					"type": "local",
-				},
-				{
-					"tag":    "direct-dns",
-					"type":   "https",
-					"server": "223.5.5.5",
-				},
-				remoteDNS,
+		"dns": dns,
+		"experimental": map[string]any{
+			"cache_file": map[string]any{
+				"enabled":      true,
+				"store_fakeip": false,
 			},
-			"rules": []map[string]any{
-				{
-					"rule_set": "geosite-cn",
-					"server":   "direct-dns",
-				},
+			"clash_api": map[string]any{
+				"default_mode": "规则判定",
 			},
-			"final": "remote-dns",
+		},
+		"http_clients": []map[string]any{
+			{
+				"tag":             clientHTTPClient,
+				"engine":          "go",
+				"detour":          clientGroupFinal,
+				"domain_resolver": "local",
+			},
 		},
 		"inbounds": []map[string]any{
 			{
@@ -558,6 +681,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 				"address":      []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
 				"auto_route":   true,
 				"strict_route": true,
+				"stack":        "mixed",
 			},
 			{
 				"type":        "mixed",
@@ -567,73 +691,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 			},
 		},
 		"outbounds": outbounds,
-		"route": map[string]any{
-			"default_domain_resolver": "local",
-			"auto_detect_interface":   true,
-			"rules": []map[string]any{
-				{
-					"action": "sniff",
-				},
-				{
-					"protocol": "dns",
-					"action":   "hijack-dns",
-				},
-				{
-					"ip_is_private": true,
-					"outbound":      "direct",
-				},
-				{
-					"rule_set": []string{"geosite-cn", "geoip-cn"},
-					"outbound": "direct",
-				},
-			},
-			"rule_set": []map[string]any{
-				{
-					"tag":             "geosite-cn",
-					"type":            "remote",
-					"format":          "binary",
-					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
-					"download_detour": ruleSetDetour,
-				},
-				{
-					"tag":             "geoip-cn",
-					"type":            "remote",
-					"format":          "binary",
-					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
-					"download_detour": ruleSetDetour,
-				},
-			},
-			"final": "proxy",
-		},
-	}
-
-	if policy.Configured() {
-		plan, final, err := policy.compileClient()
-		if err != nil {
-			return nil, err
-		}
-		cfg["outbounds"] = append(outbounds, plan.selectors...)
-		route := cfg["route"].(map[string]any)
-		rules := route["rules"].([]map[string]any)
-		sets := route["rule_set"].([]map[string]any)
-		// Preserve sniff, DNS handling and private-address direct routing.
-		custom := append(rules[:3:3], plan.rules...)
-		if policy.DisableRegional {
-			delete(cfg["dns"].(map[string]any), "rules")
-			sets = nil
-		} else {
-			custom = append(custom, rules[3:]...)
-		}
-		route["rules"] = custom
-		sets = append(sets, plan.sets...)
-		if len(sets) == 0 {
-			delete(route, "rule_set")
-		} else {
-			route["rule_set"] = sets
-		}
-		if final != "" {
-			route["final"] = final
-		}
+		"route":     route,
 	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

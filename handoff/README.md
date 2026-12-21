@@ -6,16 +6,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status for 0.22
+## 0. Status for 0.23
 
-**Current source version is 0.22.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status. This review spans the parent of 0.17 (`b0d0c12`) through 0.21 (`d3612e1`) and the installer fixes on `main` (`02470fe`). The companion review covers ClashGate test 1.66–1.68 through `515da88`. The paired fixes are SingGate 0.22 and ClashGate 1.69 on its test branch.
+**Current source version is 0.23.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status.
 
-- Open **Cluster → Add an existing panel** on either side. Enter one HTTPS origin and the other panel's current password. Both panels must be able to reach each other's advertised HTTPS endpoint and verify its certificate. Joining creates a direct membership and a server exit on each side. Online members introduce each other with single-use tickets. **Check cluster** retries incomplete links.
-- A SingGate link uses AnyTLS. ClashGate-only links keep VLESS Encryption. Inbound cluster traffic exits directly. There is no separate bridge service, shared key form, credential migration or multi-hop relay.
-- Quick-open uses a single-use ticket and creates a membership-bound browser session. A password login survives a quick-open visit and a member removal. SSH deployment still needs server credentials. Removing a member disconnects it across the cluster. Leaving disconnects this panel from all members.
-- Same-project configuration sync verifies the current destination password and replaces the destination login password, applied nodes, server exits, routing and portable settings. It can replace drafts. Preserve local certificates, network identity, management listeners, subscription token, API credentials, imports and cluster links. Skip other products entirely.
-- Edit individual nodes in ordinary mode. The separate custom editor is enabled, including with cluster members. It locks managed sections and the initial cluster direct rule. See the 0.22 verification notes at the end.
-- The one-line README entry runs `main/install-latest.sh`. It resolves the latest published stable tag and only runs that tag's installer. A new commit on main alone must never change which application version this command installs.
+- The browser panel is re-aligned with ClashGate's shell, home cards, status rail, pending-change panel, settings, About page and management pages. Language stays in the header rather than Settings; **Node converter** is removed from navigation. Custom server editing is opt-in and locked behind **Settings → Advanced features** until enabled.
+- The subscription is a compact sing-box 1.14 native config with ACL4SSR-style policy groups, TUN/mixed inbounds, DNS split routing, cache and 28 remote binary `.srs` rule sets. It uses `http_clients` + `route.default_http_client` rather than the deprecated `download_detour`. The generated config is about 19 KiB instead of the 424 KiB inline Tower export.
+- The subscription QR encodes `sing-box://import-remote-profile?url=…&…#SingGate - <host>`, which opens the iOS sing-box profile form with both URL and name populated.
+- Zashboard uses the current setup fields (`protocol`, `secondaryPath`, `disableUpgradeCore`, `disableTunMode`) through the existing authenticated panel `/clash-api/` HTTPS/WebSocket proxy. No new public port is opened.
+- Server outbounds accept safe native sing-box JSON, HTTPS subscriptions and common share links (including VLESS, VMess, Shadowsocks, Trojan, Hysteria2, TUIC, AnyTLS, HTTP, SOCKS, Naive and Snell). Insecure TLS, custom detours and file/network override fields remain rejected.
+- The 0.22 cluster behavior below remains current: direct reciprocal AnyTLS exits, one-time quick-open, verified same-project sync, membership rollback, and applied-import refresh. See the end-of-file verification notes.
+- The one-line README entry still runs `main/install-latest.sh`, which installs only the latest published stable tag. A new commit on `main` alone does not change that installed version.
 
 ### Earlier verification records
 
@@ -69,6 +70,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 32 | Custom mode can be enabled. Editing a managed node in ordinary mode must work independently of that switch. Keep the direct cluster rule fixed and preserve supported custom edits through membership changes. |
 | 33 | Removing a member tells the entire cluster to disconnect it. Leaving disconnects this machine from every member. Ignore temporary unreachability when deciding whether a link was revoked. |
 | 34 | Same-project sync requires the current destination password and copies the source password with the applied configuration. Resolve conflicting node ports automatically and show the changes. Exclude mixed peers. SSH authentication is separate from panel sign-in. |
+| 35 | **0.23 UI and usability reset (2026-12-22):** follow ClashGate's interaction and visual language closely, remove the visible node converter, treat custom server editing as an opt-in advanced feature, keep language in the header, fix iOS sing-box QR import, and replace the oversized inline rule export with compact remote ACL4SSR-style sing-box rule sets. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -247,12 +249,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.20 | Historical anchor discovery experiment, retired | See 0.22 |
 | 0.21 | Native enrollment and direct AnyTLS exits plus quick-open | `internal/panel/cluster_link.go` |
 | 0.22 | Membership rollback and removal, live configuration integrity, same-project sync and stable imports | `internal/panel/cluster_mesh.go`, `web/src/pages/ClusterPage.tsx` |
+| 0.23 | ClashGate-aligned UI, compact ACL4SSR-style sing-box subscription, iOS import QR, Zashboard/outbounds/routing fixes, opt-in custom server | `internal/config/client_template.go`, `web/src`, `internal/panel/zashboard.go` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.23 | Re-aligned the React panel with ClashGate, fixed iOS sing-box QR import, Zashboard and outbounds, removed node conversion from navigation, made custom server mode opt-in, and replaced the 424 KiB inline rule export with a ~19 KiB remote `.srs` ACL4SSR-style subscription. |
 | 0.22 | Both projects use the original enrollment UI. Removed residual bridge code. Added verified password sync for SingGate, automatic port adjustment, membership-aware custom mode, rollback and refreshed imports. |
 | 0.21 | Restored native enrollment. Follow-up commits reinstated the latest stable one-line README installer. |
 | 0.20 | Historical anchor discovery. Removed in 0.22. |
@@ -559,3 +563,12 @@ The separate enrollment introduced in 0.19 and the directory approach in 0.20 mi
 5. Run the targeted tests with `CLASHGATE_FIXTURE_REPO` set to the local ClashGate test checkout and `SINGGATE_TEST_CORE` plus `MIHOMO_TEST_CORE` set to the executable paths. Use `go test -count=1 -v ./internal/panel -run 'ExistingPanel|SyncPassword|ClusterSSO|ManagedInbound|Custom'`. The optional mixed fixture uses Python 3 and OpenSSL. Omitted variables skip the corresponding external checks. Always confirm the log explicitly reports TCP in both directions.
 6. Verified on Linux amd64 with sing-box 1.14.10 and Mihomo 1.19.35. Local HTTPS handlers on both sides used an ephemeral trusted certificate, mapped origins and fixture OS hooks. Enrollment in either direction, direct four-panel membership, one-time quick-open, mixed sync exclusion and removal passed. The data test separately ran both real binaries with the rendered listeners, credentials, server exits and direct inbound routing, a local test CA, local addresses and a temporary CONNECT input. Random TCP payloads made round trips over both selected AnyTLS exits.
 7. A separate headless Chromium smoke used two local SingGate panels, fixture reload operations and real sing-box checks. It exercised login, managed edit and Apply, enrollment, visible exits, import, quick-open, custom edits, removal and restoration. Targeted Go tests cover duplicate joins, retry after a failed reload, offline departure, password verification and replacement, port conflicts, credential changes and applied renames. These checks do not cover public ACME, cloud firewalls, full systemd deployment, live VPS upgrades, cross-core UDP or execution on arm64.
+
+### 0.23 UI, subscription and outbound fixes
+
+1. The client subscription template is compact and native to sing-box 1.14: policy groups and DNS/route ordering follow the Tower/ACL4SSR export supplied by the owner, but every large geo rule set is remote `.srs` data instead of inline entries. `http_clients` handles rule-set downloads through the fallback selector; deprecated `download_detour` fields are not emitted. Custom `ClientRouting` groups and `disable_regional` map onto the new built-in selector tags without changing their stored schema.
+2. Browser QR import is an iOS sing-box deep link, not the raw subscription URL. `sub_import_url` is generated server-side, including an encoded URL query and a fragment profile name, and remains detached from draft state.
+3. Zashboard launches from its official site with `secondaryPath=/clash-api`; the panel reverse proxy strips that prefix, passes authorization and WebSocket upgrades, and allows preflighted requests only from the configured Zashboard origin.
+4. The management UI no longer exposes node conversion. Node rows keep edit and delete only; resetting credentials lives inside the edit dialog with confirmation. Server outbound imports retain a strict safety boundary while adding common native and share-link formats.
+5. Custom server mode is disabled by default. `/api/settings` persists `custom_server_enabled`; both state copies expose it, the UI locks navigation until enabled, and `/api/custom` rejects reads or writes while neither the opt-in nor an existing active custom config is present.
+6. Verification: `npm run check-i18n`, `npm run build`, `go vet ./...`, `go test -count=1 ./...` (except the pre-existing Windows POSIX-permission assertion in `TestPeerPairing`) and `go build ./...`; generated client configs and every referenced `.srs` file were checked with official sing-box 1.14.10. A live preview smoke covers the refactored pages and interactions.

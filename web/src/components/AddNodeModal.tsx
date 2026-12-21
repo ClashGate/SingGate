@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AlertTriangle, KeyRound } from 'lucide-react'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind } from '../lib/types'
@@ -18,9 +19,11 @@ interface AddNodeModalProps {
   open: boolean
   node?: InboundView
   busy: boolean
+  resetBusy?: boolean
   t: (k: string, params?: Record<string, string | number>) => string
   onClose: () => void
   onSubmit: (payload: AddNodePayload) => Promise<boolean>
+  onResetPassword?: () => Promise<boolean>
 }
 
 const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string }> = [
@@ -35,7 +38,16 @@ const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string 
   { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
 ]
 
-export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNodeModalProps) {
+export function AddNodeModal({
+  open,
+  node,
+  busy,
+  resetBusy,
+  t,
+  onClose,
+  onSubmit,
+  onResetPassword,
+}: AddNodeModalProps) {
   const [kind, setKind] = useState<ProtocolKind>(node?.kind ?? 'hysteria2')
   const [name, setName] = useState(node?.name ?? 'Hysteria2')
   const [port, setPort] = useState(node ? String(node.port) : '')
@@ -43,6 +55,8 @@ export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNode
   const [sni, setSni] = useState(node?.sni ?? '')
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
+  const [resetConfirm, setResetConfirm] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const reqIdRef = useRef('')
 
   const current = PROTOCOLS.find((p) => p.kind === kind) ?? PROTOCOLS[0]
@@ -80,7 +94,19 @@ export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNode
 
   const handleClose = () => {
     if (busy) return
+    setResetConfirm(false)
     onClose()
+  }
+
+  const handleReset = async () => {
+    if (!onResetPassword || resetting) return
+    setResetting(true)
+    try {
+      const ok = await onResetPassword()
+      if (ok) setResetConfirm(false)
+    } finally {
+      setResetting(false)
+    }
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -112,7 +138,24 @@ export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNode
   return (
     <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        {node ? <p className="text-sm">{node.kind_label}</p> : <div>
+        {node ? (
+          <div
+            className="rounded-xl border px-3.5 py-3 flex flex-wrap items-center gap-2.5"
+            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+          >
+            <span className="font-semibold text-sm">{node.name}</span>
+            <span
+              className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+              style={{
+                background: 'var(--sg-surface)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-secondary)',
+              }}
+            >
+              {node.kind_label}
+            </span>
+          </div>
+        ) : <div>
           <label className="block text-xs font-medium mb-2" style={{ color: 'var(--sg-text-secondary)' }}>
             {t('协议类型')}
           </label>
@@ -250,11 +293,79 @@ export function AddNodeModal({ open, node, busy, t, onClose, onSubmit }: AddNode
           </div>
         )}
 
+        {node?.can_reset_password && onResetPassword && (
+          <section
+            className="rounded-xl border p-3.5"
+            style={{
+              background: 'var(--sg-surface-muted)',
+              borderColor: 'var(--sg-border)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0 flex-[1_1_14rem]">
+                <span
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0"
+                  style={{ background: 'var(--sg-warn-bg)', color: 'var(--sg-warn)' }}
+                >
+                  <KeyRound size={15} />
+                </span>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold">{t('重置密码')}</h4>
+                  <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                    {t('确定重置节点「{name}」的凭证？点顶部「应用配置」后生效，客户端需要重新更新订阅。', { name: node.name })}
+                  </p>
+                </div>
+              </div>
+              {!resetConfirm && (
+                <button
+                  type="button"
+                  disabled={!!busy || resetting || !!resetBusy}
+                  onClick={() => setResetConfirm(true)}
+                  className="sg-btn-secondary sg-btn-sm shrink-0"
+                >
+                  <KeyRound size={13} />
+                  {t('重置密码')}
+                </button>
+              )}
+            </div>
+            {resetConfirm && (
+              <div
+                className="mt-3 rounded-lg border px-3 py-2.5"
+                style={{
+                  background: 'var(--sg-warn-bg)',
+                  borderColor: 'var(--sg-warn-border)',
+                }}
+              >
+                <div className="flex items-center justify-end gap-2">
+                  <AlertTriangle size={14} className="me-auto shrink-0" style={{ color: 'var(--sg-warn)' }} />
+                  <button
+                    type="button"
+                    disabled={resetting || !!resetBusy}
+                    onClick={() => setResetConfirm(false)}
+                    className="sg-btn-secondary sg-btn-sm"
+                  >
+                    {t('取消')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetting || !!resetBusy}
+                    onClick={() => void handleReset()}
+                    className="sg-btn-danger sg-btn-sm"
+                  >
+                    {resetting || resetBusy ? <Spinner size={13} /> : <KeyRound size={13} />}
+                    {resetting || resetBusy ? t('重置中…') : t('确认重置')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-md">
             {t('取消')}
           </button>
-          <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-md">
+          <button type="submit" disabled={busy || resetting || !!resetBusy} className="sg-btn-primary sg-btn-md">
             {busy && <Spinner size={14} />}
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}
           </button>

@@ -114,7 +114,7 @@ func TestClientRouting(t *testing.T) {
 		return w.Body.Bytes()
 	}
 	original := sub()
-	if !bytes.Contains(original, []byte("geosite-cn")) {
+	if !bytes.Contains(original, []byte("ACL4SSR_ChinaDomain_singbox.srs")) {
 		t.Fatal("default regional policy missing")
 	}
 	post(path, `{"groups":[{"name":"office","members":["direct","proxy"],"matches":["example.org"]}],"disable_regional":true,"final":"office"}`, 200)
@@ -145,7 +145,7 @@ func TestClientRouting(t *testing.T) {
 	post("/api/apply", "{}", 200)
 	live := sub()
 	backup, err := os.ReadFile(p.ClientDir + "/singbox.json")
-	if err != nil || !bytes.Equal(candidate, live) || !bytes.Equal(backup, live) || !bytes.Contains(live, []byte("client:office")) || bytes.Contains(live, []byte("geosite-cn")) {
+	if err != nil || !bytes.Equal(candidate, live) || !bytes.Equal(backup, live) || !bytes.Contains(live, []byte("client:office")) || bytes.Contains(live, []byte("ACL4SSR_")) {
 		t.Fatal("wrong live client policy")
 	}
 	post(path, "{}", 200)

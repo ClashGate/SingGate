@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.22" src="https://img.shields.io/badge/source-v0.22-1d6fe0" />
+  <img alt="Source: v0.23" src="https://img.shields.io/badge/source-v0.23-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -21,8 +21,8 @@
 - **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**，均可在面板里在线切换或更换域名。
 - **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、重置凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
-- **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅链接与二维码，单节点支持分享链接、出站 JSON 与二维码。
-- **服务端与客户端分流**：在面板中按域名后缀、精确域名或 IP 网段将流量分到不同出口；支持导入外部出站、HTTPS 订阅与节点格式转换。
+- **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 自动同步规则；二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
+- **服务端与客户端分流**：在面板中按域名后缀、精确域名或 IP 网段将流量分到不同出口；支持导入常见服务端出站与 HTTPS 订阅，客户端分流采用轻量远程 `.srs` 规则集。
 - **多成员集群**　在「集群管理 → 添加已有面板」输入另一台 SingGate 或 ClashGate 的 HTTPS 地址和密码，即可双向互联、免登并使用服务端出站。可导入兼容节点，配置同步仅限同项目。
 - **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；支持可移植配置**备份与恢复**、**MCP API**（默认关闭）以及首页 **Zashboard** 运行状态面板。
 - **简洁双语双肤**：Go + React 单二进制，提供默认浅色 / 深色皮肤与中文 / English 界面。

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -38,6 +37,7 @@ type Exit struct {
 	Relay    string   `json:"udp_relay_mode,omitempty"`
 	Zero     bool     `json:"zero_rtt_handshake,omitempty"`
 	TLS      *ExitTLS `json:"tls,omitempty"`
+	raw      json.RawMessage
 }
 type ExitTLS struct {
 	Enabled bool     `json:"enabled"`
@@ -52,11 +52,39 @@ type ExitTLS struct {
 func validLabel(s string) bool {
 	return len(s) > 0 && len(s) <= 128 && strings.TrimSpace(s) == s && strings.IndexFunc(s, unicode.IsControl) < 0
 }
+
+// MarshalJSON keeps the original native sing-box fields for imported exits.
+// Existing in-memory structs without raw data retain the typed representation.
+func (n Exit) MarshalJSON() ([]byte, error) {
+	if len(n.raw) > 0 {
+		return append([]byte(nil), n.raw...), nil
+	}
+	type plain Exit
+	return json.Marshal(plain(n))
+}
+
+func (n *Exit) UnmarshalJSON(data []byte) error {
+	type plain Exit
+	var value plain
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*n = Exit(value)
+	n.raw = append([]byte(nil), data...)
+	return nil
+}
+
 func (n Exit) valid() bool {
-	if !validLabel(n.Tag) || n.Tag == "direct" || n.Port == 0 || n.TLS != nil && !n.TLS.Enabled {
+	if !validLabel(n.Tag) || n.Tag == "direct" || n.Port == 0 {
 		return false
 	}
 	if len(n.Server) == 0 || len(n.Server) > 253 || strings.IndexFunc(n.Server, unicode.IsControl) >= 0 || strings.ContainsAny(n.Server, " /@?#\\\r\n\t") || strings.Contains(n.Server, ":") && net.ParseIP(n.Server) == nil {
+		return false
+	}
+	if len(n.raw) > 0 {
+		return validNativeExit(n.raw)
+	}
+	if n.TLS != nil && !n.TLS.Enabled {
 		return false
 	}
 	if n.Version != "" && (n.Type != "socks" || n.Version != "5" && n.Version != "4" && n.Version != "4a") {
@@ -76,6 +104,10 @@ func (n Exit) valid() bool {
 	return false
 }
 func parseLink(line string) (Exit, error) {
+	return parseShareLink(line)
+}
+
+func parseLegacyLink(line string) (Exit, error) {
 	u, e := url.Parse(line)
 	if e != nil || u.User == nil || u.Path != "" && u.Path != "/" {
 		return Exit{}, ErrImport
@@ -134,6 +166,7 @@ func ParseExits(raw string) ([]Exit, error) {
 	var nodes []Exit
 	if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") {
 		var parts []json.RawMessage
+		fullConfig := false
 		if raw[0] == '{' {
 			var doc struct {
 				Outbounds json.RawMessage `json:"outbounds"`
@@ -144,6 +177,7 @@ func ParseExits(raw string) ([]Exit, error) {
 			if doc.Outbounds == nil {
 				parts = []json.RawMessage{[]byte(raw)}
 			} else {
+				fullConfig = true
 				raw = string(doc.Outbounds)
 			}
 		}
@@ -154,15 +188,25 @@ func ParseExits(raw string) ([]Exit, error) {
 			return nil, ErrImport
 		}
 		for _, p := range parts {
-			var n Exit
-			d := json.NewDecoder(bytes.NewReader(p))
-			d.DisallowUnknownFields()
-			err := d.Decode(&n)
-			switch n.Type {
+			var fields map[string]any
+			if json.Unmarshal(p, &fields) != nil {
+				if fullConfig {
+					continue
+				}
+				return nil, ErrImport
+			}
+			kind, _ := fields["type"].(string)
+			switch kind {
 			case "selector", "urltest", "direct", "block":
 				continue
 			}
-			if err != nil || !n.valid() {
+			n, err := parseExitObject(p)
+			if err != nil {
+				// A complete sing-box config may also contain outbound types
+				// that cannot safely be imported as a server exit.
+				if fullConfig {
+					continue
+				}
 				return nil, ErrImport
 			}
 			nodes = append(nodes, n)

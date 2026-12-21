@@ -155,6 +155,11 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	}
 	switch req.Action {
 	case "read":
+		st, err := config.LoadState(s.paths)
+		if err != nil || (!st.Settings.CustomServerEnabled && !st.CustomActive()) {
+			reject(CodeCustomLocked)
+			return
+		}
 		view, e := s.readCustom()
 		if e != nil {
 			reject(CodeCustomInvalid)
@@ -162,6 +167,11 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
 	case "apply", "restore":
+		st, err := config.LoadState(s.paths)
+		if err != nil || (!st.Settings.CustomServerEnabled && !st.CustomActive()) {
+			reject(CodeCustomLocked)
+			return
+		}
 		e := s.switchCustom(req.Revision, req.Action == "restore", []byte(req.Document))
 		if e == errRestore {
 			reject(CodeCustomRestore)

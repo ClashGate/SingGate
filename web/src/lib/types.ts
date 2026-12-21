@@ -10,7 +10,7 @@ export type ProtocolKind =
   | 'vmess-ws'
   | 'shadowsocks'
   | 'mixed'
-export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
+export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
@@ -25,6 +25,7 @@ export interface PublicSettings {
   auto_update?: boolean
   mcp_enabled?: boolean
   mcp_token?: string
+  custom_server_enabled?: boolean
 }
 
 export interface StatusView {
@@ -119,6 +120,7 @@ export interface RouteGroup { name: string; members: string[]; matches: string[]
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean
+  custom_server_enabled?: boolean
   routing: Routing
   client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]
@@ -129,6 +131,7 @@ export interface ClientState {
   default_lang: LangCode
   panel_url: string
   sub_url: string
+  sub_import_url?: string
   settings: PublicSettings
   status: StatusView
   cert: CertInfo

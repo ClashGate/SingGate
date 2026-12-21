@@ -31,3 +31,30 @@ func TestPanelOutboundImport(t *testing.T) {
 		}
 	}
 }
+
+func TestParseModernExitFormats(t *testing.T) {
+	const vmessPayload = `eyJ2IjoiMiIsInBzIjoiYnJhbmNoIiwiYWRkIjoiZXhhbXBsZS5vcmciLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJwYXRoIjoiL3dzIiwiaG9zdCI6ImVkZ2UuZXhhbXBsZS5vcmciLCJ0bHMiOiJ0bHMiLCJzbmkiOiJleGFtcGxlLm9yZyJ9`
+	cases := []struct {
+		raw, kind, tag string
+	}{
+		{`{"outbounds":[{"type":"selector","tag":"proxy"},{"type":"vless","tag":"edge","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","tls":{"enabled":true,"server_name":"edge.example.org"}}]}`, "vless", "edge"},
+		{"vless://11111111-2222-3333-4444-555555555555@example.org:443?security=tls&sni=edge.example.org&type=ws&path=%2Fws#edge", "vless", "edge"},
+		{"ss://YWVzLTI1Ni1nY206c2VjcmV0@example.org:8388#ss", "shadowsocks", "ss"},
+		{"vmess://" + vmessPayload, "vmess", "branch"},
+	}
+	for _, tc := range cases {
+		nodes, err := ParseExits(tc.raw)
+		if err != nil || len(nodes) != 1 || nodes[0].Type != tc.kind || nodes[0].Tag != tc.tag {
+			t.Errorf("parse %s: nodes=%+v err=%v", tc.kind, nodes, err)
+		}
+	}
+	for _, raw := range []string{
+		`{"type":"vless","tag":"unsafe","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","tls":{"enabled":true,"insecure":true}}`,
+		`{"type":"vless","tag":"detour","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","detour":"direct"}`,
+		`{"outbounds":[{"type":"vless","tag":"unsafe","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","tls":{"enabled":true,"insecure":true}}]}`,
+	} {
+		if _, err := ParseExits(raw); err == nil {
+			t.Fatalf("unsafe outbound accepted: %s", raw)
+		}
+	}
+}

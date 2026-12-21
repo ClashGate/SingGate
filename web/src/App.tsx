@@ -5,17 +5,18 @@ import {
   Route,
   Braces,
   Link2,
-  FileJson,
   Activity,
-  ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Check,
+  ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
-  Globe,
   House,
+  Languages,
   Layers,
+  Lock,
   LogOut,
   RefreshCw,
   RotateCcw,
@@ -60,7 +61,6 @@ const TAB_PATHS: Record<TabKey, string> = {
   routing: '/routing',
   advanced: '/advanced',
   cluster: '/cluster',
-  readable: '/readable',
   certs: '/certs',
   settings: '/settings',
   about: '/about',
@@ -71,7 +71,6 @@ function tabFromPath(pathname: string): TabKey {
   if (pathname === '/advanced') return 'advanced'
   if (pathname === '/cluster') return 'cluster'
   if (pathname === '/routing') return 'routing'
-  if (pathname === '/readable') return 'readable'
   if (pathname === '/nodes') return 'nodes'
   if (pathname === '/certs' || pathname === '/cert') return 'certs'
   if (pathname === '/settings') return 'settings'
@@ -88,10 +87,78 @@ function fmtBytes(b: number): string {
   return `${Math.round(n)} B`
 }
 
+function LanguageMenu({
+  lang,
+  onChange,
+  t,
+}: {
+  lang: LangCode
+  onChange: (next: LangCode) => void
+  t: (key: string) => string
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="sg-lang">
+      <button
+        type="button"
+        className="sg-lang-btn"
+        aria-expanded={open}
+        aria-label={t('语言')}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Languages size={14} />
+        <span>{lang === 'zh' ? '中文' : 'English'}</span>
+        <ChevronDown size={12} className="opacity-70" />
+      </button>
+      {open && (
+        <div className="sg-lang-menu" role="menu">
+          {([
+            ['zh', '中文'],
+            ['en', 'English'],
+          ] as const).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={lang === code}
+              className={`sg-lang-item ${lang === code ? 'is-active' : ''}`}
+              onClick={() => {
+                onChange(code)
+                setOpen(false)
+              }}
+            >
+              <span>{label}</span>
+              {lang === code && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.22')
+  const [metaVersion, setMetaVersion] = useState('0.23')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -173,6 +240,23 @@ export function App() {
     [armToastTimer]
   )
 
+  const customServerEnabled = !!(
+    state?.custom_active ||
+    state?.custom_server_enabled ||
+    state?.settings.custom_server_enabled
+  )
+
+  const tabLockedMessage = useCallback(
+    (tab: TabKey): string => {
+      if (tab === 'advanced' && !customServerEnabled) return t('高级功能请到设置页开启')
+      if (state?.custom_active && (tab === 'routing' || tab === 'outbounds' || tab === 'nodes' || tab === 'certs')) {
+        return t('已启用自定义服务端配置，请自行修改相关配置')
+      }
+      return ''
+    },
+    [customServerEnabled, state?.custom_active, t]
+  )
+
   const ingestState = useCallback((next: ClientState) => {
     setState(next)
     setMetaVersion(next.version)
@@ -204,7 +288,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.22')
+        setMetaVersion(sess.version || '0.23')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -233,10 +317,20 @@ export function App() {
 
   // Browser back/forward navigation
   useEffect(() => {
-    const onPop = () => setActiveTab(tabFromPath(window.location.pathname))
+    const onPop = () => {
+      const next = tabFromPath(window.location.pathname)
+      const locked = tabLockedMessage(next)
+      if (locked) {
+        setActiveTab('home')
+        window.history.replaceState(null, '', '/')
+        showToast(locked, false)
+        return
+      }
+      setActiveTab(next)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  }, [showToast, tabLockedMessage])
 
   // Update browser tab title with pending count
   useEffect(() => {
@@ -276,12 +370,26 @@ export function App() {
   }, [authed, ingestState, showToast, tCode])
 
   const selectTab = useCallback((tab: TabKey) => {
+    const locked = tabLockedMessage(tab)
+    if (locked) {
+      showToast(locked, false)
+      return
+    }
     setActiveTab(tab)
     const target = TAB_PATHS[tab]
     if (window.location.pathname !== target) {
       window.history.pushState(null, '', target)
     }
-  }, [])
+  }, [showToast, tabLockedMessage])
+
+  useEffect(() => {
+    if (!authed || !state) return
+    const locked = tabLockedMessage(activeTab)
+    if (!locked) return
+    setActiveTab('home')
+    window.history.replaceState(null, '', '/')
+    showToast(locked, false)
+  }, [activeTab, authed, showToast, state, tabLockedMessage])
 
   const handleChangeTheme = useCallback((next: ThemeMode) => {
     setTheme(next)
@@ -608,19 +716,6 @@ export function App() {
     })
   }
 
-  const handleResetInbound = (item: InboundView) => {
-    setConfirm({
-      open: true,
-      title: t('重置密码'),
-      message: t('确定重置节点「{name}」的凭证？点顶部「应用配置」后生效，客户端需要重新更新订阅。', {
-        name: item.name,
-      }),
-      confirmText: t('确认重置'),
-      tone: 'warn',
-      onConfirm: () => void runMutation(`/api/inbounds/${item.id}/reset`, {}, `rst-${item.key}`),
-    })
-  }
-
   const handleDeleteInbound = (item: InboundView) => {
     setConfirm({
       open: true,
@@ -713,11 +808,10 @@ export function App() {
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
     { tab: 'outbounds', label: t('服务端出站'), icon: Network },
-    { tab: 'cluster', label: t('集群管理'), icon: Link2 },
-    { tab: 'advanced', label: t('自定义服务端'), icon: Braces },
-    { tab: 'routing', label: t('分流'), icon: Route },
-    { tab: 'readable', label: t('节点转换'), icon: FileJson },
+    { tab: 'routing', label: t('服务端分流'), icon: Route },
+    { tab: 'cluster', label: t('集群'), icon: Link2 },
     { tab: 'certs', label: t('HTTPS 证书'), icon: Shield },
+    { tab: 'advanced', label: t('自定义服务端'), icon: Braces },
     { tab: 'settings', label: t('设置'), icon: Settings },
   ]
 
@@ -762,15 +856,7 @@ export function App() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => handleChangeLang(lang === 'zh' ? 'en' : 'zh')}
-              aria-label={t('语言')}
-              className="sg-btn-secondary sg-btn-sm shrink-0"
-            >
-              <Globe size={13} />
-              <span>{lang === 'zh' ? 'EN' : '中文'}</span>
-            </button>
+            <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
           </div>
 
           {loginError && (
@@ -868,141 +954,120 @@ export function App() {
   const navTab: TabKey = activeTab === 'about' ? 'settings' : activeTab
   const coreHasUpdate = !!state.updates?.core?.has_update && !upgrading
   const panelHasUpdate = !!state.updates?.panel?.has_update && !upgrading
+  const subImportName = state.settings.domain || 'SingGate'
+  const subImportURL = state.sub_url
+    ? state.sub_import_url ||
+      `sing-box://import-remote-profile?url=${encodeURIComponent(state.sub_url)}#${encodeURIComponent(subImportName)}`
+    : ''
 
   return (
-    <div className="min-h-screen flex">
-      {/* Desktop Sidebar */}
-      <aside
-        className="hidden lg:flex w-[236px] shrink-0 flex-col px-3.5 py-5 border-r"
-        style={{ background: 'var(--sg-sidebar)', borderColor: 'var(--sg-border)' }}
-      >
-        <div className="flex items-center gap-3 px-2 pb-5">
-          <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl" alt="" />
+    <div className="sg-shell min-h-screen flex">
+      <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
+        <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
+          <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl object-cover" alt="" />
           <div className="min-w-0">
-            <div className="sg-wordmark text-[16px] font-bold tracking-tight leading-none">SingGate</div>
+            <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 truncate" style={{ color: 'var(--sg-text-muted)' }}>
               {t('简单安全的 sing-box 服务端')}
             </div>
           </div>
         </div>
 
+        <div className="sg-nav-label">{t('导航')}</div>
         <nav className="flex flex-col gap-1" aria-label={t('导航')}>
           {navItems.map((item) => {
             const Icon = item.icon
             const active = navTab === item.tab
+            const locked = !!tabLockedMessage(item.tab)
             return (
               <button
                 key={item.tab}
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => selectTab(item.tab)}
-                className="relative flex items-center gap-2.5 w-full px-3 h-10 rounded-xl text-[13.5px] font-medium transition-colors"
-                style={{ color: active ? 'var(--sg-accent-fg)' : 'var(--sg-text-secondary)' }}
+                className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="sg-active-nav"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-xl"
-                    style={{ background: 'var(--sg-accent)' }}
-                  />
-                )}
-                <Icon size={16} className="relative z-10 shrink-0" />
-                <span className="relative z-10">{item.label}</span>
+                <Icon size={16} className="shrink-0" />
+                <span>{item.label}</span>
+                {locked && <Lock size={12} className="ms-auto opacity-70" />}
               </button>
             )
           })}
         </nav>
 
-        <div
-          className="mt-auto pt-4 px-2 text-[11px] font-mono tabular-nums flex items-center justify-between"
-          style={{ color: 'var(--sg-text-muted)' }}
-        >
+        <div className="mt-auto pt-4 px-2 text-[11px] font-mono tabular-nums flex items-center justify-between" style={{ color: 'var(--sg-text-muted)' }}>
           <span>v{state.version}</span>
           <span>{state.core_version ? `sing-box ${state.core_version}` : 'sing-box'}</span>
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Sticky Topbar */}
-        <header
-          className="sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 border-b backdrop-blur-md"
-          style={{ background: 'var(--sg-topbar)', borderColor: 'var(--sg-border)' }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/brand/singgate-96.png" width="32" height="32" className="lg:hidden shrink-0 rounded-xl" alt="SingGate" />
-            <h1 className="text-[17px] font-semibold tracking-tight truncate">{pageTitle}</h1>
-          </div>
+      <div className="min-w-0 flex-1 flex flex-col">
+        <header className="sg-top sticky top-0 z-30">
+          <div className="sg-topbar px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div className="hidden lg:block min-w-0">
+              <h1 className="sg-page-title truncate">{pageTitle}</h1>
+            </div>
+            <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
+              <img src="/brand/singgate-96.png" width="32" height="32" className="shrink-0 rounded-xl" alt="" />
+              <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={state.custom_active || busyKey === '/api/apply'}
-              onClick={handleApply}
-              className={state.pending_count > 0 ? 'sg-btn-primary sg-btn-sm' : 'sg-btn-secondary sg-btn-sm'}
-              style={
-                state.pending_count > 0
-                  ? { background: 'var(--sg-warn-btn)', color: '#ffffff' }
-                  : undefined
-              }
-            >
-              {busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
-              <span>{busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}</span>
-              {state.pending_count > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-black/20 text-white tabular-nums">
-                  {state.pending_count}
+            <div className="sg-actions justify-end">
+              <button
+                type="button"
+                disabled={state.custom_active || busyKey === '/api/apply'}
+                onClick={handleApply}
+                className={state.pending_count > 0 ? 'sg-apply-btn is-pending' : 'sg-tool'}
+              >
+                {busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
+                <span>{busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}</span>
+                {state.pending_count > 0 && <span className="sg-count">{state.pending_count}</span>}
+              </button>
+
+              <button
+                type="button"
+                disabled={busyKey === 'check-update' || busyKey === 'upgrade' || upgrading}
+                onClick={() => void handleCheckUpdate()}
+                className={`sg-tool ${panelHasUpdate ? 'is-update' : ''}`}
+              >
+                {busyKey === 'check-update' || busyKey === 'upgrade' || upgrading ? <Spinner size={13} /> : <RefreshCw size={13} />}
+                <span>
+                  {busyKey === 'upgrade' || upgrading
+                    ? t('升级中…')
+                    : busyKey === 'check-update'
+                      ? t('检查中…')
+                      : t('检查更新')}
                 </span>
-              )}
-            </button>
+                {panelHasUpdate && <ArrowUp size={12} />}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => handleChangeLang(lang === 'zh' ? 'en' : 'zh')}
-              aria-label={t('语言')}
-              className="sg-btn-secondary sg-btn-sm"
-            >
-              <Globe size={13} />
-              <span className="hidden sm:inline">{lang === 'zh' ? '中文' : 'English'}</span>
-            </button>
+              <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
 
-            <button type="button" onClick={handleLogout} className="sg-btn-secondary sg-btn-sm">
-              <LogOut size={13} />
-              <span className="hidden sm:inline">{t('退出')}</span>
-            </button>
+              <button type="button" onClick={handleLogout} className="sg-tool sg-logout">
+                <LogOut size={14} />
+                <span>{t('退出')}</span>
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* Main Workspace */}
-        <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5 flex-1">
-          {/* Mobile Nav */}
-          <nav className="flex lg:hidden gap-1.5 overflow-x-auto pb-1" aria-label={t('导航')}>
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-7 space-y-6 flex-1">
+          <nav className="sg-mobile-nav lg:hidden" aria-label={t('导航')}>
             {navItems.map((item) => {
               const Icon = item.icon
               const active = navTab === item.tab
+              const locked = !!tabLockedMessage(item.tab)
               return (
                 <button
                   key={item.tab}
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => selectTab(item.tab)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold border transition-colors"
-                  style={
-                    active
-                      ? {
-                          background: 'var(--sg-accent)',
-                          color: 'var(--sg-accent-fg)',
-                          borderColor: 'transparent',
-                        }
-                      : {
-                          background: 'var(--sg-surface)',
-                          color: 'var(--sg-text-secondary)',
-                          borderColor: 'var(--sg-border)',
-                        }
-                  }
+                  className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
                 >
                   <Icon size={14} />
                   {item.label}
+                  {locked && <Lock size={11} />}
                 </button>
               )
             })}
@@ -1011,21 +1076,22 @@ export function App() {
           {/* Home 3-Column Status Rail */}
           {activeTab === 'home' && (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div className="sg-rail">
                 {/* Core status */}
-                <div className="sg-card p-4 sm:p-5 flex flex-col justify-between gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-                      <Activity size={14} />
-                      {t('运行状态')}
+                <div className={`sg-rail-cell tone-${coreMeta.tone}`}>
+                  <div className="sg-rail-head">
+                    <span className="sg-rail-title">
+                      <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
+                      <span className="sg-rail-label">{t('运行状态')}</span>
                     </span>
+                    <span className="sg-rail-mode">{state.custom_active ? t('自定义') : t('默认模板')}</span>
                   </div>
-                  <div className="flex items-center gap-2.5">
+                  <div className="sg-rail-main">
                     <span className={`sg-live-dot is-${coreMeta.tone}`} />
-                    <span className="text-xl font-bold tracking-tight">{coreMeta.label}</span>
+                    <span className="sg-rail-big">{coreMeta.label}</span>
                   </div>
-                  <div className="text-xs flex items-center gap-2 flex-wrap" style={{ color: 'var(--sg-text-secondary)' }}>
-                    <span className="font-semibold tabular-nums">
+                  <div className="sg-rail-sub">
+                    <span className="sg-rail-sub-key">
                       {state.status.live_total > 0
                         ? t('节点 {up}/{total} 在线', {
                             up: state.status.live_up,
@@ -1035,123 +1101,87 @@ export function App() {
                     </span>
                     {coreUptimeText && (
                       <>
-                        <span style={{ color: 'var(--sg-text-muted)' }}>·</span>
-                        <span style={{ color: 'var(--sg-text-muted)' }}>{coreUptimeText}</span>
+                        <span className="sg-rail-sep" aria-hidden="true" />
+                        <span className="truncate">{coreUptimeText}</span>
                       </>
                     )}
                   </div>
                 </div>
 
                 {/* Traffic */}
-                <div className="sg-card p-4 sm:p-5 flex flex-col justify-between gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-                      <ArrowUpDown size={14} />
-                      {t('累计流量')}
+                <div className="sg-rail-cell">
+                  <div className="sg-rail-head">
+                    <span className="sg-rail-title">
+                      <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
+                      <span className="sg-rail-label">{t('流量')}</span>
                     </span>
                     {trafficRate && (
                       <bdi
                         dir="ltr"
                         title={t('最近 15 秒的平均速度')}
-                        className="px-2 py-0.5 rounded-md text-[11px] font-mono font-medium tabular-nums"
-                        style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
+                        className="sg-rail-rate"
                       >
                         ↓ {trafficRate.down}/s · ↑ {trafficRate.up}/s
                       </bdi>
                     )}
                   </div>
-                  <div className="text-xl font-bold tracking-tight font-mono tabular-nums" dir="ltr">
+                  <div className="sg-rail-main sg-rail-big font-mono tabular-nums" dir="ltr">
                     {state.status.traffic_display || '0 B'}
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-mono tabular-nums" dir="ltr">
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md"
-                      style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
-                    >
-                      <ArrowDown size={11} style={{ color: 'var(--sg-live)' }} />
-                      {fmtBytes(state.status.traffic_down_bytes)}
-                    </span>
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md"
-                      style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
-                    >
-                      <ArrowUp size={11} style={{ color: 'var(--sg-text-secondary)' }} />
-                      {fmtBytes(state.status.traffic_up_bytes)}
-                    </span>
+                  <div className="sg-rail-sub tabular-nums" dir="ltr">
+                    <bdi className="sg-rail-chip"><span className="text-[var(--sg-live)]">↓</span> {fmtBytes(state.status.traffic_down_bytes)}</bdi>
+                    <bdi className="sg-rail-chip"><span style={{ color: 'var(--sg-text-secondary)' }}>↑</span> {fmtBytes(state.status.traffic_up_bytes)}</bdi>
                   </div>
                 </div>
 
                 {/* Versions */}
-                <div className="sg-card p-4 sm:p-5 flex flex-col justify-between gap-2.5 sm:col-span-2 lg:col-span-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-                      <Layers size={14} />
-                      {t('版本')}
+                <div className="sg-rail-cell">
+                  <div className="sg-rail-head">
+                    <span className="sg-rail-title">
+                      <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
+                      <span className="sg-rail-label">{t('版本')}</span>
                     </span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="sg-ver-stack sm:col-span-2 lg:col-span-1">
                     {/* Per-component update shortcuts (ClashGate 1.36 status rail) */}
-                    <div
-                      className="flex items-center justify-between gap-2 ps-3 pe-1.5 py-1 rounded-lg text-xs"
-                      style={{ background: 'var(--sg-surface-muted)' }}
-                    >
-                      <span style={{ color: 'var(--sg-text-muted)' }}>{t('内核')}</span>
-                      <span className="flex items-center gap-1.5 min-w-0">
+                    <div className="sg-ver-row">
+                      <span className="sg-ver-k">{t('内核')}</span>
+                      <span className="sg-ver-v">
+                        {state.core_version ? `sing-box v${state.core_version}` : '—'}
+                      </span>
+                      <span className="flex items-center gap-1 min-w-0">
                         {coreHasUpdate && state.updates.core.latest && (
-                          <span
-                            className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold truncate"
-                            style={{ background: 'var(--sg-accent-soft)', color: 'var(--sg-accent)' }}
+                          <button
+                            type="button"
+                            onClick={handleUpdateCore}
+                            disabled={busyKey === 'core-update' || upgrading}
+                            aria-label={t('更新内核')}
+                            title={t('更新内核')}
+                            className="sg-ver-up"
                           >
-                            {t('有新版本 {v}', { v: `v${state.updates.core.latest}` })}
-                          </span>
+                            {busyKey === 'core-update' ? <Spinner size={11} /> : <ArrowUp size={11} />}
+                            <bdi dir="ltr">v{state.updates.core.latest}</bdi>
+                          </button>
                         )}
-                        <bdi dir="ltr" className="font-mono font-semibold tabular-nums">
-                          {state.core_version ? `sing-box v${state.core_version}` : '—'}
-                        </bdi>
-                        <button
-                          type="button"
-                          onClick={handleUpdateCore}
-                          disabled={busyKey === 'core-update' || upgrading}
-                          aria-label={t('更新内核')}
-                          title={t('更新内核')}
-                          className="w-6 h-6 rounded-md inline-flex items-center justify-center transition-colors hover:bg-[var(--sg-surface-hover)] disabled:opacity-60"
-                          style={{ color: coreHasUpdate ? 'var(--sg-accent)' : 'var(--sg-text-secondary)' }}
-                        >
-                          {busyKey === 'core-update' ? <Spinner size={12} /> : <RefreshCw size={12} />}
-                        </button>
                       </span>
                     </div>
-                    <div
-                      className="flex items-center justify-between gap-2 ps-3 pe-1.5 py-1 rounded-lg text-xs"
-                      style={{ background: 'var(--sg-surface-muted)' }}
-                    >
-                      <span style={{ color: 'var(--sg-text-muted)' }}>{t('面板')}</span>
-                      <span className="flex items-center gap-1.5 min-w-0">
+                    <div className="sg-ver-row">
+                      <span className="sg-ver-k">{t('面板')}</span>
+                      <span className="sg-ver-v" dir="ltr">v{state.version}</span>
+                      <span className="flex items-center gap-1 min-w-0">
                         {panelHasUpdate && state.updates.panel.latest && (
-                          <span
-                            className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold truncate"
-                            style={{ background: 'var(--sg-accent-soft)', color: 'var(--sg-accent)' }}
+                          <button
+                            type="button"
+                            onClick={() => void handleCheckUpdate()}
+                            disabled={busyKey === 'check-update' || upgrading}
+                            aria-label={t('检查更新')}
+                            title={t('检查更新')}
+                            className="sg-ver-up"
                           >
-                            {t('有新版本 {v}', { v: `v${state.updates.panel.latest}` })}
-                          </span>
+                            {busyKey === 'check-update' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
+                            <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
+                          </button>
                         )}
-                        <bdi dir="ltr" className="font-mono font-semibold tabular-nums">
-                          v{state.version}
-                        </bdi>
-                        <button
-                          type="button"
-                          onClick={() => void handleCheckUpdate()}
-                          disabled={busyKey === 'check-update' || upgrading}
-                          aria-label={t('检查更新')}
-                          title={t('检查更新')}
-                          className="h-6 px-2 rounded-md inline-flex items-center gap-1 font-semibold transition-colors hover:bg-[var(--sg-surface-hover)] disabled:opacity-60"
-                          style={{ color: panelHasUpdate ? 'var(--sg-accent)' : 'var(--sg-text-secondary)' }}
-                        >
-                          {busyKey === 'check-update' || upgrading ? <Spinner size={12} /> : <RefreshCw size={12} />}
-                          <span>
-                            {upgrading ? t('升级中…') : busyKey === 'check-update' ? t('检查中…') : t('检查更新')}
-                          </span>
-                        </button>
                       </span>
                     </div>
                   </div>
@@ -1163,7 +1193,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => selectTab('certs')}
-                  className="w-full flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-start text-xs font-medium border transition-opacity hover:opacity-90"
+                  className="sg-cert-alert"
                   style={{
                     background: 'var(--sg-warn-bg)',
                     borderColor: 'var(--sg-warn-border)',
@@ -1175,7 +1205,7 @@ export function App() {
                     <span className="sg-wrap">{certAlert}</span>
                   </span>
                   <span className="shrink-0 inline-flex items-center gap-0.5 font-semibold">
-                    {t('查看详情')}
+                    {t('去处理')}
                     <ChevronRight size={14} />
                   </span>
                 </button>
@@ -1183,25 +1213,22 @@ export function App() {
             </div>
           )}
 
-          {/* Pending Draft Banner (visible on any page whenever drafts exist) */}
+          {/* Pending changes stay with the home status rail, matching ClashGate. */}
           <AnimatePresence>
-            {state.pending_count > 0 && (
+            {activeTab === 'home' && state.pending_count > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.18 }}
-                className="rounded-2xl border p-4 space-y-3 text-xs"
-                style={{
-                  background: 'var(--sg-warn-bg)',
-                  borderColor: 'var(--sg-warn-border)',
-                }}
+                id="pending-reload-diff-panel"
+                className="sg-pending"
               >
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--sg-warn)' }}>
-                    <span className="w-2 h-2 rounded-full" style={{ background: 'var(--sg-warn)' }} />
+                  <div className="flex items-center gap-2 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
                     <span>
-                      {t('待生效变更明细')} ({state.pending_count})
+                      {t('待生效变更明细')}（{state.pending_count}）
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1209,7 +1236,7 @@ export function App() {
                       type="button"
                       disabled={busyKey === '/api/discard' || busyKey === '/api/apply'}
                       onClick={handleDiscard}
-                      className="sg-btn-danger sg-btn-sm"
+                      className="sg-pending-discard"
                     >
                       {busyKey === '/api/discard' ? <Spinner size={12} /> : <RotateCcw size={12} />}
                       {busyKey === '/api/discard' ? t('丢弃中…') : t('丢弃草稿')}
@@ -1229,12 +1256,7 @@ export function App() {
                   {state.pending_items.map((item, idx) => (
                     <div
                       key={`${item.op}-${item.name}-${idx}`}
-                      className="px-3 py-1.5 rounded-xl font-medium border"
-                      style={{
-                        background: 'var(--sg-surface)',
-                        borderColor: 'var(--sg-border)',
-                        color: 'var(--sg-text)',
-                      }}
+                      className="sg-pending-item"
                     >
                       {formatPendingItem(item)}
                     </div>
@@ -1243,13 +1265,6 @@ export function App() {
               </motion.div>
             )}
           </AnimatePresence>
-
-          {state.custom_active && activeTab !== 'advanced' && (
-            <section className="sg-card p-4 flex flex-wrap gap-3 justify-between items-center text-sm">
-              <span>{t('自定义模式已启用，默认配置已锁定。')}</span>
-              <button className="sg-btn-secondary" onClick={() => selectTab('advanced')}>{t('管理自定义配置')}</button>
-            </section>
-          )}
           {/* Active Page */}
           <AnimatePresence mode="wait">
             <motion.div
@@ -1271,7 +1286,7 @@ export function App() {
                       open: true,
                       title: t('订阅二维码'),
                       caption: t('使用 sing-box 客户端扫码导入订阅'),
-                      value: state.sub_url,
+                      value: subImportURL,
                     })
                   }
                   onRotateSub={handleRotateSub}
@@ -1279,31 +1294,20 @@ export function App() {
               )}
 
               {activeTab === 'cluster' && <ClusterPage csrf={state.csrf} t={t} ingest={ingestState} />}
-              {activeTab === 'advanced' && <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />}
+              {customServerEnabled && activeTab === 'advanced' && (
+                <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />
+              )}
               {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
-              {(activeTab === 'readable' || (!state.custom_active && activeTab === 'outbounds')) && (
-                <ExitsPage key={activeTab} converter={activeTab === 'readable'} t={t}
-                  state={state} ingest={ingestState} copy={handleCopy} copied={copiedKey === 'converted'} />
+              {!state.custom_active && activeTab === 'outbounds' && (
+                <ExitsPage key="outbounds" t={t} tCode={tCode} state={state} ingest={ingestState} />
               )}
               {!state.custom_active && activeTab === 'nodes' && (
                 <NodesPage
                   state={state}
                   busyKey={busyKey}
-                  copiedKey={copiedKey}
                   t={t}
-                  onCopy={handleCopy}
-                  onWarnToast={(msg) => showToast(msg, false)}
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onOpenEditModal={setEditNode}
-                  onOpenNodeQr={(item) =>
-                    setQrModal({
-                      open: true,
-                      title: t('节点二维码'),
-                      caption: t('扫码导入 {name} ({proto})', { name: item.name, proto: item.kind_label }),
-                      value: item.share_uri,
-                    })
-                  }
-                  onResetInbound={handleResetInbound}
                   onDeleteInbound={handleDeleteInbound}
                 />
               )}
@@ -1329,13 +1333,11 @@ export function App() {
                 <SettingsPage
                   state={state}
                   theme={theme}
-                  lang={lang}
                   busyKey={busyKey}
                   upgrading={upgrading}
                   t={t}
                   onOpenPasswordModal={() => setPwModalOpen(true)}
                   onChangeTheme={handleChangeTheme}
-                  onChangeLang={handleChangeLang}
                   onToggleAutoUpdate={handleToggleAutoUpdate}
                   onUpdateCore={handleUpdateCore}
                   onOpenAbout={() => selectTab('about')}
@@ -1359,12 +1361,18 @@ export function App() {
           open
           node={editNode ?? undefined}
           busy={busyKey === (editNode ? 'edit-inbound' : 'add-inbound')}
+          resetBusy={!!editNode && busyKey === `rst-${editNode.key}`}
           t={t}
           onClose={() => { setAddModalOpen(false); setEditNode(null) }}
           onSubmit={(payload: AddNodePayload) =>
             editNode
               ? runMutation(`/api/inbounds/${encodeURIComponent(editNode.id)}/edit`, { ...payload }, 'edit-inbound')
               : runMutation('/api/inbounds', { ...payload }, 'add-inbound')
+          }
+          onResetPassword={
+            editNode
+              ? () => runMutation(`/api/inbounds/${editNode.id}/reset`, {}, `rst-${editNode.key}`)
+              : undefined
           }
         />
       )}

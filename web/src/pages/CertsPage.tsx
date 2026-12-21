@@ -287,7 +287,7 @@ export function CertsPage({
   const failureTimeText = failure?.at ? new Date(failure.at * 1000).toLocaleString() : ''
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Certificate status overview card */}
       <section className="sg-card p-5 sm:p-6 space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -300,7 +300,7 @@ export function CertsPage({
                 style={{ color: statusTone === 'warn' ? 'var(--sg-warn)' : 'var(--sg-danger)' }}
               />
             )}
-            <h2 className="text-[15px] font-semibold tracking-tight">{t('HTTPS 证书状态')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{t('HTTPS 证书状态')}</h2>
             <span
               className="px-2.5 py-0.5 text-xs font-semibold rounded-full border"
               style={
@@ -488,10 +488,10 @@ export function CertsPage({
       )}
 
       {/* Symmetric 2-column grid: Mode switch + contextual mode guide */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <section className="sg-card p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-4">
-            <h3 className="text-[15px] font-semibold tracking-tight">{t('切换证书模式')}</h3>
+            <h3 className="text-base font-bold tracking-tight">{t('切换证书模式')}</h3>
 
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('切换证书模式')}>
               {MODES.map((m) => {
@@ -622,7 +622,7 @@ export function CertsPage({
         <section className="sg-card p-5 sm:p-6 space-y-3.5">
           <div className="flex items-center gap-2">
             <Info size={16} style={{ color: 'var(--sg-text-secondary)' }} />
-            <h3 className="text-[15px] font-semibold tracking-tight">
+            <h3 className="text-base font-bold tracking-tight">
               {t('{mode}说明', { mode: modeName(selectedMode) })}
             </h3>
           </div>
@@ -699,7 +699,7 @@ export function CertsPage({
       {/* Bottom Card: Change Domain / Switch IP <-> Domain */}
       <section className="sg-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h3 className="text-[15px] font-semibold tracking-tight">{t('更换域名 / 切换 IP 与域名')}</h3>
+          <h3 className="text-base font-bold tracking-tight">{t('更换域名 / 切换 IP 与域名')}</h3>
           <span
             dir="ltr"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border"

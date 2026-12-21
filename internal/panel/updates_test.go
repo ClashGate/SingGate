@@ -77,6 +77,19 @@ func TestSettingsAutoUpdateToggle(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("empty settings body must be rejected, got %d %v", code, out)
 	}
+
+	code, out = postJSON(t, srv, cookie, csrf, "/api/settings", map[string]any{"custom_server_enabled": true})
+	if code != http.StatusOK || out["code"] != CodeSettingsSaved {
+		t.Fatalf("advanced feature enable: %d %v", code, out)
+	}
+	st, err = config.LoadState(p)
+	if err != nil || !st.Settings.CustomServerEnabled {
+		t.Fatalf("custom_server_enabled not persisted: %v %+v", err, st.Settings)
+	}
+	state, _ = out["state"].(map[string]any)
+	if state["custom_server_enabled"] != true {
+		t.Fatalf("state.custom_server_enabled not true: %v", state)
+	}
 }
 
 func TestCheckUpdateReportsNewerRelease(t *testing.T) {

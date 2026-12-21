@@ -199,60 +199,252 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
 
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
-      <section className="sg-card p-5 space-y-4 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold text-lg">{t('集群管理')}</h2>
-          <span className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>
-            {t('已配对成员')} {members.length}
-          </span>
+      {notice && (
+        <div
+          role="status"
+          className="rounded-xl border px-4 py-3 text-sm"
+          style={{
+            background: 'var(--sg-live-bg)',
+            borderColor: 'var(--sg-live-border)',
+            color: 'var(--sg-live)',
+          }}
+        >
+          {notice}
         </div>
-        <h3 className="font-semibold">{t('添加已有面板')}</h3>
-        <p className="text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
-          {t('输入另一台已安装面板的地址与密码，自动建立双向加密互联并加入服务端出站。')}
-        </p>
-        <form className="space-y-3" onSubmit={e => { e.preventDefault(); void run('add') }}>
-          <label className="block space-y-2 text-sm">
-            <span>{t('对方面板地址')}</span>
-            <input className="sg-input p-3 w-full" type="url" autoComplete="off"
-              placeholder="https://panel.example.org:8443" required value={origin}
-              onChange={e => setOrigin(e.target.value)} />
-          </label>
-          <label className="block space-y-2 text-sm">
-            <span>{t('对方面板密码')}</span>
-            <input className="sg-input p-3 w-full" type="password" autoComplete="off" required
-              value={code} onChange={e => setCode(e.target.value)} />
-          </label>
-          <div className="flex gap-2 flex-wrap">
-            <button type="submit" className="sg-btn-primary" disabled={!origin.trim() || !code}>{t('添加面板到集群')}</button>
-            {members.some(m => m.product) && <button type="button" className="sg-btn-secondary" onClick={() => run('mesh-sync')}>{t('检查集群')}</button>}
-            {members.length > 0 && <button type="button" className="sg-btn-secondary" onClick={() => {
-              if (window.confirm(t('退出集群并断开本机与所有成员的互联？'))) void run('leave-all')
-            }}>{t('退出集群')}</button>}
-          </div>
-        </form>
+      )}
+      {failed && (
+        <div
+          role="alert"
+          className="rounded-xl border px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3"
+          style={{
+            background: 'var(--sg-danger-bg)',
+            borderColor: 'var(--sg-danger-border)',
+            color: 'var(--sg-danger)',
+          }}
+        >
+          <span>{error || t('操作失败，请检查双方 HTTPS、版本和面板地址。')}</span>
+          <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('status')}>
+            {t('刷新配对状态')}
+          </button>
+        </div>
+      )}
 
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-        {failed && (
-          <p role="alert" className="text-sm flex flex-wrap items-center gap-2">
-            <span>{error || t('操作失败，请检查双方 HTTPS、版本和面板地址。')}</span>
-            <button type="button" className="sg-btn-secondary" onClick={() => run('status')}>{t('刷新配对状态')}</button>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-base font-bold tracking-tight">{t('添加已有面板')}</h2>
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
+                  style={{
+                    background: 'var(--sg-surface-muted)',
+                    borderColor: 'var(--sg-border)',
+                    color: 'var(--sg-text-secondary)',
+                  }}
+                >
+                  {t('已配对成员')} {members.length}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('输入另一台已安装面板的地址与密码，自动建立双向加密互联并加入服务端出站。')}
+              </p>
+            </div>
+          </div>
+
+          <form className="space-y-3.5" onSubmit={event => { event.preventDefault(); void run('add') }}>
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">{t('对方面板地址')}</span>
+              <input
+                className="sg-input w-full h-10 px-3 text-sm"
+                type="url"
+                autoComplete="off"
+                placeholder="https://panel.example.org:8443"
+                required
+                value={origin}
+                onChange={event => setOrigin(event.target.value)}
+              />
+            </label>
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">{t('对方面板密码')}</span>
+              <input
+                className="sg-input w-full h-10 px-3 text-sm"
+                type="password"
+                autoComplete="off"
+                required
+                value={code}
+                onChange={event => setCode(event.target.value)}
+              />
+            </label>
+            <div className="flex gap-2 flex-wrap">
+              <button type="submit" className="sg-btn-primary sg-btn-sm" disabled={!origin.trim() || !code}>
+                {t('添加面板到集群')}
+              </button>
+              {members.some(member => member.product) && (
+                <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => void run('mesh-sync')}>
+                  {t('检查集群')}
+                </button>
+              )}
+              {members.length > 0 && (
+                <button
+                  type="button"
+                  className="sg-btn-secondary sg-btn-sm"
+                  onClick={() => setConfirm({ action: 'leave-all', target: '' })}
+                >
+                  {t('退出集群')}
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+
+        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+          <div>
+            <h2 className="text-base font-bold tracking-tight">{t('SSH 一键部署新服务器')}</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('通过 SSH 在新 Linux VPS 上运行 SingGate 安装脚本（TOFU 主机密钥校验，密码不进入命令行）。')}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block text-xs font-semibold min-w-0">
+              <span className="block mb-1.5">{t('服务器地址')}</span>
+              <input className="sg-input w-full h-10 px-3 text-sm" placeholder="203.0.113.10" value={sshHost} onChange={event => setSshHost(event.target.value)} />
+            </label>
+            <label className="block text-xs font-semibold min-w-0">
+              <span className="block mb-1.5">{t('SSH 端口')}</span>
+              <input className="sg-input w-full h-10 px-3 text-sm tabular-nums" value={sshPort} onChange={event => setSshPort(event.target.value)} />
+            </label>
+            <label className="block text-xs font-semibold min-w-0">
+              <span className="block mb-1.5">{t('SSH 用户名')}</span>
+              <input className="sg-input w-full h-10 px-3 text-sm" value={sshUser} onChange={event => setSshUser(event.target.value)} />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold min-w-0">
+              <span className="block mb-1.5">{t('认证方式')}</span>
+              <select className="sg-input w-full h-10 px-3 text-sm" value={sshAuth} onChange={event => setSshAuth(event.target.value as 'password' | 'key')}>
+                <option value="password">{t('密码')}</option>
+                <option value="key">{t('私钥')}</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold min-w-0">
+              <span className="block mb-1.5">{t('证书模式')}</span>
+              <select className="sg-input w-full h-10 px-3 text-sm" value={sshCertMode} onChange={event => setSshCertMode(event.target.value as 'ip' | 'port' | 'dns')}>
+                <option value="ip">IP</option>
+                <option value="port">Port (HTTP-01)</option>
+                <option value="dns">Cloudflare DNS</option>
+              </select>
+            </label>
+          </div>
+          {sshAuth === 'password' ? (
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">{t('SSH 密码')}</span>
+              <input className="sg-input w-full h-10 px-3 text-sm" type="password" autoComplete="off" value={sshPass} onChange={event => setSshPass(event.target.value)} />
+            </label>
+          ) : (
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">{t('SSH 私钥（PEM）')}</span>
+              <textarea className="sg-input w-full p-3 font-mono text-xs" rows={4} value={sshKey} onChange={event => setSshKey(event.target.value)} />
+            </label>
+          )}
+          {sshCertMode !== 'ip' && (
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">{t('域名（端口 / DNS 模式必填）')}</span>
+              <input className="sg-input w-full h-10 px-3 text-sm" placeholder="node.example.org" value={sshDomain} onChange={event => setSshDomain(event.target.value)} />
+            </label>
+          )}
+          {sshCertMode === 'dns' && (
+            <label className="block text-xs font-semibold">
+              <span className="block mb-1.5">Cloudflare API Token</span>
+              <input className="sg-input w-full h-10 px-3 text-sm" type="password" autoComplete="off" value={sshCFToken} onChange={event => setSshCFToken(event.target.value)} />
+            </label>
+          )}
+          <button
+            type="button"
+            className="sg-btn-primary sg-btn-sm"
+            disabled={!sshHost.trim() || deployStatus?.running || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
+            onClick={() => void startSSHDeploy()}
+          >
+            {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
+          </button>
+          {deployStatus?.done && (
+            <p
+              role="status"
+              className="rounded-xl border px-3 py-2 text-xs font-medium"
+              style={
+                deployStatus.ok
+                  ? { background: 'var(--sg-live-bg)', borderColor: 'var(--sg-live-border)', color: 'var(--sg-live)' }
+                  : { background: 'var(--sg-danger-bg)', borderColor: 'var(--sg-danger-border)', color: 'var(--sg-danger)' }
+              }
+            >
+              {deployStatus.ok ? t('SSH 部署完成') : t('SSH 部署失败')}
+            </p>
+          )}
+          {deployStatus?.log && (
+            <pre
+              dir="ltr"
+              className="p-3 rounded-xl border text-[11px] font-mono overflow-x-auto max-h-60 whitespace-pre-wrap"
+              style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+            >
+              {deployStatus.log}
+            </pre>
+          )}
+        </section>
+      </div>
+
+      {confirm?.action === 'leave-all' && (
+        <section
+          className="rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            background: 'var(--sg-warn-bg)',
+            borderColor: 'var(--sg-warn-border)',
+          }}
+        >
+          <p className="text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
+            {t('退出集群并断开本机与所有成员的互联？')}
           </p>
-        )}
-      </section>
+          <div className="flex gap-2">
+            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => setConfirm(undefined)}>
+              {t('取消')}
+            </button>
+            <button type="button" className="sg-btn-danger sg-btn-sm" onClick={() => void run('leave-all')}>
+              {t('确认操作')}
+            </button>
+          </div>
+        </section>
+      )}
 
       {imported.length > 0 && (
-        <section className="sg-card p-5 space-y-3 min-w-0">
+        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-sm">{t('已导入订阅的成员节点')}</h3>
-            <span className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>{imported.length}</span>
+            <h3 className="text-sm font-bold">{t('已导入订阅的成员节点')}</h3>
+            <span
+              className="px-2 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-secondary)',
+              }}
+            >
+              {imported.length}
+            </span>
           </div>
-          <div className="space-y-2">
+          <div className="divide-y rounded-xl border" style={{ borderColor: 'var(--sg-border)' }}>
             {imported.map(item => (
-              <div key={`${item.origin}:${item.node_name}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div key={`${item.origin}:${item.node_name}`} className="p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <strong className="break-all">{item.tag}</strong>
-                  <span className="font-mono text-xs">{item.protocol}</span>
-                  <span className="text-xs break-all" style={{ color: 'var(--sg-text-secondary)' }}>{item.origin}</span>
+                  <strong className="break-all text-sm">{item.tag}</strong>
+                  <span
+                    className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
+                    style={{
+                      background: 'var(--sg-surface-muted)',
+                      borderColor: 'var(--sg-border)',
+                      color: 'var(--sg-text-secondary)',
+                    }}
+                  >
+                    {item.protocol}
+                  </span>
+                  <span className="text-xs break-all" style={{ color: 'var(--sg-text-muted)' }}>{item.origin}</span>
                 </div>
                 <div className="flex gap-2">
                   {item.share_uri && (
@@ -275,7 +467,14 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
       )}
 
       {members.length === 0 && view && (
-        <section className="sg-card p-5 text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
+        <section
+          className="rounded-2xl border border-dashed px-5 py-8 text-center text-sm"
+          style={{
+            background: 'var(--sg-surface-muted)',
+            borderColor: 'var(--sg-border-strong)',
+            color: 'var(--sg-text-muted)',
+          }}
+        >
           {t('尚未配对任何成员面板。')}
         </section>
       )}
@@ -286,269 +485,265 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
         const inventory = snap?.inventory ?? member.inventory
         const nodes = snap?.nodes ?? member.nodes
         const memberConfirm = confirm && confirm.target === member.origin ? confirm : undefined
+        const healthy = status === 'online'
         return (
-          <section key={member.origin} className="sg-card p-5 space-y-4 min-w-0">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="space-y-1 min-w-0">
-                <strong className="block break-all text-base">{member.origin}{member.product === 'clashgate' ? ' · ClashGate' : ''}</strong>
-                <p className="text-sm">
-                  {status === 'online' ? t('面板可达') : status === 'unreachable' ? t('面板不可达') : t('已配对，尚未检查')}
-                </p>
-                <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="sg-btn-primary" onClick={() => run('open', member.origin)}>
-                  {t('免密打开面板')}
-                </button>
-                <a
-                  className="sg-btn-secondary"
-                  href={member.origin + '/login'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                >
-                  {t('打开对方登录页')}
-                </a>
-              </div>
-            </div>
-
-            <div className="space-y-3 pt-1">
-              <h3 className="font-semibold text-sm">{t('成员节点清单')}</h3>
-              <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('每次手动刷新获取成员已应用节点快照，可复制链接或导入本机订阅。')}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="sg-btn-primary" onClick={() => run('inventory', member.origin)}>
-                  {t('刷新对方节点')}
-                </button>
-                {member.sharing ? (
-                  <button type="button" className="sg-btn-secondary" onClick={() => run('revoke-inventory', member.origin)}>
-                    {t('撤销清单授权')}
+          <section key={member.origin} className="sg-card overflow-hidden min-w-0">
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`sg-live-dot ${healthy ? 'is-ok' : 'is-warn'}`} />
+                    <strong className="break-all text-base font-bold">
+                      {member.origin}
+                    </strong>
+                    {member.product === 'clashgate' && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                        style={{
+                          background: 'var(--sg-surface-muted)',
+                          borderColor: 'var(--sg-border)',
+                          color: 'var(--sg-text-secondary)',
+                        }}
+                      >
+                        ClashGate
+                      </span>
+                    )}
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                      style={
+                        healthy
+                          ? { background: 'var(--sg-live-bg)', borderColor: 'var(--sg-live-border)', color: 'var(--sg-live)' }
+                          : { background: 'var(--sg-warn-bg)', borderColor: 'var(--sg-warn-border)', color: 'var(--sg-warn)' }
+                      }
+                    >
+                      {healthy ? t('面板可达') : status === 'unreachable' ? t('面板不可达') : t('已配对，尚未检查')}
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                    {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('open', member.origin)}>
+                    {t('免密打开面板')}
                   </button>
-                ) : (
+                  <a
+                    className="sg-btn-secondary sg-btn-sm"
+                    href={member.origin + '/login'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                  >
+                    {t('打开对方登录页')}
+                  </a>
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border overflow-hidden"
+                style={{ borderColor: 'var(--sg-border)' }}
+              >
+                <div
+                  className="px-4 py-3 flex flex-wrap items-start justify-between gap-3 border-b"
+                  style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+                >
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm">{t('成员节点清单')}</h3>
+                    <p className="mt-0.5 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                      {t('每次手动刷新获取成员已应用节点快照，可复制链接或导入本机订阅。')}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('inventory', member.origin)}>
+                      {t('刷新对方节点')}
+                    </button>
+                    {member.sharing ? (
+                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('revoke-inventory', member.origin)}>
+                        {t('撤销清单授权')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="sg-btn-secondary sg-btn-sm"
+                        onClick={() => setConfirm({ action: 'grant-inventory', target: member.origin })}
+                      >
+                        {t('共享本机节点清单')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="p-4 space-y-3">
+                  <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
+                    {member.sharing ? t('对方可以读取本机节点清单。') : t('本机节点清单未共享。')}
+                  </p>
+                  <div role="status" className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                    {inventory === 'denied' && t('对方未授权读取节点清单')}
+                    {inventory === 'unreachable' && t('无法连接对方面板')}
+                    {inventory === 'incompatible' && t('对方版本过旧或清单不兼容')}
+                    {inventory === 'ok' && !nodes?.length && t('对方暂无已应用节点')}
+                  </div>
+                  {nodes && nodes.length > 0 && (
+                    <div className="space-y-2">
+                      {nodes.map(node => {
+                        const isImported = importedSet.has(`${member.origin}\n${node.name}`)
+                        return (
+                          <div
+                            key={node.name}
+                            className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3"
+                            style={{ borderColor: 'var(--sg-border)' }}
+                          >
+                            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                              <strong className="break-all text-sm">{node.name}</strong>
+                              <span
+                                className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
+                                style={{
+                                  background: 'var(--sg-surface-muted)',
+                                  borderColor: 'var(--sg-border)',
+                                  color: 'var(--sg-text-secondary)',
+                                }}
+                              >
+                                {node.protocol}
+                              </span>
+                              {node.incompatible && (
+                                <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>{t('不兼容')}</span>
+                              )}
+                              <span className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                                {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {node.share_uri && (
+                                <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
+                                  {t('复制链接')}
+                                </button>
+                              )}
+                              {node.outbounds && node.outbounds.length > 0 && (
+                                isImported ? (
+                                  <button
+                                    type="button"
+                                    className="sg-btn-secondary sg-btn-sm"
+                                    onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
+                                  >
+                                    {t('移出订阅')}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="sg-btn-primary sg-btn-sm"
+                                    onClick={() => run('import-node', member.origin, { node_name: node.name })}
+                                  >
+                                    {t('加入订阅')}
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {member.relay_tag && (
+                  <p className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>
+                    {t('已启用互联出站')}: {member.relay_tag}
+                  </p>
+                )}
+                <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                  {t('移除成员会通知全群断开与该成员的互联。')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('check', member.origin)}>
+                    {t('检查成员健康状态')}
+                  </button>
+                  {!member.product && (
+                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('sync-relay', member.origin)}>
+                      {t('同步互联出站')}
+                    </button>
+                  )}
+                  {member.product !== 'clashgate' && (
+                    <button
+                      type="button"
+                      className="sg-btn-secondary sg-btn-sm"
+                      onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
+                    >
+                      {t('同步配置到此成员')}
+                    </button>
+                  )}
+                  {member.product !== 'clashgate' && (
+                    <button
+                      type="button"
+                      className="sg-btn-secondary sg-btn-sm"
+                      onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
+                    >
+                      {t('远程升级')}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="sg-btn-secondary"
-                    onClick={() => setConfirm({ action: 'grant-inventory', target: member.origin })}
+                    className="sg-btn-secondary sg-btn-sm"
+                    onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
                   >
-                    {t('共享本机节点清单')}
+                    {member.product ? t('移除成员') : t('退出配对')}
                   </button>
-                )}
+                </div>
               </div>
-              <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {member.sharing ? t('对方可以读取本机节点清单。') : t('本机节点清单未共享。')}
-              </p>
-              <div role="status" className="text-sm">
-                {inventory === 'denied' && t('对方未授权读取节点清单')}
-                {inventory === 'unreachable' && t('无法连接对方面板')}
-                {inventory === 'incompatible' && t('对方版本过旧或清单不兼容')}
-                {inventory === 'ok' && !nodes?.length && t('对方暂无已应用节点')}
-              </div>
-              {nodes && nodes.length > 0 && (
-                <div className="space-y-2">
-                  {nodes.map(node => {
-                    const isImported = importedSet.has(`${member.origin}\n${node.name}`)
-                    return (
-                      <div key={node.name} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <div className="flex flex-wrap items-center gap-3 min-w-0">
-                          <strong className="break-all">{node.name}</strong>
-                          <span className="font-mono text-xs">{node.protocol}</span>
-                          {node.incompatible && <span className="text-xs">{t('不兼容')}</span>}
-                          <span className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                            {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {node.share_uri && (
-                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
-                              {t('复制链接')}
-                            </button>
-                          )}
-                          {node.outbounds && node.outbounds.length > 0 && (
-                            isImported ? (
-                              <button
-                                type="button"
-                                className="sg-btn-secondary sg-btn-sm"
-                                onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
-                              >
-                                {t('移出订阅')}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="sg-btn-primary sg-btn-sm"
-                                onClick={() => run('import-node', member.origin, { node_name: node.name })}
-                              >
-                                {t('加入订阅')}
-                              </button>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+
+              {memberConfirm && (
+                <div
+                  className="rounded-xl border p-4 space-y-3"
+                  style={{
+                    background: 'var(--sg-warn-bg)',
+                    borderColor: 'var(--sg-warn-border)',
+                  }}
+                >
+                  <p className="break-all text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
+                    {memberConfirm.action === 'grant-inventory'
+                      ? t('允许此面板读取本机已应用节点及其连接凭证？')
+                      : memberConfirm.action === 'upgrade'
+                        ? t('确认远程升级此成员的面板与内核？')
+                        : memberConfirm.action === 'sync-config'
+                          ? t('将本机已应用的节点、出站、分流、设置和登录密码覆盖到此成员，保留对方证书与集群互联。端口冲突会自动调整。')
+                          : memberConfirm.action === 'remove' ? t('确认从整个集群移除此成员？') : t('确认立即撤销授权？')}{' '}
+                    {memberConfirm.target}
+                  </p>
+                  {memberConfirm.action === 'sync-config' && (
+                    <label className="block text-xs font-semibold">
+                      <span className="block mb-1.5">{t('对方面板密码')}</span>
+                      <input
+                        type="password"
+                        className="sg-input w-full h-10 px-3 text-sm"
+                        autoComplete="off"
+                        value={syncPassword}
+                        onChange={event => setSyncPassword(event.target.value)}
+                      />
+                    </label>
+                  )}
+                  <div className="flex gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      className="sg-btn-primary sg-btn-sm"
+                      disabled={memberConfirm.action === 'sync-config' && !syncPassword}
+                      onClick={() => run(memberConfirm.action, memberConfirm.target)}
+                    >
+                      {t('确认操作')}
+                    </button>
+                    <button
+                      type="button"
+                      className="sg-btn-secondary sg-btn-sm"
+                      onClick={() => { setConfirm(undefined); setSyncPassword('') }}
+                    >
+                      {t('取消')}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
-
-            <div className="space-y-2 pt-1">
-              {member.relay_tag && (
-                <p className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('已启用互联出站')}: {member.relay_tag}
-                </p>
-              )}
-              <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('移除成员会通知全群断开与该成员的互联。')}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="sg-btn-primary" onClick={() => run('check', member.origin)}>
-                  {t('检查成员健康状态')}
-                </button>
-                {!member.product && <button type="button" className="sg-btn-secondary" onClick={() => run('sync-relay', member.origin)}>
-                  {t('同步互联出站')}
-                </button>}
-                {member.product !== 'clashgate' && <button
-                  type="button"
-                  className="sg-btn-secondary"
-                  onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
-                >
-                  {t('同步配置到此成员')}
-                </button>}
-                {member.product !== 'clashgate' && <button
-                  type="button"
-                  className="sg-btn-secondary"
-                  onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
-                >
-                  {t('远程升级')}
-                </button>}
-                <button
-                  type="button"
-                  className="sg-btn-secondary"
-                  onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
-                >
-                  {member.product ? t('移除成员') : t('退出配对')}
-                </button>
-              </div>
-            </div>
-
-            {memberConfirm && (
-              <div className="space-y-2 pt-1">
-                <p className="break-all text-sm">
-                  {memberConfirm.action === 'grant-inventory'
-                    ? t('允许此面板读取本机已应用节点及其连接凭证？')
-                    : memberConfirm.action === 'upgrade'
-                      ? t('确认远程升级此成员的面板与内核？')
-                      : memberConfirm.action === 'sync-config'
-                        ? t('将本机已应用的节点、出站、分流、设置和登录密码覆盖到此成员，保留对方证书与集群互联。端口冲突会自动调整。')
-                        : memberConfirm.action === 'remove' ? t('确认从整个集群移除此成员？') : t('确认立即撤销授权？')}{' '}
-                  {memberConfirm.target}
-                </p>
-                {memberConfirm.action === 'sync-config' && (
-                  <label className="block space-y-2 text-sm">
-                    <span>{t('对方面板密码')}</span>
-                    <input type="password" className="sg-input p-3 w-full" autoComplete="off" value={syncPassword}
-                      onChange={e => setSyncPassword(e.target.value)} />
-                  </label>
-                )}
-                <div className="flex gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    className="sg-btn-primary"
-                    disabled={memberConfirm.action === 'sync-config' && !syncPassword}
-                    onClick={() => run(memberConfirm.action, memberConfirm.target)}
-                  >
-                    {t('确认操作')}
-                  </button>
-                  <button type="button" className="sg-btn-secondary" onClick={() => { setConfirm(undefined); setSyncPassword('') }}>
-                    {t('取消')}
-                  </button>
-                </div>
-              </div>
-            )}
           </section>
         )
       })}
-
-      <section className="sg-card p-5 space-y-3 min-w-0">
-        <h3 className="font-bold text-base">{t('SSH 一键部署新服务器')}</h3>
-        <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-          {t('通过 SSH 在新 Linux VPS 上运行 SingGate 安装脚本（TOFU 主机密钥校验，密码不进入命令行）。')}
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-          <label className="block space-y-1">
-            <span>{t('服务器地址')}</span>
-            <input className="sg-input p-2.5 w-full" placeholder="203.0.113.10" value={sshHost} onChange={e => setSshHost(e.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span>{t('SSH 端口')}</span>
-            <input className="sg-input p-2.5 w-full" value={sshPort} onChange={e => setSshPort(e.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span>{t('SSH 用户名')}</span>
-            <input className="sg-input p-2.5 w-full" value={sshUser} onChange={e => setSshUser(e.target.value)} />
-          </label>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-          <label className="block space-y-1">
-            <span>{t('认证方式')}</span>
-            <select className="sg-input p-2.5 w-full" value={sshAuth} onChange={e => setSshAuth(e.target.value as 'password' | 'key')}>
-              <option value="password">{t('密码')}</option>
-              <option value="key">{t('私钥')}</option>
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span>{t('证书模式')}</span>
-            <select className="sg-input p-2.5 w-full" value={sshCertMode} onChange={e => setSshCertMode(e.target.value as 'ip' | 'port' | 'dns')}>
-              <option value="ip">IP</option>
-              <option value="port">Port (HTTP-01)</option>
-              <option value="dns">Cloudflare DNS</option>
-            </select>
-          </label>
-        </div>
-        {sshAuth === 'password' ? (
-          <label className="block space-y-1 text-sm">
-            <span>{t('SSH 密码')}</span>
-            <input className="sg-input p-2.5 w-full" type="password" autoComplete="off" value={sshPass} onChange={e => setSshPass(e.target.value)} />
-          </label>
-        ) : (
-          <label className="block space-y-1 text-sm">
-            <span>{t('SSH 私钥（PEM）')}</span>
-            <textarea className="sg-input p-2.5 w-full font-mono text-xs" rows={4} value={sshKey} onChange={e => setSshKey(e.target.value)} />
-          </label>
-        )}
-        {sshCertMode !== 'ip' && (
-          <label className="block space-y-1 text-sm">
-            <span>{t('域名（端口 / DNS 模式必填）')}</span>
-            <input className="sg-input p-2.5 w-full" placeholder="node.example.org" value={sshDomain} onChange={e => setSshDomain(e.target.value)} />
-          </label>
-        )}
-        {sshCertMode === 'dns' && (
-          <label className="block space-y-1 text-sm">
-            <span>Cloudflare API Token</span>
-            <input className="sg-input p-2.5 w-full" type="password" autoComplete="off" value={sshCFToken} onChange={e => setSshCFToken(e.target.value)} />
-          </label>
-        )}
-        <button
-          type="button"
-          className="sg-btn-primary"
-          disabled={!sshHost.trim() || deployStatus?.running || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
-          onClick={startSSHDeploy}
-        >
-          {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
-        </button>
-        {deployStatus?.done && (
-          <p role="status" className="text-sm font-medium">
-            {deployStatus.ok ? t('SSH 部署完成') : t('SSH 部署失败')}
-          </p>
-        )}
-        {deployStatus?.log && (
-          <pre className="p-3 rounded-lg text-xs font-mono overflow-x-auto max-h-60" style={{ background: 'var(--sg-surface-muted)' }}>
-            {deployStatus.log}
-          </pre>
-        )}
-      </section>
     </fieldset>
   )
 }

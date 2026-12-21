@@ -53,6 +53,8 @@ type Settings struct {
 	// MCP JSON-RPC API (v0.15, off by default).
 	MCPEnabled bool   `json:"mcp_enabled,omitempty"`
 	MCPToken   string `json:"mcp_token,omitempty"`
+	// CustomServerEnabled gates the advanced custom server editor (off by default).
+	CustomServerEnabled bool `json:"custom_server_enabled,omitempty"`
 }
 
 // Inbound represents one managed proxy inbound node.

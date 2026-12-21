@@ -16,44 +16,47 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
-	CustomActive     bool                 `json:"custom_active"`
-	ClientRouting    config.ClientRouting `json:"client_routing"`
-	Routing          config.Routing       `json:"routing"`
-	Targets          []string             `json:"route_targets"`
-	Version          string               `json:"version"`
-	CoreVersion      string               `json:"core_version"`
-	CSRF             string               `json:"csrf"`
-	DefaultLang      string               `json:"default_lang"`
-	PanelURL         string               `json:"panel_url"`
-	SubURL           string               `json:"sub_url"`
-	Settings         PublicSettings       `json:"settings"`
-	Status           StatusView           `json:"status"`
-	Cert             config.CertInfo      `json:"cert"`
-	CertFailure      *config.CertFailure  `json:"cert_failure,omitempty"`
-	HostInfo         config.HostInfo      `json:"host_info"`
-	Inbounds         []InboundView        `json:"inbounds"`
-	AllOutboundsJSON string               `json:"all_outbounds_json"`
-	Sources          []sourceView         `json:"sources"`
-	PendingCount     int                  `json:"pending_count"`
-	PendingItems     []config.PendingItem `json:"pending_items"`
-	Updates          UpdatesView          `json:"updates"`
-	RepoURL          string               `json:"repo_url"`
-	ZbURL            string               `json:"zb_url,omitempty"`
-	ClashAPISecret   string               `json:"clash_api_secret,omitempty"`
+	CustomActive        bool                 `json:"custom_active"`
+	CustomServerEnabled bool                 `json:"custom_server_enabled"`
+	ClientRouting       config.ClientRouting `json:"client_routing"`
+	Routing             config.Routing       `json:"routing"`
+	Targets             []string             `json:"route_targets"`
+	Version             string               `json:"version"`
+	CoreVersion         string               `json:"core_version"`
+	CSRF                string               `json:"csrf"`
+	DefaultLang         string               `json:"default_lang"`
+	PanelURL            string               `json:"panel_url"`
+	SubURL              string               `json:"sub_url"`
+	SubImportURL        string               `json:"sub_import_url,omitempty"`
+	Settings            PublicSettings       `json:"settings"`
+	Status              StatusView           `json:"status"`
+	Cert                config.CertInfo      `json:"cert"`
+	CertFailure         *config.CertFailure  `json:"cert_failure,omitempty"`
+	HostInfo            config.HostInfo      `json:"host_info"`
+	Inbounds            []InboundView        `json:"inbounds"`
+	AllOutboundsJSON    string               `json:"all_outbounds_json"`
+	Sources             []sourceView         `json:"sources"`
+	PendingCount        int                  `json:"pending_count"`
+	PendingItems        []config.PendingItem `json:"pending_items"`
+	Updates             UpdatesView          `json:"updates"`
+	RepoURL             string               `json:"repo_url"`
+	ZbURL               string               `json:"zb_url,omitempty"`
+	ClashAPISecret      string               `json:"clash_api_secret,omitempty"`
 }
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
 type PublicSettings struct {
-	CertMode   config.CertMode `json:"cert_mode"`
-	Domain     string          `json:"domain"`
-	ServerIP   string          `json:"server_ip"`
-	TLSEnv     config.TLSEnv   `json:"tls_env"`
-	PanelPort  int             `json:"panel_port"`
-	HasCFToken bool            `json:"has_cf_token"`
-	CFToken    string          `json:"cf_token,omitempty"`
-	AutoUpdate bool            `json:"auto_update"`
-	MCPEnabled bool            `json:"mcp_enabled"`
-	MCPToken   string          `json:"mcp_token,omitempty"`
+	CertMode            config.CertMode `json:"cert_mode"`
+	Domain              string          `json:"domain"`
+	ServerIP            string          `json:"server_ip"`
+	TLSEnv              config.TLSEnv   `json:"tls_env"`
+	PanelPort           int             `json:"panel_port"`
+	HasCFToken          bool            `json:"has_cf_token"`
+	CFToken             string          `json:"cf_token,omitempty"`
+	AutoUpdate          bool            `json:"auto_update"`
+	MCPEnabled          bool            `json:"mcp_enabled"`
+	MCPToken            string          `json:"mcp_token,omitempty"`
+	CustomServerEnabled bool            `json:"custom_server_enabled"`
 }
 
 // StatusView summarizes runtime status, live node counts, and persistent traffic counters.
@@ -217,25 +220,28 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	return ClientState{
-		CustomActive:  st.CustomActive(),
-		ClientRouting: st.ClientRouting,
-		Routing:       st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
-		Version:     version.Version,
-		CoreVersion: coreSt.Version,
-		CSRF:        csrf,
-		DefaultLang: defaultLang,
-		PanelURL:    config.PanelBaseURL(st.Settings),
-		SubURL:      config.SubscriptionURL(st.Settings, auth.SubToken),
+		CustomActive:        st.CustomActive(),
+		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
+		ClientRouting:       st.ClientRouting,
+		Routing:             st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
+		Version:      version.Version,
+		CoreVersion:  coreSt.Version,
+		CSRF:         csrf,
+		DefaultLang:  defaultLang,
+		PanelURL:     config.PanelBaseURL(st.Settings),
+		SubURL:       config.SubscriptionURL(st.Settings, auth.SubToken),
+		SubImportURL: config.SubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
-			CertMode:   st.Settings.CertMode,
-			Domain:     st.Settings.Domain,
-			ServerIP:   st.Settings.ServerIP,
-			TLSEnv:     st.Settings.TLSEnv,
-			PanelPort:  st.Settings.PanelPort,
-			HasCFToken: st.Settings.CFToken != "",
-			CFToken:    st.Settings.CFToken,
-			AutoUpdate: st.Settings.AutoUpdate,
-			MCPEnabled: st.Settings.MCPEnabled,
+			CertMode:            st.Settings.CertMode,
+			Domain:              st.Settings.Domain,
+			ServerIP:            st.Settings.ServerIP,
+			TLSEnv:              st.Settings.TLSEnv,
+			PanelPort:           st.Settings.PanelPort,
+			HasCFToken:          st.Settings.CFToken != "",
+			CFToken:             st.Settings.CFToken,
+			AutoUpdate:          st.Settings.AutoUpdate,
+			MCPEnabled:          st.Settings.MCPEnabled,
+			CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
 			MCPToken: func() string {
 				if st.Settings.MCPEnabled {
 					return st.Settings.MCPToken

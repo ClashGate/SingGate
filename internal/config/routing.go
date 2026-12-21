@@ -171,19 +171,25 @@ func (r ClientRouting) ValidateClient() error {
 	return err
 }
 func (r ClientRouting) compileClient() (compiledRouting, string, error) {
-	targets := []string{"proxy", "direct"}
-	if err := r.Validate(targets); err != nil {
+	publicTargets := []string{"proxy", "direct"}
+	if err := r.Validate(publicTargets); err != nil {
 		return compiledRouting{}, "", err
 	}
 	// Node names cannot contain ':'. Namespace selectors to survive node changes.
 	policy := r.Routing.Clone()
 	for i, g := range policy.Groups {
+		for j, member := range g.Members {
+			policy.Groups[i].Members[j] = clientClientRoutingTarget(member)
+		}
 		name := "client:" + g.Name
 		if r.Final == g.Name {
 			policy.Final = name
 		}
 		policy.Groups[i].Name = name
 	}
-	c, err := policy.compile(targets)
+	if policy.Final != "" {
+		policy.Final = clientClientRoutingTarget(policy.Final)
+	}
+	c, err := policy.compile([]string{clientGroupProxy, clientOutboundDirect})
 	return c, policy.Final, err
 }

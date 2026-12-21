@@ -25,11 +25,15 @@ func zashboardURL(settings config.Settings) string {
 		port = 443
 	}
 	q := url.Values{}
-	q.Set("http", "false")
+	q.Set("protocol", "https")
 	q.Set("hostname", config.BracketHost(host))
 	q.Set("port", strconv.Itoa(port))
-	q.Set("path", "/clash-api")
+	q.Set("secondaryPath", "/clash-api")
 	q.Set("secret", settings.ClashAPISecret)
+	q.Set("type", "clash")
+	q.Set("label", "SingGate")
+	q.Set("disableUpgradeCore", "1")
+	q.Set("disableTunMode", "1")
 	return zashboardOrigin + "/#/setup?" + q.Encode()
 }
 
@@ -41,6 +45,7 @@ func (s *Server) handleClashAPIProxy(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		w.Header().Set("Access-Control-Allow-Private-Network", "true")
+		w.Header().Set("Access-Control-Max-Age", "600")
 		w.Header().Set("Vary", "Origin")
 	}
 	if r.Method == http.MethodOptions {

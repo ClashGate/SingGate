@@ -1,19 +1,14 @@
 import { useMemo } from 'react'
-import { Check, Code2, Copy, KeyRound, Link2, Pencil, Plus, QrCode, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Server, Trash2 } from 'lucide-react'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
 
 interface NodesPageProps {
   state: ClientState
   busyKey: string
-  copiedKey: string
   t: (k: string, params?: Record<string, string | number>) => string
-  onCopy: (text: string, key: string) => void
-  onWarnToast: (msg: string) => void
   onOpenAddModal: () => void
   onOpenEditModal: (item: InboundView) => void
-  onOpenNodeQr: (item: InboundView) => void
-  onResetInbound: (item: InboundView) => void
   onDeleteInbound: (item: InboundView) => void
 }
 
@@ -25,26 +20,16 @@ function nodeState(item: InboundView): 'live' | 'pending' | 'down' {
 export function NodesPage({
   state,
   busyKey,
-  copiedKey,
   t,
-  onCopy,
-  onWarnToast,
   onOpenAddModal,
   onOpenEditModal,
-  onOpenNodeQr,
-  onResetInbound,
   onDeleteInbound,
 }: NodesPageProps) {
   const counts = useMemo(() => {
-    const c = { live: 0, pending: 0, down: 0 }
-    for (const item of state.inbounds) c[nodeState(item)] += 1
-    return c
+    const values = { live: 0, pending: 0, down: 0 }
+    for (const item of state.inbounds) values[nodeState(item)] += 1
+    return values
   }, [state.inbounds])
-
-  const hasPending = useMemo(
-    () => state.inbounds.some((i) => i.pending_reload || i.pending_delete),
-    [state.inbounds]
-  )
 
   const stateLabel = (item: InboundView) => {
     if (item.pending_delete) return t('待删除')
@@ -52,66 +37,36 @@ export function NodesPage({
     return item.listening ? t('运行中') : t('未运行')
   }
 
-  const handleCopyLink = (item: InboundView) => {
-    if (item.pending_reload || !item.share_uri) {
-      onWarnToast(t('节点还没有生效，请先点顶部「应用配置」再复制'))
-      return
-    }
-    onCopy(item.share_uri, `uri-${item.key}`)
-  }
-
-  const handleCopyJson = (item: InboundView) => {
-    if (item.pending_reload || !item.outbound_json) {
-      onWarnToast(t('节点还没有生效，请先点顶部「应用配置」再复制'))
-      return
-    }
-    onCopy(item.outbound_json, `json-${item.key}`)
-  }
-
-  const handleOpenQr = (item: InboundView) => {
-    if (item.pending_reload || !item.share_uri) {
-      onWarnToast(t('节点还没有生效，请先点顶部「应用配置」再复制'))
-      return
-    }
-    onOpenNodeQr(item)
-  }
-
-  const handleCopyAll = () => {
-    if (hasPending) {
-      onWarnToast(t('有节点还没有生效，请先点顶部「应用配置」再复制'))
-      return
-    }
-    if (state.all_outbounds_json) {
-      onCopy(state.all_outbounds_json, 'all-outbounds')
-    }
-  }
-
   return (
     <section className="sg-card p-5 sm:p-6">
-      {/* Header with state counts (ClashGate 1.56: header counts, no per-row status pills) */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 flex-wrap min-w-0">
-          <h2 className="text-[15px] font-semibold tracking-tight">{t('入站节点')}</h2>
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0"
+              style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
+            >
+              <Server size={16} />
+            </span>
+            <h2 className="text-base font-bold tracking-tight">{t('入站节点')}</h2>
+          </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
               title={t('当前生效的节点数')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border tabular-nums"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
               style={{
-                background: 'var(--sg-surface-muted)',
-                borderColor: 'var(--sg-border)',
-                color: counts.live > 0 ? 'var(--sg-text)' : 'var(--sg-text-muted)',
+                background: 'var(--sg-live-bg)',
+                borderColor: 'var(--sg-live-border)',
+                color: 'var(--sg-live)',
+                opacity: counts.live > 0 ? 1 : 0.65,
               }}
             >
-              <span
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ background: counts.live > 0 ? 'var(--sg-live)' : 'var(--sg-text-muted)' }}
-              />
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--sg-live)' }} />
               {t('运行中')} <bdi dir="ltr">{counts.live}</bdi>
             </span>
-
             {counts.pending > 0 && (
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border tabular-nums"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
                 style={{
                   background: 'var(--sg-warn-bg)',
                   borderColor: 'var(--sg-warn-border)',
@@ -122,10 +77,9 @@ export function NodesPage({
                 {t('待应用')} <bdi dir="ltr">{counts.pending}</bdi>
               </span>
             )}
-
             {counts.down > 0 && (
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border tabular-nums"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
                 style={{
                   background: 'var(--sg-danger-bg)',
                   borderColor: 'var(--sg-danger-border)',
@@ -139,30 +93,34 @@ export function NodesPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {state.inbounds.length > 0 && (
-            <button type="button" onClick={handleCopyAll} className="sg-btn-secondary sg-btn-sm">
-              {copiedKey === 'all-outbounds' ? <Check size={13} /> : <Copy size={13} />}
-              {copiedKey === 'all-outbounds' ? t('已复制全部') : t('复制全部配置')}
-            </button>
-          )}
-          <button type="button" onClick={onOpenAddModal} className="sg-btn-primary sg-btn-sm">
-            <Plus size={14} />
-            {t('添加节点')}
-          </button>
-        </div>
+        <button type="button" onClick={onOpenAddModal} className="sg-btn-primary sg-btn-sm">
+          <Plus size={14} />
+          {t('添加节点')}
+        </button>
       </div>
 
       {state.inbounds.length === 0 ? (
         <div
-          className="py-12 px-4 rounded-2xl border border-dashed text-center text-sm"
+          className="py-10 px-4 rounded-2xl border border-dashed text-center space-y-3"
           style={{
             borderColor: 'var(--sg-border-strong)',
             background: 'var(--sg-surface-muted)',
             color: 'var(--sg-text-muted)',
           }}
         >
-          {t('暂无入站节点，点击右上角「添加节点」创建第一个代理入口。')}
+          <span
+            className="mx-auto h-10 w-10 rounded-xl flex items-center justify-center"
+            style={{ background: 'var(--sg-surface)', color: 'var(--sg-text-muted)' }}
+          >
+            <Server size={18} />
+          </span>
+          <p className="text-sm max-w-lg mx-auto leading-relaxed">
+            {t('暂无入站节点，点击右上角「添加节点」创建第一个代理入口。')}
+          </p>
+          <button type="button" onClick={onOpenAddModal} className="sg-btn-primary sg-btn-sm">
+            <Plus size={14} />
+            {t('添加节点')}
+          </button>
         </div>
       ) : (
         <div
@@ -170,11 +128,9 @@ export function NodesPage({
           style={{ borderColor: 'var(--sg-border)' }}
         >
           {state.inbounds.map((item) => {
-            const st = nodeState(item)
-            const stText = stateLabel(item)
-            const isResetBusy = busyKey === `rst-${item.key}`
-            const isDelBusy = busyKey === `del-${item.key}`
-
+            const itemState = nodeState(item)
+            const statusText = stateLabel(item)
+            const deleting = busyKey === `del-${item.key}`
             return (
               <div
                 key={item.key}
@@ -184,16 +140,16 @@ export function NodesPage({
                   background: item.pending_delete ? 'var(--sg-surface-muted)' : undefined,
                 }}
               >
-                <div className="space-y-1.5 min-w-0 flex-[1_1_13rem]">
+                <div className="space-y-1.5 min-w-0 flex-[1_1_14rem]">
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span
                       className={`font-semibold text-sm sg-wrap ${item.pending_delete ? 'line-through opacity-55' : ''}`}
                     >
                       {item.name}
                     </span>
-                    <span className={`sg-proto-tag is-${st}`} title={stText}>
+                    <span className={`sg-proto-tag is-${itemState}`} title={statusText}>
                       {item.kind_label}
-                      <span className="sr-only">: {stText}</span>
+                      <span className="sr-only">: {statusText}</span>
                     </span>
                   </div>
                   <div
@@ -215,17 +171,13 @@ export function NodesPage({
                     {item.sni && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <bdi dir="ltr" className="font-mono">
-                          SNI {item.sni}
-                        </bdi>
+                        <bdi dir="ltr" className="font-mono">SNI {item.sni}</bdi>
                       </>
                     )}
                     {item.ws_path && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <bdi dir="ltr" className="font-mono">
-                          WS {item.ws_path}
-                        </bdi>
+                        <bdi dir="ltr" className="font-mono">WS {item.ws_path}</bdi>
                       </>
                     )}
                     {!item.pending_delete && (
@@ -250,31 +202,6 @@ export function NodesPage({
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => handleCopyLink(item)}
-                      className="sg-btn-secondary sg-btn-sm"
-                    >
-                      {copiedKey === `uri-${item.key}` ? <Check size={13} /> : <Link2 size={13} />}
-                      {copiedKey === `uri-${item.key}` ? t('已复制') : t('复制链接')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyJson(item)}
-                      className="sg-btn-secondary sg-btn-sm"
-                    >
-                      {copiedKey === `json-${item.key}` ? <Check size={13} /> : <Code2 size={13} />}
-                      {copiedKey === `json-${item.key}` ? t('已复制') : t('复制配置')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenQr(item)}
-                      className="sg-btn-secondary sg-btn-sm"
-                      aria-label={t('二维码')}
-                      title={t('二维码')}
-                    >
-                      <QrCode size={13} />
-                    </button>
-                    <button
-                      type="button"
                       disabled={!!busyKey}
                       onClick={() => onOpenEditModal(item)}
                       className="sg-btn-secondary sg-btn-sm"
@@ -282,25 +209,14 @@ export function NodesPage({
                       <Pencil size={13} />
                       {t('编辑节点')}
                     </button>
-                    {item.can_reset_password && (
-                      <button
-                        type="button"
-                        disabled={isResetBusy}
-                        onClick={() => onResetInbound(item)}
-                        className="sg-btn-secondary sg-btn-sm"
-                      >
-                        {isResetBusy ? <Spinner size={13} /> : <KeyRound size={13} />}
-                        {isResetBusy ? t('重置中…') : t('重置密码')}
-                      </button>
-                    )}
                     <button
                       type="button"
-                      disabled={isDelBusy}
+                      disabled={deleting}
                       onClick={() => onDeleteInbound(item)}
                       className="sg-btn-danger sg-btn-sm"
                     >
-                      {isDelBusy ? <Spinner size={13} /> : <Trash2 size={13} />}
-                      {isDelBusy ? t('删除中…') : t('删除')}
+                      {deleting ? <Spinner size={13} /> : <Trash2 size={13} />}
+                      {deleting ? t('删除中…') : t('删除')}
                     </button>
                   </div>
                 )}

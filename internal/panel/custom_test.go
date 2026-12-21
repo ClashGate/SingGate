@@ -143,6 +143,8 @@ func TestCustomHTTP(t *testing.T) {
 	}
 	const endpoint = "/api/custom"
 	read := map[string]string{"action": "read"}
+	post(endpoint, read, 400)
+	post("/api/settings", map[string]bool{"custom_server_enabled": true}, 200)
 	post(endpoint, read, 401)
 	post(endpoint, read, 403)
 	view := func() customView {
