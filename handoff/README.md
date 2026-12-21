@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.10`.** First authorized public release target. New pairs share read-only summaries. Backup unavailable, custom mode restore-only.
+- **Current version: `0.10`.** [The first public GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) was published on 2026-12-21. The `v0.10` tag points to `0315a2cd12992499543a8e5e422211c52c452685`. New pairs share read-only summaries; backup is unavailable and custom mode is restore-only.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -223,7 +223,7 @@ Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.10 | First public release target, packaged panel, installer, unit copies and SHA256SUMS. |
+| 0.10 | First public release: Linux amd64/arm64 archives with the panel, installer and systemd units, plus SHA256SUMS. |
 | 0.09 | New pairs share node summaries. Local panel archives include installer and unit copies. |
 | 0.08 | One-way inventory scope, live node summaries and a credential-free login link. |
 | 0.07 | Two-panel manual pairing, version and health check, local revocation and best-effort unlink. Inactive backup groundwork. Custom mode restore-only. |
@@ -439,8 +439,10 @@ See INSTALL.md. Extract the matching archive in a clean directory and as root ru
 
 Passed synthetic pairing and revocation, frontend i18n/build, Go tests/vet, Linux amd64/arm64 builds, architecture and archive inspection, SHA256SUMS verification, matching bundled and inline units, installer syntax/help and isolated local binary copy/link checks. Ran amd64 CLI version only. No live installation.
 
-The owner subsequently selected v0.10 from the 0.10–0.15 window. Only v0.10 is authorized for public tagging and publication. No deployment authorized.
+The owner selected v0.10 for the first public release, which has been published. This was not authorization to deploy or publish subsequent versions.
 
-### 0.10 public packaging
+### 0.10 public packaging and handoff
 
 Use scripts/package.sh after building web/dist, then generate SHA256SUMS as described in INSTALL.md. Passed i18n and frontend build, focused Go package and pairing tests, Bash syntax, archive and checksum inspection, matching units, unprivileged staging of the --binary branch, and native amd64 version/help. Still require separate authorization to test clean VPS installation, service startup, TLS, two owned panels, upgrade and rollback. Native arm64 execution remains unchecked.
+
+For the next maintainer: start from `main`, use the published `v0.10` tag as the stable comparison point, and read section 4 before selecting the next small cluster milestone. The current cluster scope is manual pairing, health, revocation and read-only member inventory. Backup/restore and new custom-mode activation remain unavailable. Source pushes are separate from GitHub Releases. No 0.11 implementation or live deployment was started as part of this handoff.
