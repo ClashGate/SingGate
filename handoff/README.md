@@ -36,6 +36,20 @@ This document is for whoever builds SingGate, agent or person. It records what t
 - Linux and Windows compilation is checked locally. A real Linux VPS with `bindv6only=1`, systemd reload/restart, firewall integration, real ACME, official dashboard downloads and an iOS sing-box import still needs a separate deployment test. No tag, release or deployment is part of this source update.
 - Follow-up product work: move cluster SSH deployment state into an application-level resumable task, deduplicate completed certificate-task notifications across page remounts, unify clipboard error reporting, and make Settings/MCP toggles reconcile to authoritative server state after failure. These are usability improvements, not reasons to restore Liquid Glass.
 
+### Manual release workflow
+
+Open [Actions → Release SingGate](https://github.com/ClashGate/SingGate/actions/workflows/release.yml), select **Run workflow** and keep the branch on `main`. Pushes and tags do not start a release. The workflow only runs on manual dispatch.
+
+1. Enter `tag` with its leading `v` (for example, `v0.28`). It must match the Go version, the tagged installer version and the two web package manifests. Use an unused version newer than Latest for a real release.
+2. Paste the full 40-character lowercase `commit` SHA from main. The workflow checks that it belongs to main at dispatch and builds exactly that commit. Get the intended tip with `git ls-remote origin refs/heads/main` if necessary.
+3. Leave `build_only` unchecked and click **Run workflow** once to publish. Check it for a rehearsal with no write job. A rehearsal may reuse an existing version and its original commit. The equivalent read-only command for the 0.27 snapshot is `gh workflow run release.yml --repo ClashGate/SingGate --ref main -f tag=v0.27 -f commit=d716f89c9938a1df37407926928dc7a75f9b4367 -f build_only=true`.
+
+The read-only build caches npm and Go data, compiles the web UI once and runs `scripts/package.sh` for both Linux architectures. Its run artifact holds `singgate-linux-amd64.tar.gz`, `singgate-linux-arm64.tar.gz` and `SHA256SUMS` for seven days. There is no test suite or generated release text in this workflow.
+
+Only the publish job has repository write access. It downloads that run's artifact, verifies the checksums, checks for a conflicting tag or release including drafts, then stages a draft at the requested commit. It compares all three uploaded asset digests before creating the tag and publishing the release as Latest. This is what updates the existing one-line README installer.
+
+Release runs are serialized. On failure, inspect the run, draft and tag before retrying. The workflow will not replace assets or move an existing tag. A failed upload can leave an unpublished draft. A failure after tag creation can leave the tag and draft in place. Resolve the interrupted release explicitly before another publishing run. Never reissue v0.27 as a test.
+
 ### Earlier verification records
 
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
@@ -94,6 +108,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 38 | **0.26 rule-set source boundary and editable node protocol fields (2026-12-22):** server-side routing may depend on maintained GitHub upstream `.srs` URLs; client routing must remain fully locally hosted by SingGate and must never depend on GitHub. Keep the embedded snapshots for the fixed client template. Restore per-node **Copy config**, expose protocol-specific editable credentials on Add and Edit, and ensure pending drafts cannot copy live configuration. |
 | 39 | **0.27 optional Liquid Glass skin (2026-12-22):** add the official Liquid Glass design system as an optional third browser skin. Install its registry components through the shadcn CLI or copy the official files unchanged; interactive actions must use the real WebGL2 components. Do not imitate glass with CSS `backdrop-filter`, and do not rewrite or simplify the official engine or shader constants. Preserve **default** and **dark** unchanged. This supersedes only the no-glass clause of decision 11. |
 | 40 | **0.28 remove Liquid Glass and rebuild server routing (2026-12-22):** the owner rejected Liquid Glass as visually poor and difficult to use. Remove the entire skin and its engine/dependencies rather than keeping an optional implementation. Use the compact ClashGate-style default/dark UI, and rebuild server routing as an ordered rule list plus an independent editing dialog. Preserve sing-box-native server routing and the fixed local ACL4SSR client template. This supersedes decision 39. |
+| 41 | Use the manual Release SingGate workflow to build and publish an explicitly chosen version and source commit. Normal pushes stay source-only. Keep stable installer behavior and the three asset names unchanged. |
 
 Answered by the planning conversation and accepted by the owner:
 

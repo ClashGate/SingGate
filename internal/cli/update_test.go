@@ -37,6 +37,11 @@ func TestCmdUpdateReturnsPanelDownloadFailure(t *testing.T) {
 }
 
 func TestFinishUpdateReturnsValidationFailure(t *testing.T) {
+	originalValidate := validateConfigForCLI
+	t.Cleanup(func() { validateConfigForCLI = originalValidate })
+	validateConfigForCLI = func(config.Paths, string) (string, error) {
+		return "invalid test configuration", errors.New("validation failed")
+	}
 	paths := config.NewPaths(t.TempDir())
 	st := config.State{Settings: config.Settings{
 		CertMode: config.CertModeManual, Domain: "vpn.example.com", PanelPort: 28443,
@@ -46,7 +51,8 @@ func TestFinishUpdateReturnsValidationFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths.CoreBin = os.Args[0]
-	if err := finishUpdate(paths, printer{}, false, false); err == nil {
+	err := finishUpdate(paths, printer{}, false, false)
+	if err == nil || !strings.Contains(err.Error(), "新配置未通过校验") {
 		t.Fatal("configuration validation failure was reported as success")
 	}
 }

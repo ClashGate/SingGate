@@ -1,0 +1,164 @@
+name: Release SingGate
+run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag }} at ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag, including v (e.g. v0.28)'
+        required: true
+        type: string
+      commit:
+        description: 'Full 40-character commit SHA from main'
+        required: true
+        type: string
+      build_only:
+        description: 'Build and verify only, without creating a tag or release'
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: singgate-${{ inputs.build_only && github.run_id || 'stable-release' }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.packages.outputs.artifact-id }}
+    steps:
+      - name: Require main and explicit release coordinates
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]{2,}$ ]]
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pin source and check version
+        shell: bash
+        env:
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          git merge-base --is-ancestor "$COMMIT" "$GITHUB_SHA"
+          git checkout --detach "$COMMIT"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          if [[ "$BUILD_ONLY" != true ]] && git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "::error::Tag $TAG already exists"
+            exit 1
+          fi
+          version=${TAG#v}
+          test "$(awk '$1=="Version" && $2=="=" {print $3}' internal/version/version.go)" = "\"$version\""
+          grep -Fxq "SG_VERSION=\"$version\"" install.sh
+          jq -e --arg v "$version.0" '.version == $v' web/package.json
+          jq -e --arg v "$version.0" '.version == $v and .packages[""].version == $v' web/package-lock.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: true
+          cache-dependency-path: go.mod
+
+      - name: Build the embedded UI once
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Package both architectures and generate checksums
+        shell: bash
+        run: |
+          bash scripts/package.sh
+          cd dist
+          for arch in amd64 arm64; do
+            archive="singgate-linux-$arch.tar.gz"
+            tar -xOf "$archive" install.sh | cmp - ../install.sh
+            tar -xOf "$archive" singgate > "$RUNNER_TEMP/singgate-$arch"
+          done
+          chmod +x "$RUNNER_TEMP/singgate-amd64"
+          test "$("$RUNNER_TEMP/singgate-amd64" version)" = "SingGate $TAG"
+          readelf -h "$RUNNER_TEMP/singgate-arm64" | grep 'Machine:.*AArch64'
+          sha256sum singgate-linux-{amd64,arm64}.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: packages
+        with:
+          name: singgate-${{ inputs.tag }}-${{ github.run_attempt }}
+          path: |
+            dist/singgate-linux-amd64.tar.gz
+            dist/singgate-linux-arm64.tar.gz
+            dist/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: ${{ !inputs.build_only && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Never check out or execute the packaged source in the write-enabled job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify the release files
+        working-directory: dist
+        shell: bash
+        run: |
+          sha256sum singgate-linux-{amd64,arm64}.tar.gz | cmp - SHA256SUMS
+
+      - name: Stage verified assets and publish Latest
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/git/matching-refs/tags/$TAG" |
+            jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)'
+          gh api --paginate "$repo/releases?per_page=100" |
+            jq -es --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)'
+          latest=$(gh api "$repo/releases/latest" --jq .tag_name)
+          printf '%s\n' "$latest" "$TAG" | sort -V -C
+
+          draft=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$COMMIT" \
+            -f name="SingGate $TAG" -F draft=true -F generate_release_notes=false --jq .id)
+          echo "Draft $draft"
+          files=(singgate-linux-amd64.tar.gz singgate-linux-arm64.tar.gz SHA256SUMS)
+          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY"
+          gh api "$repo/releases/$draft" |
+            jq -er --arg tag "$TAG" --arg sha "$COMMIT" '
+              select(.draft and .tag_name == $tag and .target_commitish == $sha)
+              | .assets[] | select(.state == "uploaded" and .size > 0)
+              | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > "$RUNNER_TEMP/remote"
+          sha256sum "${files[@]}" | sort | cmp - "$RUNNER_TEMP/remote"
+
+          # Create only. A concurrent tag creation fails here without moving any ref.
+          gh api "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent
+          gh api --method PATCH "$repo/releases/$draft" -F draft=false -F prerelease=false \
+            -f make_latest=true --jq .html_url
+          test "$(gh api "$repo/releases/latest" --jq .id)" = "$draft"

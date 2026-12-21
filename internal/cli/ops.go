@@ -25,11 +25,12 @@ import (
 )
 
 var (
-	updateCoreForCLI  = update.UpdateCore
-	updateSelfForCLI  = update.UpdateSelf
-	restartCoreForCLI = update.RestartCoreAndWait
-	restoreCoreForCLI = update.RestoreOldCore
-	dropCoreForCLI    = update.DropOldCore
+	updateCoreForCLI     = update.UpdateCore
+	updateSelfForCLI     = update.UpdateSelf
+	validateConfigForCLI = config.ValidateConfigFile
+	restartCoreForCLI    = update.RestartCoreAndWait
+	restoreCoreForCLI    = update.RestoreOldCore
+	dropCoreForCLI       = update.DropOldCore
 )
 
 func cmdStatus(paths config.Paths, pr printer) error {
@@ -381,7 +382,7 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 				if err := config.AtomicWrite(tmpPath, compiled, 0o640); err != nil {
 					return err
 				}
-				out, err := config.ValidateConfigFile(paths, tmpPath)
+				out, err := validateConfigForCLI(paths, tmpPath)
 				if err != nil {
 					_ = os.Remove(tmpPath)
 					return fmt.Errorf(pr.t("新配置未通过校验（sing-box check），已保留当前配置：%s"), out)
