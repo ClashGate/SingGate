@@ -97,6 +97,7 @@ type ClusterExit struct {
 // ClusterCompile passes machine-local cluster mesh entries into server config compilation.
 type ClusterCompile struct {
 	Inbound *ClusterInbound
+	Users   map[string]string
 	Exits   []ClusterExit
 }
 

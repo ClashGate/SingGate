@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current source version: `0.20`.** Enroll one counterpart panel; discover and sign in to the rest of its native cluster without more cross-project pairing. Use ClashGate `test` 1.67 as the anchor for discovery from SingGate. Native relays and cross-project configuration are unchanged.
+- **Current source version: `0.21`.** Replaces the separate 0.20 bridge flow with Cluster → Add an existing panel. Enter one HTTPS panel origin and its password; use ClashGate's native cluster wire flow (hello/join/status/expect/introduce/connect/SSO/leave). Members become direct peers, with an AnyTLS exit in each direction; CG↔CG stays VLESS Encryption. Mixed config sync is blocked. Requires ClashGate test 1.68+ for mixed links. Offline members can be retried with Check cluster. Do not copy old bridge keys into the cluster.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -54,6 +54,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 27 | **Rapid development workflow (2026-12-21):** do minimal tests and verification per version, push code directly to `main` after each version without building release archives/packages (still no tagging/releasing/deploying), and do not maintain backward compatibility with older versions (no installed user base yet). |
 | 28 | **Skip extra client subscription formats (`clash.yaml` / `links.txt`) for now** (owner, 2026-12-21); keep Backup & Restore and MCP API as "Under construction" UI placeholders in Settings until scheduled. |
 | 29 | **Protocol refinement (2026-12-21):** replace `vmess-ws` with `vmess-httpupgrade` (VMess + TLS + HTTPUpgrade for Cloudflare/CDN) and add classic `shadowsocks` (`aes-256-gcm`, not SS-2022) for relay/landing compatibility. |
+| 30 | Use only the existing **Add an existing panel** UI for cross-project enrollment. Enter an address and password once; build native memberships, reciprocal encrypted exits and SSO. Do not ask the owner to configure a separate bridge key. Mixed links never sync server configuration. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -226,6 +227,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.14 | Implemented — Home Zashboard card + `/clash-api/` proxy, MCP API Settings placeholder, and ClashGate-style README refresh | `panel/cg_http.py`, `InboundsPage.vue`, `README.md` |
 | 0.15 | Implemented — Portable Backup & Restore (`GET /api/backup`, `POST /api/backup/restore`) and opt-in MCP JSON-RPC API (`POST /mcp`) with Settings UI | `panel/cg_backup.py`, `panel/cg_mcp.py`, `SettingsPage.vue` |
 | 0.20 | One anchor for cluster discovery and quick-open without per-member pairing | `internal/panel/bridge.go` |
+| 0.21 | Native Add an existing panel for SingGate and ClashGate, with automatic introduction and bilateral AnyTLS server outbounds | `internal/panel/cluster_link.go`, `web/src/pages/ClusterPage.tsx` |
 | 0.19 | Two-way ClashGate bridge: sign-in, compatible subscription imports, and discovery | `internal/panel/bridge.go` |
 | 0.18 | Guarded custom server editing and SingGate imported-node synchronization | `internal/panel/custom.go`, `internal/panel/inventory.go` |
 | 0.17 | Review and release candidate — typed node edit, v0.10 upgrade compatibility, and release-matched installer | INSTALL.md |

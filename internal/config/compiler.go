@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -267,19 +269,21 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		}
 	}
 
-	if cc.Inbound != nil && cc.Inbound.Port > 0 && cc.Inbound.Password != "" {
+	if cc.Inbound != nil && cc.Inbound.Port > 0 && (cc.Inbound.Password != "" || len(cc.Users) > 0) {
+		users := []map[string]any{}
+		if cc.Inbound.Password != "" {
+			users = append(users, map[string]any{"name": "cluster", "password": cc.Inbound.Password})
+		}
+		for _, name := range slices.Sorted(maps.Keys(cc.Users)) {
+			users = append(users, map[string]any{"name": name, "password": cc.Users[name]})
+		}
 		entry := map[string]any{
 			"type":        "anytls",
 			"tag":         "cluster-in",
 			"listen":      listenAddr,
 			"listen_port": cc.Inbound.Port,
-			"users": []map[string]any{
-				{
-					"name":     "cluster",
-					"password": cc.Inbound.Password,
-				},
-			},
-			"tls": buildServerTLS(p, settings, ProtoAnyTLS),
+			"users":       users,
+			"tls":         buildServerTLS(p, settings, ProtoAnyTLS),
 		}
 		if len(cc.Inbound.PaddingScheme) > 0 {
 			entry["padding_scheme"] = cc.Inbound.PaddingScheme
@@ -333,7 +337,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 
 	route := cfg["route"].(map[string]any)
 	var rules []map[string]any
-	if cc.Inbound != nil && cc.Inbound.Port > 0 && cc.Inbound.Password != "" {
+	if cc.Inbound != nil && cc.Inbound.Port > 0 && (cc.Inbound.Password != "" || len(cc.Users) > 0) {
 		// Prevent multi-hop cluster loops: cluster inbound always goes direct.
 		rules = append(rules, map[string]any{"inbound": []string{"cluster-in"}, "outbound": "direct"})
 	}

@@ -46,11 +46,12 @@ func upgradeToken(sender, receiver string) string {
 }
 
 type nodeSummary struct {
-	Name      string              `json:"name"`
-	Protocol  config.ProtocolKind `json:"protocol"`
-	Status    string              `json:"status"`
-	ShareURI  string              `json:"share_uri,omitempty"`
-	Outbounds []map[string]any    `json:"outbounds,omitempty"`
+	Incompatible bool                `json:"incompatible,omitempty"`
+	Name         string              `json:"name"`
+	Protocol     config.ProtocolKind `json:"protocol"`
+	Status       string              `json:"status"`
+	ShareURI     string              `json:"share_uri,omitempty"`
+	Outbounds    []map[string]any    `json:"outbounds,omitempty"`
 }
 
 type importedNodeView struct {
@@ -62,6 +63,9 @@ type importedNodeView struct {
 }
 
 func (n nodeSummary) valid() bool {
+	if n.Incompatible {
+		return bridgeViewName(n.Name) && len(n.Protocol) > 0 && len(n.Protocol) <= 48 && len(n.Outbounds) == 0
+	}
 	if !config.NodeNameRe.MatchString(n.Name) || !config.IsSupportedProtocol(n.Protocol) {
 		return false
 	}
@@ -199,7 +203,13 @@ func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord) (pe
 	s.inventorySyncMu.Lock()
 	defer s.inventorySyncMu.Unlock()
 	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
-	reply, err := s.callPeer(ctx, target.Origin, "inventory", token, "")
+	var reply peerMessage
+	var err error
+	if target.Product == "clashgate" {
+		reply, err = s.meshReadNodes(ctx, target)
+	} else {
+		reply, err = s.callPeer(ctx, target.Origin, "inventory", token, "")
+	}
 	if err != nil {
 		return reply, err
 	}

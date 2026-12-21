@@ -178,6 +178,7 @@ export interface SessionResponse {
 }
 
 export interface ClusterNodeSummary {
+  incompatible?: boolean
   name: string
   protocol: string
   status: 'listening' | 'not-listening' | 'unknown'
@@ -194,6 +195,7 @@ export interface ClusterImportedNode {
 }
 
 export interface ClusterMemberView {
+  product?: "clashgate" | "singgate"
   origin: string
   version?: string
   last?: number
@@ -211,6 +213,7 @@ export interface ClusterPendingView {
 }
 
 export interface ClusterView {
+  pending_mesh?: number
   members: ClusterMemberView[]
   pending?: ClusterPendingView
   imported?: ClusterImportedNode[]

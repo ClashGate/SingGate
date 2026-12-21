@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -29,14 +28,19 @@ const (
 // Multiple manually paired links per installation. Invitations, return
 // challenges, and one-time SSO tokens live only in memory.
 type peerRecord struct {
-	ShareInventory                 bool `json:"share_inventory,omitempty"`
-	LegacyLimited                  bool `json:"legacy_limited,omitempty"`
+	Instance                       string `json:"instance,omitempty"`
+	Product                        string `json:"product,omitempty"`
+	Since                          int64  `json:"since,omitempty"`
+	LocalRelay                     string `json:"local_relay,omitempty"`
+	ShareInventory                 bool   `json:"share_inventory,omitempty"`
+	LegacyLimited                  bool   `json:"legacy_limited,omitempty"`
 	Origin, IncomingHash, Outgoing string
 	Version                        string
 	Last                           int64
 	Relay                          *clusterRelay `json:"relay,omitempty"`
 }
 type peerStore struct {
+	Removed map[string]int64       `json:"removed,omitempty"`
 	Inbound *config.ClusterInbound `json:"inbound,omitempty"`
 	Members []peerRecord           `json:"members"`
 }
@@ -57,6 +61,7 @@ type clusterState struct {
 }
 
 type memberView struct {
+	Product   string         `json:"product,omitempty"`
 	Origin    string         `json:"origin"`
 	Version   string         `json:"version,omitempty"`
 	Last      int64          `json:"last,omitempty"`
@@ -74,14 +79,16 @@ type pendingView struct {
 }
 
 type clusterView struct {
-	Members  []memberView       `json:"members"`
-	Pending  *pendingView       `json:"pending,omitempty"`
-	Imported []importedNodeView `json:"imported,omitempty"`
+	PendingMesh int                `json:"pending_mesh,omitempty"`
+	Members     []memberView       `json:"members"`
+	Pending     *pendingView       `json:"pending,omitempty"`
+	Imported    []importedNodeView `json:"imported,omitempty"`
 }
 
 func makeMemberView(p peerRecord, status string) memberView {
 	mv := memberView{
 		Origin:  p.Origin,
+		Product: p.Product,
 		Version: p.Version,
 		Last:    p.Last,
 		Status:  status,
@@ -123,7 +130,7 @@ func validKey(k string) bool {
 }
 
 func validPeerRecord(p peerRecord) bool {
-	if !validKey(p.IncomingHash) || !validKey(p.Outgoing) {
+	if !validKey(p.IncomingHash) || p.Instance == "" && !validKey(p.Outgoing) || p.Instance != "" && (!meshID(p.Instance) || !meshSecret(p.Outgoing) || !meshSecret(p.LocalRelay) || p.Product != "singgate" && p.Product != "clashgate") {
 		return false
 	}
 	origin, e := peerOrigin(p.Origin)
@@ -157,7 +164,7 @@ func matchIncomingPeer(members []peerRecord, token string) int {
 	digest := digestKey(token)
 	matched := -1
 	for i, m := range members {
-		if config.ConstantTimeEqual(m.IncomingHash, digest) {
+		if m.Product != "clashgate" && config.ConstantTimeEqual(m.IncomingHash, digest) {
 			matched = i
 		}
 	}
@@ -167,7 +174,7 @@ func matchIncomingPeer(members []peerRecord, token string) int {
 func matchScopedPeer(members []peerRecord, scope, token string) int {
 	matched := -1
 	for i, m := range members {
-		if !m.LegacyLimited && config.ConstantTimeEqual(token, peerScopedToken(scope, m.IncomingHash, digestKey(m.Outgoing))) {
+		if !m.LegacyLimited && m.Product != "clashgate" && config.ConstantTimeEqual(token, peerScopedToken(scope, m.IncomingHash, digestKey(m.Outgoing))) {
 			matched = i
 		}
 	}
@@ -185,12 +192,6 @@ func (s *Server) peersLocked() ([]peerRecord, error) {
 }
 
 func (s *Server) savePeersLocked(members []peerRecord) error {
-	if len(members) == 0 {
-		if err := os.Remove(s.peerPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
 	store, _ := s.readPeerStoreLocked()
 	store.Members = members
 	return s.savePeerStoreLocked(store)
@@ -403,6 +404,10 @@ func (s *Server) peerActionMsg(ctx context.Context, action, token string, msg pe
 		c.Unlock()
 		return peerMessage{Version: version.Version}, nil
 	case "unlink":
+		if members[idx].Instance != "" {
+			c.Unlock()
+			return empty, errPeer
+		}
 		origin := members[idx].Origin
 		next := append(members[:idx:idx], members[idx+1:]...)
 		err := s.savePeersLocked(next)
@@ -478,6 +483,17 @@ func (s *Server) openPeerSSO(ctx context.Context, origin string) (string, error)
 	if e != nil || idx < 0 {
 		return "", errPeer
 	}
+	if target.Instance != "" {
+		id, err := s.meshIdentity()
+		if err != nil {
+			return "", err
+		}
+		rep, err := s.meshHTTP(ctx, target.Origin, "sso", meshFields(id, target))
+		if err != nil || !meshSecret(rep.Token) {
+			return "", errPeer
+		}
+		return target.Origin + "/cluster-login?token=" + rep.Token, nil
+	}
 	tok := ssoToken(digestKey(target.Outgoing), target.IncomingHash)
 	reply, err := s.callPeer(ctx, target.Origin, "sso", tok, "")
 	if err != nil || !validKey(reply.Token) {
@@ -496,7 +512,7 @@ func (s *Server) upgradePeer(ctx context.Context, origin string) error {
 		target = members[idx]
 	}
 	c.Unlock()
-	if e != nil || idx < 0 {
+	if e != nil || idx < 0 || target.Product == "clashgate" {
 		return errPeer
 	}
 	tok := upgradeToken(digestKey(target.Outgoing), target.IncomingHash)
@@ -517,7 +533,18 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 	if e != nil || idx < 0 {
 		return clusterView{}, errPeer
 	}
-	result, e := s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
+	var result peerMessage
+	if target.Instance != "" {
+		id, err := s.meshIdentity()
+		if err != nil {
+			return clusterView{}, err
+		}
+		answer, err := s.meshHTTP(ctx, target.Origin, "status", meshFields(id, target))
+		e = err
+		result.Version = answer.Version
+	} else {
+		result, e = s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
+	}
 	c.Lock()
 	current, readErr := s.peersLocked()
 	if readErr != nil {
@@ -560,6 +587,18 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 		return errPeer
 	}
 	target := members[idx]
+	if target.Instance != "" {
+		c.Unlock()
+		if e = s.meshApply(target, nil, true); e != nil {
+			return e
+		}
+		if id, e := s.meshIdentity(); e == nil {
+			notify, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			_, _ = s.meshHTTP(notify, target.Origin, "leave", meshFields(id, target))
+		}
+		return nil
+	}
 	next := append(members[:idx:idx], members[idx+1:]...)
 	e = s.savePeersLocked(next)
 	c.purgeSSOLocked(target.Origin)
@@ -587,6 +626,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		Action     string       `json:"action"`
 		Origin     string       `json:"origin"`
 		Invitation string       `json:"invitation"`
+		Password   string       `json:"password"`
 		NodeName   string       `json:"node_name"`
 		Node       *nodeSummary `json:"node"`
 	}
@@ -599,7 +639,27 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	var invite, openURL string
 	var err error
 	var view clusterView
+	pendingMesh := 0
+	if (req.Action == "add" || req.Action == "mesh-sync") && sess.PeerOrigin != "" {
+		fail()
+		return
+	}
 	switch req.Action {
+	case "add":
+		if req.Password == "" || len(req.Password) > 2048 {
+			fail()
+			return
+		}
+		_, err = s.meshPair(r.Context(), req.Origin, req.Password, "", "")
+		if err == nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
+			defer cancel()
+			pendingMesh = s.meshSync(ctx)
+		}
+	case "mesh-sync":
+		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
+		defer cancel()
+		pendingMesh = s.meshSync(ctx)
 	case "status":
 	case "invite":
 		invite = config.TokenHex(32)
@@ -634,9 +694,17 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		view, err = s.clusterStatus()
 	}
 	if err != nil {
-		fail()
+		code := CodePeerFailed
+		if errors.Is(err, errMeshPassword) {
+			code = CodeInvalidCredentials
+		}
+		if errors.Is(err, errMeshVersion) {
+			code = CodeMeshVersion
+		}
+		s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": code})
 		return
 	}
+	view.PendingMesh = pendingMesh
 	resp := map[string]any{"ok": true, "cluster": view, "invitation": invite}
 	if openURL != "" {
 		resp["url"] = openURL

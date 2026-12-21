@@ -4,6 +4,7 @@ package panel
 // Every code listed in AllMessageCodes MUST have both zh and en entries in web/src/lib/i18n.ts
 // (verified by web/scripts/check-i18n.mjs and Go tests).
 const (
+	CodeMeshVersion        = "MESH_VERSION"
 	CodeOK                 = "ok"
 	CodeBadRequest         = "bad_request"
 	CodeBodyTooLarge       = "body_too_large"

@@ -86,6 +86,11 @@ func (s *Server) readPeerStoreLocked() (peerStore, error) {
 
 func (s *Server) savePeerStoreLocked(store peerStore) error {
 	if len(store.Members) == 0 {
+		store.Inbound = nil
+		if len(store.Removed) > 0 {
+			b, _ := json.Marshal(store)
+			return config.AtomicWrite(s.peerPath(), b, 0600)
+		}
 		if err := os.Remove(s.peerPath()); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -105,7 +110,20 @@ func (s *Server) clusterCompileOptions() config.ClusterCompile {
 	if err != nil || len(store.Members) == 0 {
 		return config.ClusterCompile{}
 	}
-	cc := config.ClusterCompile{Inbound: store.Inbound}
+	cc := config.ClusterCompile{Inbound: store.Inbound, Users: map[string]string{}}
+	hasLegacy := false
+	for _, m := range store.Members {
+		if m.Instance == "" {
+			hasLegacy = true
+		} else {
+			cc.Users[m.Instance] = m.LocalRelay
+		}
+	}
+	if cc.Inbound != nil && !hasLegacy {
+		in := *cc.Inbound
+		in.Password = ""
+		cc.Inbound = &in
+	}
 	for _, m := range store.Members {
 		if m.Relay.valid() {
 			cc.Exits = append(cc.Exits, config.ClusterExit{
@@ -176,7 +194,7 @@ func (s *Server) reloadServerWithCluster() error {
 	defer s.stateMu.Unlock()
 	st, err := config.LoadState(s.paths)
 	if err != nil || len(st.DefaultConfig) > 0 {
-		return err
+		return errPeer
 	}
 	cc := s.clusterCompileOptions()
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
@@ -223,7 +241,8 @@ func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
 	c.Lock()
 	members, e := s.peersLocked()
 	c.Unlock()
-	if e != nil || matchScopedPeer(members, "relay", token) < 0 {
+	idx := matchScopedPeer(members, "relay", token)
+	if e != nil || idx < 0 || members[idx].Instance != "" {
 		return peerMessage{}, errPeer
 	}
 	st, err := config.LoadState(s.paths)
@@ -268,7 +287,7 @@ func (s *Server) syncPeerRelay(ctx context.Context, origin string) (clusterView,
 		target = members[idx]
 	}
 	c.Unlock()
-	if e != nil || idx < 0 {
+	if e != nil || idx < 0 || target.Instance != "" {
 		return clusterView{}, errPeer
 	}
 	tok := peerScopedToken("relay", digestKey(target.Outgoing), target.IncomingHash)
@@ -390,7 +409,7 @@ func (s *Server) syncConfigToPeer(ctx context.Context, origin string) error {
 		target = members[idx]
 	}
 	c.Unlock()
-	if e != nil || idx < 0 {
+	if e != nil || idx < 0 || target.Product == "clashgate" {
 		return errPeer
 	}
 	st, err := config.LoadState(s.paths)

@@ -109,6 +109,9 @@ type Server struct {
 	ops         CoreOps
 	httpsMode   bool
 
+	meshIdentityMu  sync.Mutex
+	meshApplyMu     sync.Mutex
+	meshTickets     map[string]meshTicket // guarded by cluster mutex
 	stateMu         sync.Mutex
 	inventorySyncMu sync.Mutex
 	modeMu          sync.RWMutex // serialize mode transitions against managed mutations
@@ -213,6 +216,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/bridge/v1/{action}", s.peerBridge)
 	s.mux.HandleFunc("GET /bridge/v1/login", s.bridgeLogin)
 	s.mux.HandleFunc("POST /api/bridge/manage", s.requireAuth(true, s.manageBridge))
+	s.mux.HandleFunc("GET /api/cluster/hello", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("action", "hello"); s.handleMesh(w, r) })
+	s.mux.HandleFunc("POST /api/cluster/{action}", s.handleMesh)
 	s.mux.HandleFunc("POST /api/cluster", s.requireAuth(true, s.handleCluster))
 	s.mux.HandleFunc("POST /api/cluster/deploy", s.requireAuth(true, s.handleClusterDeploy))
 	s.mux.HandleFunc("GET /api/cluster/deploy-task", s.requireAuth(false, s.handleClusterDeployTask))

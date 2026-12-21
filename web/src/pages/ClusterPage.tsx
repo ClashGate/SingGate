@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { BridgeMembers } from './BridgeMembers'
 import { postApi } from '../lib/api'
 import type { ClusterMemberView, ClusterNodeSummary, ClusterView } from '../lib/types'
 
@@ -13,9 +12,8 @@ type Action =
   | 'upgrade'
   | 'sync-relay'
   | 'sync-config'
-  | 'invite'
-  | 'join'
-  | 'cancel'
+  | 'add'
+  | 'mesh-sync'
   | 'check'
   | 'remove'
   | 'leave'
@@ -32,7 +30,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
   const [snapshots, setSnapshots] = useState<Record<string, MemberSnapshot>>({})
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
-  const [issued, setIssued] = useState('')
+  const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -49,15 +47,11 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     return () => { current = false }
   }, [csrf])
 
-  useEffect(() => {
-    const expires = view?.pending?.expires
-    if (!expires) return
-    const timer = window.setTimeout(() => setIssued(''), Math.max(0, expires * 1000 - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [view?.pending?.expires])
-
   async function run(action: Action, targetOrigin = '', extra?: { node?: ClusterNodeSummary; node_name?: string }) {
     const target = targetOrigin || origin.trim()
+    const loginWindow = action === 'open' ? window.open('', '_blank') : null
+    if (loginWindow) loginWindow.opener = null
+    let opening = false
     setBusy(true)
     setNotice('')
     if (target && (action === 'inventory' || action === 'remove' || action === 'leave')) {
@@ -73,15 +67,18 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     }
     setConfirm(undefined)
     setFailed(false)
+    setError('')
     try {
       const response = await postApi('/api/cluster', {
         action,
         origin: target,
-        invitation: action === 'join' ? code.trim() : undefined,
+        password: action === 'add' ? code : undefined,
         node: extra?.node,
         node_name: extra?.node_name,
-      }, csrf, 15000)
+      }, csrf, action === 'add' || action === 'mesh-sync' ? 110000 : 20000)
       if (!response.ok || !response.cluster) {
+        if (response.code === 'invalid_credentials') setError(t('对方面板密码错误'))
+        if (response.code === 'mesh_version') setError(t('请将对方升级到 SingGate 0.21 或 ClashGate test 1.68 及以上。'))
         setFailed(true)
         return
       }
@@ -103,11 +100,16 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
         }
         return next
       })
-      if (action === 'invite') setIssued(response.invitation ?? '')
-      else if (cluster.pending?.status !== 'redeem') setIssued('')
-      if (action === 'invite' || action === 'join') setOrigin('')
+      if (action === 'add') {
+        setOrigin('')
+        setNotice(t('已建立双向互联并加入服务端出站。'))
+      }
+      if (action === 'mesh-sync') setNotice(t('已检查集群成员。'))
+      if (cluster.pending_mesh) setNotice(t('部分成员未能自动互联，恢复在线后可点「检查集群」重试。'))
       if (action === 'open' && response.url) {
-        window.open(response.url, '_blank', 'noopener,noreferrer')
+        opening = true
+        if (loginWindow && !loginWindow.closed) loginWindow.location.replace(response.url)
+        else window.open(response.url, '_blank', 'noopener,noreferrer')
       }
       if (action === 'upgrade') {
         setNotice(t('已向成员发送升级指令，稍后可刷新健康状态确认新版本。'))
@@ -121,6 +123,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     } catch {
       setFailed(true)
     } finally {
+      if (loginWindow && !opening && !loginWindow.closed) loginWindow.close()
       setCode('')
       setBusy(false)
     }
@@ -184,12 +187,10 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
   const members = view?.members ?? []
   const imported = view?.imported ?? []
   const importedSet = new Set(imported.map(i => `${i.origin}\n${i.node_name}`))
-  const pending = view?.pending
   const time = (seconds?: number) => seconds ? new Date(seconds * 1000).toLocaleString() : '—'
 
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
-      <BridgeMembers csrf={csrf} t={t} />
       <section className="sg-card p-5 space-y-4 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-bold text-lg">{t('集群管理')}</h2>
@@ -197,85 +198,32 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
             {t('已配对成员')} {members.length}
           </span>
         </div>
+        <h3 className="font-semibold">{t('添加已有面板')}</h3>
         <p className="text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
-          {t('手动配对多个已有的公网 HTTPS 面板。请核对地址。新配对默认共享本机节点名称、协议和监听状态，可随时按成员单独撤销。')}
+          {t('输入另一台已安装面板的地址与密码，自动建立双向加密互联并加入服务端出站。')}
         </p>
-
-        {pending ? (
-          <div className="space-y-3 pt-1">
-            <strong className="block break-all">{pending.origin}</strong>
-            <p className="text-sm">{t('邀请五分钟内有效，仅私下告知对方管理员。到期时间')} {time(pending.expires)}</p>
-            {issued && (
-              <input
-                className="sg-input p-3 w-full font-mono"
-                aria-label={t('一次性邀请码')}
-                readOnly
-                value={issued}
-                onFocus={e => e.target.select()}
-              />
-            )}
-            <div className="flex gap-2 flex-wrap">
-              <button type="button" className="sg-btn-secondary" onClick={() => run('status')}>{t('刷新配对状态')}</button>
-              <button type="button" className="sg-btn-secondary" onClick={() => run('cancel')}>{t('取消邀请')}</button>
-            </div>
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); void run('add') }}>
+          <label className="block space-y-2 text-sm">
+            <span>{t('对方面板地址')}</span>
+            <input className="sg-input p-3 w-full" type="url" autoComplete="off"
+              placeholder="https://panel.example.org:8443" required value={origin}
+              onChange={e => setOrigin(e.target.value)} />
+          </label>
+          <label className="block space-y-2 text-sm">
+            <span>{t('对方面板密码')}</span>
+            <input className="sg-input p-3 w-full" type="password" autoComplete="off" required
+              value={code} onChange={e => setCode(e.target.value)} />
+          </label>
+          <div className="flex gap-2 flex-wrap">
+            <button type="submit" className="sg-btn-primary" disabled={!origin.trim() || !code}>{t('添加面板到集群')}</button>
+            {members.some(m => m.product) && <button type="button" className="sg-btn-secondary" onClick={() => run('mesh-sync')}>{t('检查集群')}</button>}
           </div>
-        ) : (
-          <div className="space-y-3 pt-1">
-            <label className="block space-y-2 text-sm">
-              <span>{t('对方面板地址')}</span>
-              <input
-                className="sg-input p-3 w-full"
-                type="url"
-                autoComplete="off"
-                placeholder="https://panel.example.org:8443"
-                value={origin}
-                onChange={e => { setOrigin(e.target.value); setConfirm(undefined) }}
-              />
-            </label>
-            <button
-              type="button"
-              className="sg-btn-secondary"
-              disabled={!origin.trim()}
-              onClick={() => setConfirm({ action: 'invite', target: origin.trim() })}
-            >
-              {t('创建一次性邀请')}
-            </button>
-            <label className="block space-y-2 text-sm">
-              <span>{t('已有邀请？输入对方提供的邀请码')}</span>
-              <input
-                className="sg-input p-3 w-full"
-                type="password"
-                autoComplete="off"
-                value={code}
-                onChange={e => { setCode(e.target.value); setConfirm(undefined) }}
-              />
-            </label>
-            <button
-              type="button"
-              className="sg-btn-primary"
-              disabled={!origin.trim() || !code.trim()}
-              onClick={() => setConfirm({ action: 'join', target: origin.trim() })}
-            >
-              {t('使用邀请配对')}
-            </button>
-          </div>
-        )}
-
-        {confirm && (confirm.action === 'invite' || confirm.action === 'join') && (
-          <div className="space-y-2 pt-2">
-            <p className="break-all text-sm">{t('确认信任此面板？')} {confirm.target}</p>
-            <div className="flex gap-2 flex-wrap">
-              <button type="button" className="sg-btn-primary" onClick={() => run(confirm.action, confirm.target)}>{t('确认操作')}</button>
-              <button type="button" className="sg-btn-secondary" onClick={() => setConfirm(undefined)}>{t('取消')}</button>
-            </div>
-          </div>
-        )}
+        </form>
 
         {notice && <p role="status" className="text-sm">{notice}</p>}
-
         {failed && (
           <p role="alert" className="text-sm flex flex-wrap items-center gap-2">
-            <span>{t('操作失败，请检查 HTTPS 地址、邀请和配对状态。')}</span>
+            <span>{error || t('操作失败，请检查双方 HTTPS、版本和面板地址。')}</span>
             <button type="button" className="sg-btn-secondary" onClick={() => run('status')}>{t('刷新配对状态')}</button>
           </p>
         )}
@@ -331,7 +279,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
           <section key={member.origin} className="sg-card p-5 space-y-4 min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1 min-w-0">
-                <strong className="block break-all text-base">{member.origin}</strong>
+                <strong className="block break-all text-base">{member.origin}{member.product === 'clashgate' ? ' · ClashGate' : ''}</strong>
                 <p className="text-sm">
                   {status === 'online' ? t('面板可达') : status === 'unreachable' ? t('面板不可达') : t('已配对，尚未检查')}
                 </p>
@@ -396,6 +344,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                         <div className="flex flex-wrap items-center gap-3 min-w-0">
                           <strong className="break-all">{node.name}</strong>
                           <span className="font-mono text-xs">{node.protocol}</span>
+                          {node.incompatible && <span className="text-xs">{t('不兼容')}</span>}
                           <span className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
                             {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
                           </span>
@@ -446,30 +395,30 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 <button type="button" className="sg-btn-primary" onClick={() => run('check', member.origin)}>
                   {t('检查成员健康状态')}
                 </button>
-                <button type="button" className="sg-btn-secondary" onClick={() => run('sync-relay', member.origin)}>
+                {!member.product && <button type="button" className="sg-btn-secondary" onClick={() => run('sync-relay', member.origin)}>
                   {t('同步互联出站')}
-                </button>
-                <button
+                </button>}
+                {member.product !== 'clashgate' && <button
                   type="button"
                   className="sg-btn-secondary"
                   onClick={() => setConfirm({ action: 'sync-config', target: member.origin })}
                 >
                   {t('同步配置到此成员')}
-                </button>
-                <button
+                </button>}
+                {member.product !== 'clashgate' && <button
                   type="button"
                   className="sg-btn-secondary"
                   onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
                 >
                   {t('远程升级')}
-                </button>
-                <button
+                </button>}
+                {!member.product && <button
                   type="button"
                   className="sg-btn-secondary"
                   onClick={() => setConfirm({ action: 'remove', target: member.origin })}
                 >
                   {t('本机移除')}
-                </button>
+                </button>}
                 <button
                   type="button"
                   className="sg-btn-secondary"

@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.21',
+    zh: '复用「添加已有面板」，通过地址和密码双向入群、生成出站和免登。',
+    en: 'Add an existing panel by address and password to join both ways with server outbounds and quick sign-in.',
+  },
+  {
     v: '0.20',
     zh: '一次对接，自动显示对方集群成员并支持免登。',
     en: 'Connect once to discover and open other members of the linked cluster.',
@@ -40,11 +45,7 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     zh: '首页新增 Zashboard 运行状态面板卡片（经面板 /clash-api 反向代理访问 sing-box Clash API），设置页新增 MCP API 施工中占位，并按 ClashGate 风格重构中英文 README。',
     en: 'Added Home Zashboard runtime dashboard card (via /clash-api reverse proxy to sing-box Clash API), MCP API under-construction placeholder in Settings, and refreshed READMEs in ClashGate style.',
   },
-  {
-    v: '0.13',
-    zh: '集群新增共享集群入站（防多跳直连）与 <host>|Cluster 分流出站、一键同步入站/出站/分流配置到成员，以及基于 SSH TOFU 的一键远程部署新服务器。',
-    en: 'Shared cluster inbound (direct exit, no multi-hop loops), <host>|Cluster routing exits, one-click portable config sync to members, and SSH TOFU one-click remote VPS deployment.',
-  },
+
 ]
 
 interface AboutPageProps {
