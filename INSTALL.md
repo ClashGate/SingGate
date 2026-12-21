@@ -1,10 +1,18 @@
-# SingGate 0.10 Linux installation
+# SingGate Linux installation
+
+## One-click install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
+```
+
+## Manual archive verification
 
 Clean VPS startup, real certificates, upgrades and rollback remain unverified. Use a disposable authorized host with a snapshot and console access. Installation creates a service account and files under /etc/singgate, starts systemd units, can change firewall rules and may request a certificate. Keep the terminal private. It prints credentials and a subscription link.
 
 Requires root, Bash, systemd, apt/dnf/yum, standard Linux utilities including useradd, CA certificates, curl, tar, gzip, openssl, ss and getent. Only the panel is local. Allow network access for missing packages, public IP detection, GitHub downloads of upstream sing-box (1.14+ required) and any certificate validation. Prepare public DNS and TLS or a matching manual certificate and key. Review install.sh first.
 
-Download both archives and SHA256SUMS from [v0.10](https://github.com/ClashGate/SingGate/releases/tag/v0.10) into an empty directory. In that directory as root, verify both archives before proceeding. Choose amd64 for x86_64 or arm64 for aarch64. Stop on any failure.
+Download both archives and SHA256SUMS from [latest release](https://github.com/ClashGate/SingGate/releases/latest) into an empty directory. In that directory as root, verify both archives before proceeding. Choose amd64 for x86_64 or arm64 for aarch64. Stop on any failure.
 
 ```bash
 set -e

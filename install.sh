@@ -423,6 +423,9 @@ install_binaries() {
     sg_found=$(find "$tmp" -type f -name singgate | head -n1)
     [[ -n $sg_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 singgate 可执行文件' 'singgate binary not found in archive')"; }
     install -m 755 "$sg_found" "$SELF_BIN"
+    if [[ -f "$tmp/install.sh" ]]; then
+      install -m 755 "$tmp/install.sh" "$ROOT_DIR/install.sh" 2>/dev/null || true
+    fi
     rm -rf "$tmp"
   fi
   ln -sfn "$SELF_BIN" "$SELF_LINK"

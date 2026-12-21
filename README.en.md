@@ -7,9 +7,17 @@
 
 A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 
-## Linux installation
+## One-click install
 
-[Download latest public release (v0.10)](https://github.com/ClashGate/SingGate/releases/tag/v0.10) and follow the [installation guide](INSTALL.md). Requires systemd and network access for sing-box.
+Works on common Linux VPS distros (Ubuntu / Debian / Rocky / Alma / Fedora / CentOS; requires `root` and `systemd`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
+```
+
+> For manual checksum verification or local-binary installation, see [INSTALL.md](INSTALL.md) (latest release archives: [Releases](https://github.com/ClashGate/SingGate/releases/latest)).
+>
+> One-click uninstall (firewall rules untouched): `curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/uninstall.sh | bash`
 
 ## Features (v0.13)
 

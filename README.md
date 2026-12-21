@@ -7,9 +7,17 @@
 
 面向新手的一键 **sing-box** 代理服务端与 HTTPS Web 管理面板。
 
-## Linux 安装
+## 一键安装
 
-[下载最新公开版本（v0.10）](https://github.com/ClashGate/SingGate/releases/tag/v0.10)，按[安装说明](INSTALL.md)校验并安装。需要 systemd 和联网下载 sing-box。
+支持常见 Linux VPS（Ubuntu / Debian / Rocky / Alma / Fedora / CentOS，需 `root` 与 `systemd`）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
+```
+
+> 如需手动校验压缩包或使用本地二进制安装，见 [INSTALL.md](INSTALL.md)（最新公开安装包：[Releases](https://github.com/ClashGate/SingGate/releases/latest)）。
+>
+> 一键卸载（不修改防火墙规则）：`curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/uninstall.sh | bash`
 
 ## 当前功能（v0.13）
 
