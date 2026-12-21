@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.06-111318)
+![Version](https://img.shields.io/badge/version-v0.07-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -13,8 +13,10 @@
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## 当前功能（v0.06）
+## 当前功能（v0.07）
 
+- **集群管理**：在 /cluster 双方分别填写对方的公网 HTTPS 面板地址。一方创建五分钟有效的一次性邀请，私下转交另一方配对。手动检查健康状态。移除立即撤销本地授权，退出还会尝试通知对方。若中断，请检查双方状态并移除残留配对后再试。无流量转发或配置共享。
+- **施工中**：备份与恢复暂不可用。
 - **自定义服务端已停用**：现有自定义配置保持运行，可从 /advanced 恢复默认配置，无法重新启用或编辑。
 - **分流**：为服务端和客户端分别设置有序策略组，支持域名后缀、精确域名及 IP 网段，选择首选出站和未匹配流量的去向。仅修改客户端分流时无需重载服务端，应用后请刷新订阅。
 - **服务端出站与节点转换**：支持粘贴原生 JSON、基础分享链接、读取文件或添加公网 HTTPS 订阅。手动刷新后可检查草稿再应用，默认仍为直连。

@@ -8,7 +8,7 @@ export type ProtocolKind =
   | 'shadowtls'
   | 'vmess-ws'
   | 'mixed'
-export type TabKey = 'home' | 'advanced' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
+export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
@@ -171,7 +171,17 @@ export interface SessionResponse {
   default_lang: LangCode
 }
 
+export interface ClusterView {
+  status: 'empty' | 'redeem' | 'confirm' | 'pairing' | 'paired' | 'online' | 'unreachable'
+  origin?: string
+  version?: string
+  last?: number
+  expires?: number
+}
+
 export interface ApiResult {
+  cluster?: ClusterView
+  invitation?: string
   custom?: { active: boolean; revision: string; document: string }
   nodes?: unknown[]
   ok: boolean

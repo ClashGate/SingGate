@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.06`. Next version: `0.07`.** Custom mode is restore-only. Manual cluster administration comes first. Backup postponed. Push verified source only. No tags, releases or deployment.
+- **Current version: `0.07`. Next version: `0.08`.** Manual two-panel administration implemented. Backup and restore unavailable. Custom mode is restore-only. Source pushes only until feature copying is complete.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -212,14 +212,15 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.04 | Implemented — Server outbounds and external subscription sources, node converter page | `panel/cg_http.py` (`/proxies/*`, `/providers/*`, `/api/convert-readable`), `OutboundsPage.vue`, `ReadablePage.vue`, `useConverter.js` |
 | 0.05 | Implemented — Server-side routing groups (sing-box `route.rules` + `rule_set`), client routing customisation | `panel/routing_mgr.py`, `resources/routing/`, `RoutingPage.vue`, `useRouting.js` |
 | 0.06 | Implemented — Custom server mode (edit the full `config.json`), strict isolation from default mode | `cg_inbounds.parse_custom_config_state`, `apply_custom_config`, `disable_custom_config`, `AdvancedPage.vue`, `useCustomConfig.js`, ClashGate 1.47 / 1.50 |
-| 0.07 | Manual pairing of two panels, member health and local revocation | Administration only. Backup and restore postponed to a later version. |
-| 0.08+ | Cluster (pairing, shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
+| 0.07 | Implemented — Manual pairing of two panels, member health and local revocation | Administration only. Backup and restore postponed to a later version. |
+| 0.08+ | Cluster (later stages, shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
 | later | MCP API, remaining languages (ru / fa), more sing-box protocols, Zashboard, anonymous telemetry (only after the owner creates the remote endpoint, decision 21) | `panel/cg_mcp.py`, `locales/`, ClashGate 1.60 / 1.62 |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.07 | Two-panel manual pairing, version and health check, local revocation and best-effort unlink. Inactive backup groundwork. Custom mode restore-only. |
 | 0.06 | Isolated custom server JSON with masked managed fields, explicit confirmation, core check, rollback and byte-exact default restoration. |
 | 0.05 | Ordered routing groups, native selectors, inline rule sets and fallback for server and subscription drafts. Client-only Apply skips core reload. |
 | 0.04 | SingGate rename across packaging and runtime, server outbound drafts, manual HTTPS subscription refresh and node conversion (section 3.9). |
@@ -401,3 +402,13 @@ Supersedes the 0.06 editor workflow above. POST /api/custom accepts read and res
 ### Inactive backup checkpoint
 
 The portable gzip JSON format and synthetic tests are retained as internal groundwork only. No backup or restore handlers are registered, even for signed-in administrators. Settings shows Under construction. Custom mode carries the same label with legacy exit retained. Neither is part of functional 0.07 cluster administration. The earlier decision to leave backup drafts untracked is superseded.
+
+### 0.07 cluster administration
+
+[Restore-only checkpoint](https://github.com/ClashGate/SingGate/commit/764a919b459e5ae964c53d57146dd89ec40103d0) and [inactive backup checkpoint](https://github.com/ClashGate/SingGate/commit/1f506d1684f72f35aebcb52c8c8b7a291c2e67f6) remain at 0.06. The backup library has no registered export or import endpoint.
+
+Use /cluster on two existing public HTTPS installations. Each administrator enters and approves the other origin. The inviter shares the one-time code privately. The recipient submits it within five minutes. Redemption consumes it before a return challenge to the preapproved origin. A restart clears pending invitations. Only authenticated administrators with CSRF can manage membership. Peer requests can check panel version or revoke their own link only. No proxy traffic, discovery, provisioning, SSO, upgrades or config exchange.
+
+Trust is local to cluster.json (0600), separate from State and backup. Never copy this file. Directional keys use independent random values. The incoming verifier is hashed. Use normal TLS verification and fresh public-only DNS checks with literal dialing. Reject local interfaces, own configured/resolved IPs, mixed answers and redirects. No private peers or HTTP preview. Remove immediately revokes local access. Leave revokes first and tries to unlink remotely. Check both sides after interruption or offline leave and remove any residual record before retrying. Health is a manual panel check, not core telemetry. Last success and version survive a failed check. Re-pair after an address change.
+
+Checks passed for 0.07: frontend i18n (313 UI keys and 85 API codes), TypeScript/Vite build, go vet ./..., uncached go test ./..., go build ./..., CLI version and installer syntax. TestPeerPairing and TestPeerPolicy use synthetic HTTP transports and local fixtures for expiry, single use, auth scope, health, revocation, address restrictions and redirect refusal. TestBackupUnavailable checks authenticated direct requests. No real network peers, DNS or TLS handshake, live services, browser, packaging or production operations were tested.

@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.06-111318)
+![Version](https://img.shields.io/badge/version-v0.07-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -13,8 +13,10 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## Features (v0.06)
+## Features (v0.07)
 
+- **Cluster administration** — On /cluster, both administrators enter the other public HTTPS origin. Create a five-minute invitation on one panel and privately transfer it to the other. Check health manually. Remove revokes access locally, while Leave also tries to notify the peer. If interrupted, check both panels and remove any remaining link before retrying. No traffic forwarding or configuration sharing.
+- **Under construction** — Backup and restore are unavailable.
 - **Custom server mode disabled** — Existing custom installations can restore their saved defaults from /advanced. Enabling and editing are disabled.
 - **Routing** — Build ordered server and subscription groups from domain suffixes, exact domains and IP prefixes. Choose preferred outbounds and a fallback, then save and apply. Client-only edits take effect on subscription refresh without a server reload.
 - **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Server routing defaults to direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).

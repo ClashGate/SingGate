@@ -4,6 +4,7 @@ import {
   Network,
   Route,
   Braces,
+  Link2,
   FileJson,
   Activity,
   ArrowDown,
@@ -45,6 +46,7 @@ import { Toast, type ToastState } from './components/Toast'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
+import { ClusterPage } from './pages/ClusterPage'
 import { CustomPage } from './pages/CustomPage'
 import { RoutingPage } from './pages/RoutingPage'
 import { ExitsPage } from './pages/ExitsPage'
@@ -57,6 +59,7 @@ const TAB_PATHS: Record<TabKey, string> = {
   outbounds: '/outbounds',
   routing: '/routing',
   advanced: '/advanced',
+  cluster: '/cluster',
   readable: '/readable',
   certs: '/certs',
   settings: '/settings',
@@ -66,6 +69,7 @@ const TAB_PATHS: Record<TabKey, string> = {
 function tabFromPath(pathname: string): TabKey {
   if (pathname === '/outbounds') return 'outbounds'
   if (pathname === '/advanced') return 'advanced'
+  if (pathname === '/cluster') return 'cluster'
   if (pathname === '/routing') return 'routing'
   if (pathname === '/readable') return 'readable'
   if (pathname === '/nodes') return 'nodes'
@@ -87,7 +91,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.06')
+  const [metaVersion, setMetaVersion] = useState('0.07')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -199,7 +203,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.06')
+        setMetaVersion(sess.version || '0.07')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -707,6 +711,7 @@ export function App() {
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
     { tab: 'outbounds', label: t('服务端出站'), icon: Network },
+    { tab: 'cluster', label: t('集群管理'), icon: Link2 },
     { tab: 'advanced', label: t('自定义服务端'), icon: Braces },
     { tab: 'routing', label: t('分流'), icon: Route },
     { tab: 'readable', label: t('节点转换'), icon: FileJson },
@@ -1286,6 +1291,7 @@ export function App() {
                 />
               )}
 
+              {activeTab === 'cluster' && <ClusterPage csrf={state.csrf} t={t} />}
               {activeTab === 'advanced' && <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />}
               {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
               {(activeTab === 'readable' || (!state.custom_active && activeTab === 'outbounds')) && (

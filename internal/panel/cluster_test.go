@@ -1,0 +1,156 @@
+package panel
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
+)
+
+type localPeers map[string]*Server
+
+func (peers localPeers) RoundTrip(req *http.Request) (*http.Response, error) {
+	s := peers[req.URL.Host]
+	if s == nil || req.URL.Scheme != "https" || req.URL.RawQuery != "" || req.URL.User != nil {
+		return nil, errPeer
+	}
+	req.TLS = &tls.ConnectionState{}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	return w.Result(), nil
+}
+
+type clusterReply struct {
+	Cluster    clusterView
+	Invitation string
+}
+
+func TestPeerPairing(t *testing.T) {
+	peers := localPeers{}
+	panel := func(host string) (*Server, func(string, string, string, int) clusterReply) {
+		s, p, pw, _ := setupTestServer(t)
+		st, _ := config.LoadState(p)
+		st.Settings.Domain = host
+		st.Settings.PanelPort = 443
+		if config.SaveState(p, st) != nil {
+			t.Fatal("fixture")
+		}
+		s.httpsMode = true
+		s.cluster.transport = peers
+		peers[host] = s
+		c, csrf := loginTestUser(t, s, pw)
+		return s, func(action, origin, code string, want int) clusterReply {
+			t.Helper()
+			b, _ := json.Marshal(map[string]string{"action": action, "origin": origin, "invitation": code})
+			r := httptest.NewRequest("POST", "https://"+host+"/api/cluster", bytes.NewReader(b))
+			if want != 401 {
+				r.AddCookie(c)
+			}
+			if want != 403 {
+				r.Header.Set("X-CSRF-Token", csrf)
+			}
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, r)
+			if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("%s %d", action, w.Code)
+			}
+			var res clusterReply
+			if json.Unmarshal(w.Body.Bytes(), &res) != nil || action != "invite" && res.Invitation != "" {
+				t.Fatal("invalid response")
+			}
+			return res
+		}
+	}
+	a, callA := panel("a.example.org")
+	b, callB := panel("b.example.org")
+	const originA = "https://a.example.org"
+	const originB = "https://b.example.org"
+	callA("invite", originB, "", 401)
+	callA("invite", originB, "", 403)
+	callA("invite", originA, "", 400)
+	code := callA("invite", originB, "", 200).Invitation
+	a.cluster.pending.expires = time.Now().Add(-time.Minute)
+	callB("join", originA, code, 400)
+	code = callA("invite", originB, "", 200).Invitation
+	callB("join", originA, code, 200)
+	if _, e := a.peerAction(context.Background(), "redeem", code, config.TokenHex(32)); e == nil {
+		t.Fatal("reused invitation")
+	}
+	for _, s := range []*Server{a, b} {
+		fi, e := os.Stat(s.peerPath())
+		if e != nil || fi.Mode().Perm() != 0600 {
+			t.Fatal("peer permissions")
+		}
+		state, _ := os.ReadFile(s.paths.StateJSON)
+		p, _ := s.peerLocked()
+		if p == nil || bytes.Contains(state, []byte(p.Outgoing)) {
+			t.Fatal("peer isolation")
+		}
+	}
+	if v := callA("check", "", "", 200).Cluster; v.Status != "online" || v.Version != version.Version || v.Last == 0 {
+		t.Fatal("health")
+	}
+	callB("check", "", "", 200)
+	p, _ := b.peerLocked()
+	r := httptest.NewRequest("POST", originA+"/api/cluster", strings.NewReader("{}"))
+	r.Header.Set("Authorization", "Bearer "+p.Outgoing)
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatal("peer allowed admin operation")
+	}
+	delete(peers, "b.example.org")
+	if v := callA("check", "", "", 200).Cluster; v.Status != "unreachable" || v.Last == 0 {
+		t.Fatal("offline history")
+	}
+	callA("leave", "", "", 200)
+	if _, e := a.peerAction(context.Background(), "health", p.Outgoing, ""); e == nil {
+		t.Fatal("revoked access")
+	}
+	callB("remove", "", "", 200)
+	peers["b.example.org"] = b
+	code = callA("invite", originB, "", 200).Invitation
+	callB("join", originA, code, 200)
+	callB("leave", "", "", 200)
+	if callA("status", "", "", 200).Cluster.Status != "empty" {
+		t.Fatal("online unlink failed")
+	}
+}
+
+type redirectPeer struct{ calls int }
+
+func (r *redirectPeer) RoundTrip(*http.Request) (*http.Response, error) {
+	r.calls++
+	return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"https://example.org/"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
+func TestPeerPolicy(t *testing.T) {
+	for _, u := range []string{"http://example.org", "https://localhost", "https://10.0.0.1", "https://[::1]", "https://169.254.169.254", "https://168.63.129.16", "https://example.org/path", "https://example.org?q=x", "https://example.org:0"} {
+		if _, e := peerOrigin(u); e == nil {
+			t.Fatal("invalid origin accepted")
+		}
+	}
+	ip := netip.MustParseAddr("8.8.8.8")
+	if checkPeerIPs([]netip.Addr{ip}, map[netip.Addr]bool{ip: true}) == nil || checkPeerIPs([]netip.Addr{ip, netip.MustParseAddr("127.0.0.1")}, nil) == nil {
+		t.Fatal("self or mixed address accepted")
+	}
+	s, _, _, _ := setupTestServer(t)
+	rt := &redirectPeer{}
+	s.cluster.transport = rt
+	if _, e := s.callPeer(context.Background(), "https://example.org", "health", config.TokenHex(32), ""); e == nil || rt.calls != 1 {
+		t.Fatal("redirect accepted")
+	}
+	if _, e := parsePeer(strings.NewReader(strings.Repeat(" ", 1025) + "{}")); e == nil {
+		t.Fatal("oversize response")
+	}
+}
