@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.08',
+    zh: '集群新增单向授权的只读成员节点清单、手动刷新和对方登录页入口。',
+    en: 'Opt-in read-only member inventory, manual refresh and a shortcut to the member login page.',
+  },
+  {
     v: '0.07',
     zh: '支持两个公网 HTTPS 面板手动配对、检查健康状态和撤销授权。备份恢复和自定义服务端施工中，已有自定义配置可退出。',
     en: 'Manual HTTPS panel pairing, health checks and revocation. Backup and custom mode are under construction. Existing custom installations can exit.',

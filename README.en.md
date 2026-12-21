@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.07-111318)
+![Version](https://img.shields.io/badge/version-v0.08-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -13,8 +13,9 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## Features (v0.07)
+## Features (v0.08)
 
+- **Member nodes** — In Cluster administration, explicitly grant or revoke access to local node names, protocols and listener status. Sharing is off by default. Refresh manually for a snapshot. Open the member login page separately with no credentials attached.
 - **Cluster administration** — On /cluster, both administrators enter the other public HTTPS origin. Create a five-minute invitation on one panel and privately transfer it to the other. Check health manually. Remove revokes access locally, while Leave also tries to notify the peer. If interrupted, check both panels and remove any remaining link before retrying. No traffic forwarding or configuration sharing.
 - **Under construction** — Backup and restore are unavailable.
 - **Custom server mode disabled** — Existing custom installations can restore their saved defaults from /advanced. Enabling and editing are disabled.

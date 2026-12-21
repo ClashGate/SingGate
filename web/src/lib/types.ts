@@ -172,6 +172,9 @@ export interface SessionResponse {
 }
 
 export interface ClusterView {
+  sharing: boolean
+  inventory?: 'ok' | 'denied' | 'unreachable' | 'incompatible'
+  nodes?: Array<{ name: string; protocol: string; status: 'listening' | 'not-listening' | 'unknown' }>
   status: 'empty' | 'redeem' | 'confirm' | 'pairing' | 'paired' | 'online' | 'unreachable'
   origin?: string
   version?: string

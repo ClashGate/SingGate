@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.07-111318)
+![Version](https://img.shields.io/badge/version-v0.08-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -13,8 +13,9 @@
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## 当前功能（v0.07）
+## 当前功能（v0.08）
 
+- **成员节点清单**：在集群管理中单独授权或撤销本机清单读取权限，默认关闭。手动刷新仅显示已应用节点的名称、协议和监听状态。可打开对方登录页，不携带登录凭证。
 - **集群管理**：在 /cluster 双方分别填写对方的公网 HTTPS 面板地址。一方创建五分钟有效的一次性邀请，私下转交另一方配对。手动检查健康状态。移除立即撤销本地授权，退出还会尝试通知对方。若中断，请检查双方状态并移除残留配对后再试。无流量转发或配置共享。
 - **施工中**：备份与恢复暂不可用。
 - **自定义服务端已停用**：现有自定义配置保持运行，可从 /advanced 恢复默认配置，无法重新启用或编辑。

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
@@ -23,6 +24,7 @@ import (
 // in memory. The outbound key is needed for health requests. Store only a
 // digest of the opposite direction's key. Never expose this record to the UI.
 type peerRecord struct {
+	ShareInventory                 bool `json:"share_inventory,omitempty"`
 	Origin, IncomingHash, Outgoing string
 	Version                        string
 	Last                           int64
@@ -32,16 +34,25 @@ type pendingPair struct {
 	expires                time.Time
 }
 type clusterState struct {
+	reading atomic.Bool
 	sync.Mutex
 	pending   *pendingPair
 	transport http.RoundTripper // isolated fixture transport in tests
 }
+
+func peerView(p *peerRecord, status string) clusterView {
+	return clusterView{Origin: p.Origin, Version: p.Version, Last: p.Last, Status: status, Sharing: p.ShareInventory}
+}
+
 type clusterView struct {
-	Origin  string `json:"origin,omitempty"`
-	Version string `json:"version,omitempty"`
-	Last    int64  `json:"last,omitempty"`
-	Status  string `json:"status"`
-	Expires int64  `json:"expires,omitempty"`
+	Sharing   bool           `json:"sharing"`
+	Inventory string         `json:"inventory,omitempty"`
+	Nodes     *[]nodeSummary `json:"nodes,omitempty"`
+	Origin    string         `json:"origin,omitempty"`
+	Version   string         `json:"version,omitempty"`
+	Last      int64          `json:"last,omitempty"`
+	Status    string         `json:"status"`
+	Expires   int64          `json:"expires,omitempty"`
 }
 
 func digestKey(k string) string { h := sha256.Sum256([]byte(k)); return hex.EncodeToString(h[:]) }
@@ -68,6 +79,9 @@ func (s *Server) peerLocked() (*peerRecord, error) {
 	if e != nil || json.Unmarshal(b, &p) != nil || !validKey(p.IncomingHash) || !validKey(p.Outgoing) {
 		return nil, errPeer
 	}
+	if origin, e := peerOrigin(p.Origin); e != nil || origin != p.Origin {
+		return nil, errPeer
+	}
 	return &p, nil
 }
 func (s *Server) savePeerLocked(p peerRecord) error {
@@ -89,7 +103,7 @@ func (s *Server) clusterStatus() (clusterView, error) {
 		return clusterView{}, e
 	}
 	if p != nil {
-		return clusterView{Origin: p.Origin, Version: p.Version, Last: p.Last, Status: "paired"}, nil
+		return peerView(p, "paired"), nil
 	}
 	if pending := c.current(); pending != nil {
 		return clusterView{Origin: pending.origin, Expires: pending.expires.Unix(), Status: pending.action}, nil
@@ -190,6 +204,9 @@ func (s *Server) peerAction(ctx context.Context, action, token, key string) (pee
 	if !validKey(token) {
 		return empty, errPeer
 	}
+	if action == "inventory" {
+		return s.localInventory(token)
+	}
 	if action == "redeem" || action == "confirm" {
 		return s.pair(ctx, action, token, key)
 	}
@@ -214,6 +231,10 @@ func (s *Server) handlePeer(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if s.httpsMode && r.TLS != nil && ok && e == nil && r.URL.RawQuery == "" {
 		reply, err := s.peerAction(r.Context(), r.PathValue("action"), token, msg.Key)
+		if err == errIncompatible {
+			s.writeJSON(w, r, 422, peerMessage{})
+			return
+		}
 		if err == nil {
 			s.writeJSON(w, r, 200, reply)
 			return
@@ -246,7 +267,7 @@ func (s *Server) checkPeer(ctx context.Context) (clusterView, error) {
 		}
 		status = "online"
 	}
-	return clusterView{Origin: current.Origin, Version: current.Version, Last: current.Last, Status: status}, nil
+	return peerView(current, status), nil
 }
 
 func (s *Server) detach(ctx context.Context, action string) error {
@@ -294,6 +315,10 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		_, err = s.beginPair(req.Origin, "redeem", invite)
 	case "join":
 		err = s.join(r.Context(), req.Origin, req.Invitation)
+	case "grant-inventory", "revoke-inventory":
+		err = s.setInventory(req.Origin, req.Action == "grant-inventory")
+	case "inventory":
+		view, err = s.readInventory(r.Context(), req.Origin)
 	case "check":
 		view, err = s.checkPeer(r.Context())
 	case "leave", "remove", "cancel":
@@ -302,7 +327,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		fail()
 		return
 	}
-	if err == nil && req.Action != "check" {
+	if err == nil && req.Action != "check" && req.Action != "inventory" {
 		view, err = s.clusterStatus()
 	}
 	if err != nil {

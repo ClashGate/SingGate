@@ -103,6 +103,41 @@ func TestPeerPairing(t *testing.T) {
 	}
 	callB("check", "", "", 200)
 	p, _ := b.peerLocked()
+	callA("grant-inventory", originB, "", 401)
+	callA("grant-inventory", originB, "", 403)
+	callA("grant-inventory", originA, "", 400)
+	if v := callB("inventory", originA, "", 200).Cluster; v.Nodes != nil || v.Inventory == "ok" {
+		t.Fatal("inventory on by default")
+	}
+	st, _ := config.LoadState(a.paths)
+	st.Inbounds[0].Name = "draft"
+	if config.SaveState(a.paths, st) != nil {
+		t.Fatal("fixture")
+	}
+	if !callA("grant-inventory", originB, "", 200).Cluster.Sharing {
+		t.Fatal("grant not saved")
+	}
+	if _, e := a.peerAction(context.Background(), "inventory", p.Outgoing, ""); e == nil {
+		t.Fatal("health token read inventory")
+	}
+	scoped := inventoryToken(digestKey(p.Outgoing), p.IncomingHash)
+	if _, e := a.peerAction(context.Background(), "health", scoped, ""); e == nil {
+		t.Fatal("inventory token escalated")
+	}
+	v := callB("inventory", originA, "", 200).Cluster
+	if v.Sharing || v.Inventory != "ok" || v.Nodes == nil || len(*v.Nodes) != 1 || (*v.Nodes)[0] != (nodeSummary{st.Live[0].Name, st.Live[0].Kind, "listening"}) {
+		t.Fatal("wrong live inventory")
+	}
+	encoded, _ := json.Marshal(*v.Nodes)
+	var fields []map[string]any
+	if json.Unmarshal(encoded, &fields) != nil || len(fields[0]) != 3 || bytes.Contains(encoded, []byte(st.Live[0].Password)) {
+		t.Fatal("unexpected fields")
+	}
+	callA("revoke-inventory", originB, "", 200)
+	if _, e := a.peerAction(context.Background(), "inventory", scoped, ""); e == nil {
+		t.Fatal("scope remained active")
+	}
+	callA("grant-inventory", originB, "", 200)
 	r := httptest.NewRequest("POST", originA+"/api/cluster", strings.NewReader("{}"))
 	r.Header.Set("Authorization", "Bearer "+p.Outgoing)
 	w := httptest.NewRecorder()
@@ -111,10 +146,17 @@ func TestPeerPairing(t *testing.T) {
 		t.Fatal("peer allowed admin operation")
 	}
 	delete(peers, "b.example.org")
+	if callA("inventory", originB, "", 200).Cluster.Inventory != "unreachable" {
+		t.Fatal("offline inventory")
+	}
+
 	if v := callA("check", "", "", 200).Cluster; v.Status != "unreachable" || v.Last == 0 {
 		t.Fatal("offline history")
 	}
 	callA("leave", "", "", 200)
+	if _, e := a.peerAction(context.Background(), "inventory", scoped, ""); e == nil {
+		t.Fatal("removed peer read inventory")
+	}
 	if _, e := a.peerAction(context.Background(), "health", p.Outgoing, ""); e == nil {
 		t.Fatal("revoked access")
 	}
@@ -152,5 +194,39 @@ func TestPeerPolicy(t *testing.T) {
 	}
 	if _, e := parsePeer(strings.NewReader(strings.Repeat(" ", 1025) + "{}")); e == nil {
 		t.Fatal("oversize response")
+	}
+}
+
+type inventoryFixture string
+
+func (f inventoryFixture) RoundTrip(r *http.Request) (*http.Response, error) {
+	status := 200
+	body := string(f)
+	if body == "legacy" || body == "denied" {
+		if r.URL.Path == "/api/peer/health" {
+			if body == "legacy" {
+				body = `{"version":"0.07"}`
+			} else {
+				body = `{"version":"0.08"}`
+			}
+		} else {
+			status = 403
+		}
+	}
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestInventoryResponses(t *testing.T) {
+	s, _, _, _ := setupTestServer(t)
+	p := peerRecord{Origin: "https://member.example.org", IncomingHash: digestKey(config.TokenHex(32)), Outgoing: config.TokenHex(32)}
+	if s.savePeerLocked(p) != nil {
+		t.Fatal("fixture")
+	}
+	for input, want := range map[string]string{"legacy": "incompatible", "denied": "denied", strings.Repeat(" ", 65537): "incompatible", `{"version":"0.08","nodes":[{"name":"node","protocol":"mixed","status":"unknown","extra":"unexpected"}]}`: "incompatible", `{"version":"0.08","nodes":[]}`: "ok"} {
+		s.cluster.transport = inventoryFixture(input)
+		v, e := s.readInventory(context.Background(), p.Origin)
+		if e != nil || v.Inventory != want {
+			t.Fatalf("expected %s got %s", want, v.Inventory)
+		}
 	}
 }
