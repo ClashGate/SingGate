@@ -418,6 +418,50 @@ func TestManagedInboundCredentialEdit(t *testing.T) {
 	if got := post(route, `{"credential":"   "}`); got != CodeInvalidCredential {
 		t.Fatalf("whitespace credential: %s", got)
 	}
+
+	if got := post(route, `{"password":"visibly-editable","obfs":"salamander","obfs_password":"obfs-editable"}`); got != CodeInboundEdited {
+		t.Fatalf("protocol-specific edit: %s", got)
+	}
+	st, err = config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Inbounds[0].Password != "visibly-editable" || st.Inbounds[0].Obfs != "salamander" || st.Inbounds[0].ObfsPassword != "obfs-editable" {
+		t.Fatal("protocol-specific fields were not stored")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	var state ClientState
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &state) != nil {
+		t.Fatalf("state after edit: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(state.Inbounds) == 0 || state.Inbounds[0].Password != "visibly-editable" ||
+		state.Inbounds[0].Obfs != "salamander" || state.Inbounds[0].ObfsPassword != "obfs-editable" {
+		t.Fatal("editable protocol fields are missing from the admin state")
+	}
+	if state.Inbounds[0].OutboundJSON != "" || state.Inbounds[0].ShareURI != "" {
+		t.Fatal("pending draft exposed a copyable live configuration")
+	}
+	if got := post(route, `{"obfs":"unsupported"}`); got != CodeInvalidObfs {
+		t.Fatalf("invalid obfs: %s", got)
+	}
+
+	const explicitUUID = "11111111-2222-4333-8444-555555555555"
+	addBody := `{"kind":"tuic","name":"ExplicitTUIC","uuid":"` + explicitUUID + `","password":"explicit-password","tuic_cc":"cubic"}`
+	if got := post("/api/inbounds", addBody); got != CodeInboundAdded {
+		t.Fatalf("protocol-specific add: %s", got)
+	}
+	st, err = config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := st.Inbounds[len(st.Inbounds)-1]
+	if added.Kind != config.ProtoTUIC || added.UUID != explicitUUID || added.Password != "explicit-password" || added.CongestionControl != "cubic" {
+		t.Fatalf("explicit add settings were not stored: %+v", added)
+	}
 }
 
 func TestV010VMessWSStateAndSubscription(t *testing.T) {

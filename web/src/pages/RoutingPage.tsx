@@ -405,7 +405,7 @@ function Editor({ state, t, lang, ingest }: Props) {
                             })}
                           </div>
                           <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                            {t('规则集由 SingGate 本地托管，sing-box 会自动缓存并按天刷新；不需要客户端额外安装规则文件。')}
+                            {t('服务端规则集指向其维护的 GitHub 上游，由 sing-box 自动缓存并按天刷新；客户端订阅仍使用 SingGate 本地模板，不依赖 GitHub。')}
                           </p>
                           {selectedSets.length > 0 && (
                             <div

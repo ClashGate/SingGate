@@ -269,15 +269,31 @@ func CollectFirewallSpecs(settings Settings, inbounds []Inbound) []string {
 
 // AddInboundInput captures user input from the panel add-node form or CLI.
 type AddInboundInput struct {
-	Kind              string
-	Name              string
-	Port              string
-	CongestionControl string
-	SNI               string
-	WSHost            string
-	WSPath            string
-	Credential        string
-	ChangeCredential  bool
+	Kind                string
+	Name                string
+	Port                string
+	CongestionControl   string
+	SNI                 string
+	WSHost              string
+	WSPath              string
+	Credential          string
+	ChangeCredential    bool
+	Username            string
+	ChangeUsername      bool
+	Password            string
+	ChangePassword      bool
+	UUID                string
+	ChangeUUID          bool
+	PSK                 string
+	ChangePSK           bool
+	InnerPassword       string
+	ChangeInnerPassword bool
+	Obfs                string
+	ChangeObfs          bool
+	ObfsPassword        string
+	ChangeObfsPassword  bool
+	ClientFingerprint   string
+	ChangeFingerprint   bool
 }
 
 // BuildInbound validates input, allocates a port if blank, and generates a new Inbound with secure defaults.
@@ -290,24 +306,12 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 }
 
 // UpdateInbound changes managed settings without replacing the node or its
-// identity. When ChangeCredential is requested, an empty value regenerates the
-// node's editable password (or UUID for VMess), and a non-empty value becomes
-// that credential exactly.
+// identity. Omitted fields are preserved. A requested field with a value is
+// applied exactly; a requested field that is blank is regenerated.
 func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port int, protos []string) bool) (Inbound, error) {
 	current := st.Inbounds[index]
 	if !IsSupportedProtocol(current.Kind) || (in.Kind != "" && ProtocolKind(in.Kind) != current.Kind) {
 		return Inbound{}, NewValidationError("invalid_protocol", nil)
-	}
-	if in.ChangeCredential {
-		if in.Credential == "" {
-			current = rotateEditableCredential(current)
-		} else {
-			var err error
-			current, err = setInboundCredential(current, in.Credential)
-			if err != nil {
-				return Inbound{}, err
-			}
-		}
 	}
 	if strings.TrimSpace(in.Name) == "" {
 		in.Name = current.Name
@@ -317,41 +321,6 @@ func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port 
 	}
 	st.Inbounds = slices.Delete(slices.Clone(st.Inbounds), index, index+1)
 	return configureInbound(in, st, current, portCheck)
-}
-
-func rotateEditableCredential(inb Inbound) Inbound {
-	switch inb.Kind {
-	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
-		inb.Password = TokenURLSafe(18)
-	case ProtoSnell:
-		inb.PSK = TokenURLSafe(18)
-	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
-		inb.UUID = NewUUIDv4()
-	}
-	return inb
-}
-
-func setInboundCredential(inb Inbound, credential string) (Inbound, error) {
-	switch inb.Kind {
-	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
-		if !validInboundSecret(credential) {
-			return Inbound{}, NewValidationError("invalid_credential", nil)
-		}
-		inb.Password = credential
-	case ProtoSnell:
-		if !validInboundSecret(credential) {
-			return Inbound{}, NewValidationError("invalid_credential", nil)
-		}
-		inb.PSK = credential
-	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
-		if !UUIDRe.MatchString(credential) {
-			return Inbound{}, NewValidationError("invalid_uuid", nil)
-		}
-		inb.UUID = strings.ToLower(credential)
-	default:
-		return Inbound{}, NewValidationError("invalid_protocol", nil)
-	}
-	return inb, nil
 }
 
 func validInboundSecret(value string) bool {
@@ -364,6 +333,146 @@ func validInboundSecret(value string) bool {
 		}
 	}
 	return true
+}
+
+func validInboundUsername(value string) bool {
+	return len(value) > 0 && len(value) <= 64 && validInboundSecret(value)
+}
+
+func protocolUsesPassword(kind ProtocolKind) bool {
+	switch kind {
+	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
+		return true
+	default:
+		return false
+	}
+}
+
+func protocolUsesUUID(kind ProtocolKind) bool {
+	return kind == ProtoTUIC || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
+}
+
+func protocolUsesUsername(kind ProtocolKind) bool {
+	return kind == ProtoNaive || kind == ProtoMixed
+}
+
+func protocolUsesFingerprint(kind ProtocolKind) bool {
+	return kind == ProtoAnyTLS || kind == ProtoShadowTLS || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
+}
+
+func setOptionalSecret(current *string, value string, generate func() string) error {
+	if value == "" {
+		*current = generate()
+		return nil
+	}
+	if !validInboundSecret(value) {
+		return NewValidationError("invalid_credential", nil)
+	}
+	*current = value
+	return nil
+}
+
+func setOptionalUUID(current *string, value string) error {
+	if value == "" {
+		*current = NewUUIDv4()
+		return nil
+	}
+	if !UUIDRe.MatchString(value) {
+		return NewValidationError("invalid_uuid", nil)
+	}
+	*current = strings.ToLower(value)
+	return nil
+}
+
+func setOptionalUsername(current *string, value string) error {
+	if value == "" {
+		*current = "u" + TokenHex(5)
+		return nil
+	}
+	if !validInboundUsername(value) {
+		return NewValidationError("invalid_username", nil)
+	}
+	*current = value
+	return nil
+}
+
+func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
+	if in.ChangeCredential {
+		switch {
+		case protocolUsesUUID(inb.Kind) && inb.Kind != ProtoTUIC:
+			if err := setOptionalUUID(&inb.UUID, in.Credential); err != nil {
+				return Inbound{}, err
+			}
+		case inb.Kind == ProtoSnell:
+			if err := setOptionalSecret(&inb.PSK, in.Credential, func() string { return TokenURLSafe(18) }); err != nil {
+				return Inbound{}, err
+			}
+		case protocolUsesPassword(inb.Kind):
+			if err := setOptionalSecret(&inb.Password, in.Credential, func() string { return TokenURLSafe(18) }); err != nil {
+				return Inbound{}, err
+			}
+		default:
+			return Inbound{}, NewValidationError("invalid_protocol", nil)
+		}
+	}
+
+	if in.ChangeUsername && protocolUsesUsername(inb.Kind) {
+		if err := setOptionalUsername(&inb.Username, in.Username); err != nil {
+			return Inbound{}, err
+		}
+	}
+	if in.ChangePassword && protocolUsesPassword(inb.Kind) {
+		if err := setOptionalSecret(&inb.Password, in.Password, func() string { return TokenURLSafe(18) }); err != nil {
+			return Inbound{}, err
+		}
+	}
+	if in.ChangeUUID && protocolUsesUUID(inb.Kind) {
+		if err := setOptionalUUID(&inb.UUID, in.UUID); err != nil {
+			return Inbound{}, err
+		}
+	}
+	if in.ChangePSK && inb.Kind == ProtoSnell {
+		if err := setOptionalSecret(&inb.PSK, in.PSK, func() string { return TokenURLSafe(18) }); err != nil {
+			return Inbound{}, err
+		}
+	}
+	if in.ChangeInnerPassword && inb.Kind == ProtoShadowTLS {
+		if err := setOptionalSecret(&inb.InnerPassword, in.InnerPassword, func() string { return TokenURLSafe(24) }); err != nil {
+			return Inbound{}, err
+		}
+	}
+	if in.ChangeObfs && inb.Kind == ProtoHysteria2 {
+		obfs := strings.ToLower(strings.TrimSpace(in.Obfs))
+		switch obfs {
+		case "", "off":
+			inb.Obfs = ""
+			inb.ObfsPassword = ""
+		case "salamander":
+			inb.Obfs = "salamander"
+		default:
+			return Inbound{}, NewValidationError("invalid_obfs", nil)
+		}
+	}
+	if in.ChangeObfsPassword && inb.Kind == ProtoHysteria2 && inb.Obfs == "salamander" {
+		if in.ObfsPassword == "" {
+			inb.ObfsPassword = TokenURLSafe(16)
+		} else if !validInboundSecret(in.ObfsPassword) {
+			return Inbound{}, NewValidationError("invalid_credential", nil)
+		} else {
+			inb.ObfsPassword = in.ObfsPassword
+		}
+	}
+	if in.ChangeFingerprint && protocolUsesFingerprint(inb.Kind) {
+		fp := strings.ToLower(strings.TrimSpace(in.ClientFingerprint))
+		if fp == "" {
+			fp = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		}
+		if !slices.Contains(AnyTLSFingerprintPool, fp) {
+			return Inbound{}, NewValidationError("invalid_fingerprint", nil)
+		}
+		inb.ClientFingerprint = fp
+	}
+	return inb, nil
 }
 
 func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(port int, protos []string) bool) (Inbound, error) {
@@ -432,6 +541,11 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		return Inbound{}, NewValidationError("duplicate_node_name", map[string]any{"name": name})
 	}
 
+	var err error
+	inb, err = applyCredentialInput(in, inb)
+	if err != nil {
+		return Inbound{}, err
+	}
 	inb.Name, inb.Port = name, port
 
 	switch kind {
@@ -480,28 +594,61 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	inb.ID, inb.Created = TokenHex(6), time.Now().Unix()
 	switch kind {
 	case ProtoHysteria2:
-		inb.Password = TokenURLSafe(18)
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
+		if inb.Obfs == "salamander" && inb.ObfsPassword == "" {
+			inb.ObfsPassword = TokenURLSafe(16)
+		}
 	case ProtoTUIC:
-		inb.UUID = NewUUIDv4()
-		inb.Password = TokenURLSafe(18)
+		if inb.UUID == "" {
+			inb.UUID = NewUUIDv4()
+		}
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
 	case ProtoAnyTLS:
-		inb.Password = TokenURLSafe(18)
-		inb.PaddingScheme = RandomAnyTLSPadding()
-		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
+		if len(inb.PaddingScheme) == 0 {
+			inb.PaddingScheme = RandomAnyTLSPadding()
+		}
+		if inb.ClientFingerprint == "" {
+			inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		}
 	case ProtoNaive, ProtoMixed:
-		inb.Username = "u" + TokenHex(5)
-		inb.Password = TokenURLSafe(18)
+		if inb.Username == "" {
+			inb.Username = "u" + TokenHex(5)
+		}
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
 	case ProtoSnell:
-		inb.PSK = TokenURLSafe(18)
+		if inb.PSK == "" {
+			inb.PSK = TokenURLSafe(18)
+		}
 	case ProtoShadowTLS:
-		inb.Password = TokenURLSafe(18)
-		inb.InnerPassword = TokenURLSafe(24)
-		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
+		if inb.InnerPassword == "" {
+			inb.InnerPassword = TokenURLSafe(24)
+		}
+		if inb.ClientFingerprint == "" {
+			inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		}
 	case ProtoVMessHTTPUpgrade:
-		inb.UUID = NewUUIDv4()
-		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		if inb.UUID == "" {
+			inb.UUID = NewUUIDv4()
+		}
+		if inb.ClientFingerprint == "" {
+			inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+		}
 	case ProtoShadowsocks:
-		inb.Password = TokenURLSafe(18)
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
 	}
 	return inb, nil
 }

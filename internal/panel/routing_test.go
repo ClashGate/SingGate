@@ -62,7 +62,8 @@ func TestServerRouting(t *testing.T) {
 	s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
 		b, e := os.ReadFile(file)
 		if e != nil || bytes.Contains(b, []byte("certificate_providers")) || !bytes.Contains(b, []byte("192.0.2.17")) || !bytes.Contains(b, []byte(`"type": "inline"`)) ||
-			!bytes.Contains(b, []byte("policy-set-openai")) || !bytes.Contains(b, []byte("/rule-sets/geosite-openai.srs")) || !bytes.Contains(b, []byte(`"default_http_client": "singgate-rule-set"`)) ||
+			!bytes.Contains(b, []byte("policy-set-openai")) || !bytes.Contains(b, []byte("https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-openai.srs")) ||
+			!bytes.Contains(b, []byte(`"default_http_client": "singgate-rule-set"`)) ||
 			bytes.Index(b, []byte("policy-office")) >= bytes.Index(b, []byte("policy-general")) {
 			t.Fatal("unexpected server config")
 		}

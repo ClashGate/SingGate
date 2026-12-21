@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.25" src="https://img.shields.io/badge/source-v0.25-1d6fe0" />
+  <img alt="Source: v0.26" src="https://img.shields.io/badge/source-v0.26-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -22,7 +22,7 @@
 - **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、修改凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
 - **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 风格规则；常用 `.srs` 文件由 SingGate 本地嵌入并提供稳定的本地链接，不依赖外部 GitHub 地址。二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
-- **服务端分流与固定客户端模板**：在面板中按域名后缀、精确域名或 IP 网段配置服务端出口，可直接选择国内域名、国内 IP、广告拦截、开放 AI / 流媒体站点等常用 `.srs` 规则集；客户端订阅固定使用轻量 ACL4SSR 本地 `.srs` 模板。
+- **服务端分流与固定客户端模板**：在面板中按域名后缀、精确域名或 IP 网段配置服务端出口，可直接选择从 GitHub 上游同步的国内域名、国内 IP、广告拦截、开放 AI / 流媒体站点等常用 `.srs` 规则集；客户端订阅固定使用 SingGate 本地托管的轻量 ACL4SSR `.srs` 模板，不依赖 GitHub。
 - **服务端出站**：支持常见分享链接、sing-box JSON 和 HTTPS 订阅，导入后的节点会生成可复制的标准分享链接；本机可导入的节点也可从服务端出站页复制后带到另一台服务器使用。NaiveProxy 使用社区兼容的 `naive+https://` 格式。
 - **多成员集群**　在「集群管理 → 添加已有面板」输入另一台 SingGate 或 ClashGate 的 HTTPS 地址和密码，即可双向互联、免登并使用服务端出站。可设置本机名称、导入兼容节点，配置同步仅限同项目。
 - **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；支持可移植配置**备份与恢复**、**MCP API**（默认关闭）以及首页 **sing-box-dashboard** 运行状态面板。

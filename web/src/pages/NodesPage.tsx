@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
+import { Check, Copy } from 'lucide-react'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
 
 interface NodesPageProps {
   state: ClientState
   busyKey: string
+  copiedKey: string
   t: (k: string, params?: Record<string, string | number>) => string
+  onCopy: (text: string, key: string) => void
   onOpenAddModal: () => void
   onOpenEditModal: (item: InboundView) => void
   onDeleteInbound: (item: InboundView) => void
@@ -19,7 +22,9 @@ function nodeState(item: InboundView): 'live' | 'pending' | 'down' {
 export function NodesPage({
   state,
   busyKey,
+  copiedKey,
   t,
+  onCopy,
   onOpenAddModal,
   onOpenEditModal,
   onDeleteInbound,
@@ -84,6 +89,8 @@ export function NodesPage({
             {state.inbounds.map((item) => {
               const itemState = nodeState(item)
               const deleting = busyKey === `del-${item.key}`
+              const copyKey = `node-config:${item.id}`
+              const copied = copiedKey === copyKey
               return (
                 <div
                   key={item.key}
@@ -132,6 +139,16 @@ export function NodesPage({
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
+                      <button
+                        type="button"
+                        disabled={!item.outbound_json}
+                        title={item.outbound_json ? t('复制 sing-box 出站配置') : t('应用配置后可复制')}
+                        onClick={() => onCopy(item.outbound_json, copyKey)}
+                        className="sg-btn-secondary sg-btn-sm"
+                      >
+                        {copied ? <Check size={14} /> : <Copy size={14} />}
+                        {copied ? t('已复制') : t('复制配置')}
+                      </button>
                       <button
                         type="button"
                         disabled={!!busyKey}

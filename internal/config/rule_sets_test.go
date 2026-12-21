@@ -7,17 +7,17 @@ import (
 	"github.com/ClashGate/SingGate/internal/rulesets"
 )
 
-func TestRuleSetPresetsUseLocalPanelURL(t *testing.T) {
+func TestRuleSetPresetsUseUpstreamURLs(t *testing.T) {
 	settings := Settings{Domain: "panel.example.org", PanelPort: 28443}
 	presets := RuleSetPresets(settings)
 	if len(presets) < 10 {
 		t.Fatalf("expected a useful rule-set catalog, got %d entries", len(presets))
 	}
 	for _, preset := range presets {
-		if !strings.HasPrefix(preset.URL, "https://panel.example.org:28443/rule-sets/") ||
-			strings.Contains(preset.URL, "raw.githubusercontent") || strings.Contains(preset.URL, "github.com") ||
+		if !strings.HasPrefix(preset.URL, "https://raw.githubusercontent.com/") ||
+			strings.Contains(preset.URL, "panel.example.org") ||
 			!strings.HasSuffix(preset.URL, ".srs") {
-			t.Errorf("preset %q is not locally hosted: %q", preset.ID, preset.URL)
+			t.Errorf("server preset %q is not an upstream GitHub rule set: %q", preset.ID, preset.URL)
 		}
 	}
 }

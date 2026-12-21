@@ -158,7 +158,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.25')
+  const [metaVersion, setMetaVersion] = useState('0.26')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -288,7 +288,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.25')
+        setMetaVersion(sess.version || '0.26')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -1313,7 +1313,9 @@ export function App() {
                 <NodesPage
                   state={state}
                   busyKey={busyKey}
+                  copiedKey={copiedKey}
                   t={t}
+                  onCopy={handleCopy}
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onOpenEditModal={setEditNode}
                   onDeleteInbound={handleDeleteInbound}

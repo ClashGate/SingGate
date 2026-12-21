@@ -85,9 +85,17 @@ type InboundView struct {
 	KindLabel         string `json:"kind_label"`
 	Port              int    `json:"port"`
 	CongestionControl string `json:"congestion_control,omitempty"`
+	Username          string `json:"username,omitempty"`
+	Password          string `json:"password,omitempty"`
+	UUID              string `json:"uuid,omitempty"`
+	PSK               string `json:"psk,omitempty"`
 	SNI               string `json:"sni,omitempty"`
+	InnerPassword     string `json:"inner_password,omitempty"`
 	WSHost            string `json:"ws_host,omitempty"`
 	WSPath            string `json:"ws_path,omitempty"`
+	Obfs              string `json:"obfs,omitempty"`
+	ObfsPassword      string `json:"obfs_password,omitempty"`
+	ClientFingerprint string `json:"client_fingerprint,omitempty"`
 	Listening         bool   `json:"listening"`
 	PendingReload     bool   `json:"pending_reload"`
 	PendingDelete     bool   `json:"pending_delete"`
@@ -168,13 +176,21 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			KindLabel:         label,
 			Port:              inb.Port,
 			CongestionControl: inb.CongestionControl,
+			Username:          inb.Username,
+			Password:          inb.Password,
+			UUID:              inb.UUID,
+			PSK:               inb.PSK,
 			SNI:               inb.SNI,
+			InnerPassword:     inb.InnerPassword,
 			WSHost:            inb.WSHost,
 			WSPath:            inb.WSPath,
+			Obfs:              inb.Obfs,
+			ObfsPassword:      inb.ObfsPassword,
+			ClientFingerprint: inb.ClientFingerprint,
 			Listening:         isListening,
 			PendingReload:     isPending,
 			PendingDelete:     false,
-			CanResetPassword:  true,
+			CanResetPassword:  false,
 			ShareURI:          shareURI,
 			OutboundJSON:      outboundJSON,
 			TrafficUpBytes:    nt.Up,
@@ -464,16 +480,35 @@ type inboundInput struct {
 	WSHost            string  `json:"ws_host"`
 	WSPath            string  `json:"ws_path"`
 	Credential        *string `json:"credential"`
+	Username          *string `json:"username"`
+	Password          *string `json:"password"`
+	UUID              *string `json:"uuid"`
+	PSK               *string `json:"psk"`
+	InnerPassword     *string `json:"inner_password"`
+	Obfs              *string `json:"obfs"`
+	ObfsPassword      *string `json:"obfs_password"`
+	ClientFingerprint *string `json:"client_fingerprint"`
 	ReqID             string  `json:"req_id"`
 }
 
 func (b inboundInput) settings() config.AddInboundInput {
 	input := config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
 		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath}
-	if b.Credential != nil {
-		input.Credential = *b.Credential
-		input.ChangeCredential = true
+	set := func(value *string, target *string, changed *bool) {
+		if value != nil {
+			*target = *value
+			*changed = true
+		}
 	}
+	set(b.Credential, &input.Credential, &input.ChangeCredential)
+	set(b.Username, &input.Username, &input.ChangeUsername)
+	set(b.Password, &input.Password, &input.ChangePassword)
+	set(b.UUID, &input.UUID, &input.ChangeUUID)
+	set(b.PSK, &input.PSK, &input.ChangePSK)
+	set(b.InnerPassword, &input.InnerPassword, &input.ChangeInnerPassword)
+	set(b.Obfs, &input.Obfs, &input.ChangeObfs)
+	set(b.ObfsPassword, &input.ObfsPassword, &input.ChangeObfsPassword)
+	set(b.ClientFingerprint, &input.ClientFingerprint, &input.ChangeFingerprint)
 	return input
 }
 

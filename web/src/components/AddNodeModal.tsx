@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind } from '../lib/types'
 
 export interface AddNodePayload {
+  [key: string]: string | undefined
   kind: ProtocolKind
   name: string
   port: string
@@ -12,7 +13,14 @@ export interface AddNodePayload {
   sni: string
   ws_host: string
   ws_path: string
-  credential?: string
+  username?: string
+  password?: string
+  uuid?: string
+  psk?: string
+  inner_password?: string
+  obfs?: string
+  obfs_password?: string
+  client_fingerprint?: string
   req_id: string
 }
 
@@ -25,7 +33,18 @@ interface AddNodeModalProps {
   onSubmit: (payload: AddNodePayload) => Promise<boolean>
 }
 
-const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string }> = [
+interface CredentialFields {
+  username: string
+  primaryPassword: string
+  uuid: string
+  psk: string
+  innerPassword: string
+  obfs: string
+  obfsPassword: string
+  fingerprint: string
+}
+
+const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string; legacy?: boolean }> = [
   { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2' },
   { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC' },
   { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS' },
@@ -33,9 +52,76 @@ const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string 
   { kind: 'snell', label: 'Snell v6', defaultName: 'Snell' },
   { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS' },
   { kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', defaultName: 'VMess-HTTPUpgrade' },
+  { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true },
   { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks' },
   { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
 ]
+
+const ADD_PROTOCOLS = PROTOCOLS.filter((protocol) => !protocol.legacy)
+const FINGERPRINTS = ['chrome', 'safari', 'firefox', 'ios']
+
+function credentialFields(node?: InboundView): CredentialFields {
+  return {
+    username: node?.username ?? '',
+    primaryPassword: node?.['password'] ?? '',
+    uuid: node?.uuid ?? '',
+    psk: node?.psk ?? '',
+    innerPassword: node?.['inner_password'] ?? '',
+    obfs: node?.obfs === 'salamander' ? 'salamander' : 'off',
+    obfsPassword: node?.['obfs_password'] ?? '',
+    fingerprint: node?.client_fingerprint ?? '',
+  }
+}
+
+function secretHelp(node: InboundView | undefined, t: AddNodeModalProps['t'], kind: 'password' | 'uuid' | 'psk' | 'username') {
+  if (node) return t('已回填当前值；留空会在保存时重新生成，输入后以你的值为准。')
+  if (kind === 'uuid') return t('留空自动生成随机 UUID')
+  if (kind === 'psk') return t('留空自动生成随机预共享密钥')
+  if (kind === 'username') return t('留空自动生成随机用户名')
+  return t('留空自动生成随机密码')
+}
+
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  help,
+  readOnly,
+  mono = true,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange?: (value: string) => void
+  placeholder?: string
+  help?: string
+  readOnly?: boolean
+  mono?: boolean
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+        {label}
+      </label>
+      <input
+        id={id}
+        dir="ltr"
+        type="text"
+        value={value}
+        readOnly={readOnly}
+        onChange={(event) => onChange?.(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        className={`sg-input w-full h-10 px-3 text-sm ${mono ? 'font-mono' : ''} ${readOnly ? 'opacity-70' : ''}`}
+      />
+      {help && <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{help}</p>}
+    </div>
+  )
+}
 
 export function AddNodeModal({
   open,
@@ -52,14 +138,13 @@ export function AddNodeModal({
   const [sni, setSni] = useState(node?.sni ?? '')
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
-  const [credential, setCredential] = useState('')
-  const [showCredential, setShowCredential] = useState(false)
+  const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node))
   const reqIdRef = useRef('')
 
-  const current = PROTOCOLS.find((p) => p.kind === kind) ?? PROTOCOLS[0]
+  const current = PROTOCOLS.find((protocol) => protocol.kind === kind) ?? PROTOCOLS[0]
   const currentDesc =
     kind === 'hysteria2'
-      ? t('高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，无需混淆')
+      ? t('高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，可选 Salamander 混淆')
       : kind === 'tuic'
         ? t('低延迟 QUIC / UDP 协议，原生 UDP 转发，关闭 0-RTT 重放风险')
         : kind === 'anytls'
@@ -72,30 +157,55 @@ export function AddNodeModal({
                 ? t('外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）')
                 : kind === 'vmess-httpupgrade'
                   ? t('TLS + HTTPUpgrade 传输，无 WebSocket 帧头开销，适合 Cloudflare 等 CDN 中转')
-                  : kind === 'shadowsocks'
-                    ? t('原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用')
-                    : t('基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密')
+                  : kind === 'vmess-ws'
+                    ? t('旧版 TLS + WebSocket 传输，仅为兼容已有节点保留')
+                    : kind === 'shadowsocks'
+                      ? t('原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用')
+                      : t('基础 HTTP / SOCKS5 混合代理，带独立账号密码，不含 TLS 加密')
 
   useEffect(() => {
     reqIdRef.current = ''
-  }, [kind, name, port, tuicCC, sni, wsHost, wsPath, credential])
+  }, [kind, name, port, tuicCC, sni, wsHost, wsPath, credentials])
+
+  const setCredential = (field: keyof CredentialFields, value: string) => {
+    setCredentials((previous) => ({ ...previous, [field]: value }))
+  }
 
   const selectKind = (next: ProtocolKind) => {
-    const prevDef = current.defaultName
-    const nextProto = PROTOCOLS.find((p) => p.kind === next) ?? PROTOCOLS[0]
-    if (!name.trim() || name.trim() === prevDef) {
-      setName(nextProto.defaultName)
-    }
+    const nextProtocol = PROTOCOLS.find((protocol) => protocol.kind === next) ?? PROTOCOLS[0]
+    if (!name.trim() || name.trim() === current.defaultName) setName(nextProtocol.defaultName)
     setKind(next)
   }
 
   const handleClose = () => {
-    if (busy) return
-    onClose()
+    if (!busy) onClose()
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
+  const credentialPayload = (): Partial<AddNodePayload> => {
+    const payload: Partial<AddNodePayload> = {}
+    const put = (key: string, value: string, always = false) => {
+      if (always || node || value.trim() !== '') payload[key] = value
+    }
+
+    if (kind === 'naive' || kind === 'mixed') put('username', credentials.username)
+    if (kind === 'hysteria2' || kind === 'tuic' || kind === 'anytls' || kind === 'naive' || kind === 'shadowtls' || kind === 'shadowsocks' || kind === 'mixed') {
+      put('password', credentials.primaryPassword)
+    }
+    if (kind === 'tuic' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') put('uuid', credentials.uuid)
+    if (kind === 'snell') put('psk', credentials.psk)
+    if (kind === 'shadowtls') put('inner_password', credentials.innerPassword)
+    if (kind === 'hysteria2') {
+      put('obfs', credentials.obfs === 'salamander' ? 'salamander' : 'off', true)
+      if (credentials.obfs === 'salamander') put('obfs_password', credentials.obfsPassword)
+    }
+    if (kind === 'anytls' || kind === 'shadowtls' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') {
+      put('client_fingerprint', credentials.fingerprint)
+    }
+    return payload
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
     if (!reqIdRef.current) {
       reqIdRef.current = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     }
@@ -107,45 +217,17 @@ export function AddNodeModal({
       sni: sni.trim(),
       ws_host: wsHost.trim(),
       ws_path: wsPath.trim(),
-      ...(node ? { credential } : {}),
+      ...credentialPayload(),
       req_id: reqIdRef.current,
     })
     if (ok) {
       reqIdRef.current = ''
-      setPort('')
-      setSni('')
-      setWsHost('')
-      setWsPath('')
-      setCredential('')
-      setShowCredential(false)
-      setName(current.defaultName)
       onClose()
     }
   }
 
-  const credentialIsUUID = kind === 'vmess-httpupgrade' || kind === 'vmess-ws'
-  const credentialIsPSK = kind === 'snell'
-  const credentialTitle = credentialIsUUID
-    ? t('修改 UUID')
-    : credentialIsPSK
-      ? t('修改预共享密钥')
-      : t('修改密码')
-  const credentialLabel = credentialIsUUID
-    ? t('新 UUID（可选）')
-    : credentialIsPSK
-      ? t('新预共享密钥（可选）')
-      : t('新密码（可选）')
-  const credentialPlaceholder = credentialIsUUID
-    ? t('留空自动生成随机 UUID')
-    : credentialIsPSK
-      ? t('留空自动生成随机密钥')
-      : t('留空自动生成随机密码')
-  const credentialHelp = credentialIsUUID
-    ? t('留空将随机生成新 UUID；输入后以你输入的值为准。应用配置后生效，客户端需要更新订阅。')
-    : t('留空将随机生成新密码；输入后以你输入的密码为准。应用配置后生效，客户端需要更新订阅。')
-
   return (
-    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-lg" onClose={handleClose}>
+    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {node ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
@@ -168,7 +250,7 @@ export function AddNodeModal({
               onChange={(event) => selectKind(event.target.value as ProtocolKind)}
               className="sg-input w-full h-10 px-3 text-sm"
             >
-              {PROTOCOLS.map((protocol) => (
+              {ADD_PROTOCOLS.map((protocol) => (
                 <option key={protocol.kind} value={protocol.kind}>
                   {protocol.label}
                 </option>
@@ -182,149 +264,164 @@ export function AddNodeModal({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="node-name" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('节点名称')}
-            </label>
-            <input
-              id="node-name"
-              data-autofocus
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('默认 {name}', { name: current.defaultName })}
-              className="sg-input w-full h-10 px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="node-port" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('监听端口')}
-            </label>
-            <input
-              id="node-port"
-              type="text"
-              inputMode="numeric"
-              value={port}
-              onChange={(e) => setPort(e.target.value)}
-              placeholder={node ? String(node.port) : t('留空随机端口')}
-              className="sg-input w-full h-10 px-3 text-sm font-mono tabular-nums"
-            />
-          </div>
+          <Field
+            id="node-name"
+            label={t('节点名称')}
+            value={name}
+            onChange={setName}
+            placeholder={t('默认 {name}', { name: current.defaultName })}
+            mono={false}
+          />
+          <Field
+            id="node-port"
+            label={t('监听端口')}
+            value={port}
+            onChange={setPort}
+            placeholder={node ? String(node.port) : t('留空随机端口')}
+          />
         </div>
 
-        {kind === 'tuic' && (
-          <div>
-            <label htmlFor="tuic-cc" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('拥塞控制')}
-            </label>
-            <select
-              id="tuic-cc"
-              value={tuicCC}
-              onChange={(e) => setTuicCC(e.target.value)}
-              className="sg-input w-full h-10 px-3 text-sm"
-            >
-              <option value="bbr">{t('bbr（默认）')}</option>
-              <option value="cubic">cubic</option>
-              <option value="new_reno">new_reno</option>
-            </select>
-          </div>
-        )}
-
-        {kind === 'shadowtls' && (
-          <div>
-            <label htmlFor="st-sni" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('握手伪装域名（SNI，可选）')}
-            </label>
-            <input
-              id="st-sni"
-              dir="ltr"
-              type="text"
-              value={sni}
-              onChange={(e) => setSni(e.target.value)}
-              placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')}
-              className="sg-input w-full h-10 px-3 text-sm font-mono"
-            />
-          </div>
-        )}
-
-        {(kind === 'vmess-httpupgrade' || kind === 'vmess-ws') && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="ws-host" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {kind === 'vmess-ws' ? 'CDN / WebSocket Host' : t('CDN / HTTPUpgrade Host（可选）')}
-              </label>
-              <input
-                id="ws-host"
-                dir="ltr"
-                type="text"
-                value={wsHost}
-                onChange={(e) => setWsHost(e.target.value)}
-                placeholder={t('留空默认使用面板域名')}
-                className="sg-input w-full h-10 px-3 text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-path" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')}
-              </label>
-              <input
-                id="ws-path"
-                dir="ltr"
-                type="text"
-                value={wsPath}
-                onChange={(e) => setWsPath(e.target.value)}
-                placeholder={node?.ws_path || t('留空自动生成随机路径')}
-                className="sg-input w-full h-10 px-3 text-sm font-mono"
-              />
+        <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-4">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 bg-sky-50 text-sky-700 border border-sky-100">
+              <KeyRound size={15} />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-sm font-bold text-slate-900">{t('连接与协议参数')}</h4>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                {node
+                  ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
+                  : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+              </p>
             </div>
           </div>
-        )}
 
-        {node && (
-          <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
-            <div className="flex items-start gap-3">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 bg-sky-50 text-sky-700 border border-sky-100">
-                <KeyRound size={15} />
-              </span>
-              <div className="min-w-0">
-                <h4 className="text-sm font-bold text-slate-900">{credentialTitle}</h4>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{credentialHelp}</p>
+          {kind === 'hysteria2' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field
+                id="node-password"
+                label={t('密码')}
+                value={credentials.primaryPassword}
+                onChange={(value) => setCredential('primaryPassword', value)}
+                placeholder={secretHelp(node, t, 'password')}
+              />
+              <div>
+                <label htmlFor="hy2-obfs" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('UDP 混淆')}
+                </label>
+                <select
+                  id="hy2-obfs"
+                  value={credentials.obfs}
+                  onChange={(event) => setCredential('obfs', event.target.value)}
+                  className="sg-input w-full h-10 px-3 text-sm"
+                >
+                  <option value="off">{t('关闭')}</option>
+                  <option value="salamander">Salamander</option>
+                </select>
               </div>
-            </div>
-            <div>
-              <label htmlFor="node-credential" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {credentialLabel}
-              </label>
-              <div dir="ltr" className="relative">
-                <input
-                  id="node-credential"
-                  type={credentialIsUUID ? 'text' : showCredential ? 'text' : 'password'}
-                  value={credential}
-                  onChange={(event) => setCredential(event.target.value)}
-                  placeholder={credentialPlaceholder}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={credentialIsUUID ? 36 : 128}
-                  className="sg-input w-full h-10 px-3 text-sm font-mono"
-                  style={credentialIsUUID ? undefined : { paddingRight: '2.5rem' }}
+              {credentials.obfs === 'salamander' && (
+                <Field
+                  id="hy2-obfs-password"
+                  label={t('混淆密码')}
+                  value={credentials.obfsPassword}
+                  onChange={(value) => setCredential('obfsPassword', value)}
+                  placeholder={node ? secretHelp(node, t, 'password') : t('留空自动生成')}
                 />
-                {!credentialIsUUID && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCredential((visible) => !visible)}
-                    aria-label={showCredential ? t('隐藏密码') : t('显示密码')}
-                    aria-pressed={showCredential}
-                    title={showCredential ? t('隐藏密码') : t('显示密码')}
-                    className="absolute inset-y-0 right-0 w-10 flex items-center justify-center rounded-r-xl text-slate-400 hover:text-slate-700"
-                  >
-                    {showCredential ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                )}
+              )}
+            </div>
+          )}
+
+          {kind === 'tuic' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
+              <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <div>
+                <label htmlFor="tuic-cc" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('拥塞控制')}
+                </label>
+                <select id="tuic-cc" value={tuicCC} onChange={(event) => setTuicCC(event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
+                  <option value="bbr">{t('bbr（默认）')}</option>
+                  <option value="cubic">cubic</option>
+                  <option value="new_reno">new_reno</option>
+                </select>
               </div>
             </div>
-          </section>
-        )}
+          )}
+
+          {kind === 'anytls' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <div>
+                <label htmlFor="anytls-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('客户端 TLS 指纹')}
+                </label>
+                <select id="anytls-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
+                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
+                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {kind === 'naive' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="naive-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} help={secretHelp(node, t, 'username')} />
+              <Field id="naive-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+            </div>
+          )}
+
+          {kind === 'snell' && (
+            <Field id="snell-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} help={secretHelp(node, t, 'psk')} />
+          )}
+
+          {kind === 'shadowtls' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')} />
+              <div>
+                <label htmlFor="st-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('客户端 TLS 指纹')}
+                </label>
+                <select id="st-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
+                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
+                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {(kind === 'vmess-httpupgrade' || kind === 'vmess-ws') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
+              <Field id="ws-host" label={t('CDN / Host（可选）')} value={wsHost} onChange={setWsHost} placeholder={t('留空默认使用面板域名')} />
+              <Field id="ws-path" label={kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')} value={wsPath} onChange={setWsPath} placeholder={node?.ws_path || t('留空自动生成随机路径')} />
+              <div>
+                <label htmlFor="vmess-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('客户端 TLS 指纹')}
+                </label>
+                <select id="vmess-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
+                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
+                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {kind === 'shadowsocks' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="ss-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="ss-method" label={t('加密方式')} value="aes-256-gcm" readOnly />
+            </div>
+          )}
+
+          {kind === 'mixed' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="mixed-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} help={secretHelp(node, t, 'username')} />
+              <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+            </div>
+          )}
+        </section>
 
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-md">

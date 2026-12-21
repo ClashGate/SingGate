@@ -35,11 +35,12 @@ func TestRoutingValidation(t *testing.T) {
 	}
 
 	withSet := Routing{Groups: []RouteGroup{{Name: "ai", Members: []string{"direct"}, RuleSets: []string{"openai", "github"}}}}
-	plan, err := withSet.compile([]string{"direct"}, "https://panel.example/rule-sets/")
+	plan, err := withSet.compile([]string{"direct"})
 	if err != nil || !plan.remote || len(plan.rules) != 2 || len(plan.sets) != 2 {
 		t.Fatalf("remote rule-set compile failed: %+v %v", plan, err)
 	}
-	if plan.rules[0]["rule_set"] != "policy-set-openai" || plan.sets[0]["url"] != "https://panel.example/rule-sets/"+ruleSetPresetFile("openai") {
+	openAI, _ := ruleSetPreset("openai")
+	if plan.rules[0]["rule_set"] != "policy-set-openai" || plan.sets[0]["url"] != openAI.URL {
 		t.Fatal("unexpected remote rule-set shape")
 	}
 	cloned := withSet.Clone()
@@ -47,11 +48,6 @@ func TestRoutingValidation(t *testing.T) {
 	if withSet.Groups[0].RuleSets[0] != "openai" {
 		t.Fatal("aliased preset rule sets")
 	}
-}
-
-func ruleSetPresetFile(id string) string {
-	preset, _ := ruleSetPreset(id)
-	return preset.File
 }
 
 func TestClientRoutingDefaults(t *testing.T) {

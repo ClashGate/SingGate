@@ -47,7 +47,7 @@ export const EN_UI: Record<string, string> = {
   '移除来源': 'Remove source',
   '客户端分流': 'Client routing',
   '服务端分流': 'Server routing',
-  '按上方顺序首次匹配生效。每个策略组可同时使用常用 .srs 规则集和自定义域名/IP 规则。': 'First match wins in the order above. Each policy group can combine local .srs rule sets with custom domain and IP rules.',
+  '按上方顺序首次匹配生效。每个策略组可同时使用常用 .srs 规则集和自定义域名/IP 规则。': 'First match wins in the order above. Each policy group can combine common .srs rule sets with custom domain and IP rules.',
   '策略组': 'Groups',
   '规则集': 'Rule sets',
   '自定义规则': 'Custom rules',
@@ -63,7 +63,8 @@ export const EN_UI: Record<string, string> = {
   '默认出站': 'Default outbound',
   '常用 .srs 规则集': 'Common .srs rule sets',
   '已选 {n} 个': '{n} selected',
-  '规则集由 SingGate 本地托管，sing-box 会自动缓存并按天刷新；不需要客户端额外安装规则文件。': 'SingGate hosts these rule sets locally. sing-box caches and refreshes them daily; clients do not need to install separate rule files.',
+  '服务端规则集指向其维护的 GitHub 上游，由 sing-box 自动缓存并按天刷新；客户端订阅仍使用 SingGate 本地模板，不依赖 GitHub。':
+    'Server rule sets point to their maintained GitHub upstreams and are cached and refreshed daily by sing-box. Client subscriptions still use SingGate’s local template and do not depend on GitHub.',
   '自定义匹配规则': 'Custom match rules',
   '未匹配流量的默认去向': 'Default route for unmatched traffic',
   '每行一个域名后缀、精确域名或 IP 网段。例如 example.org、=app.example.org、192.0.2.0/24。': 'One domain suffix, exact domain or IP prefix per line. Examples include example.org, =app.example.org and 192.0.2.0/24.',
@@ -310,8 +311,8 @@ export const EN_UI: Record<string, string> = {
   'bbr（默认）': 'bbr (default)',
   '正在添加…': 'Adding…',
   '添加入站节点': 'Add inbound node',
-  '高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，无需混淆':
-    'High-speed QUIC/UDP protocol over standard HTTP/3 without obfs',
+  '高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，可选 Salamander 混淆':
+    'Fast QUIC/UDP protocol with standard HTTP/3 camouflage and optional Salamander obfuscation',
   '低延迟 QUIC / UDP 协议，原生 UDP 转发，关闭 0-RTT 重放风险':
     'Low-latency QUIC/UDP protocol with native UDP relay and 0-RTT disabled',
   '新一代 TCP TLS 协议，内置随机填充方案与客户端指纹伪装':
@@ -326,27 +327,17 @@ export const EN_UI: Record<string, string> = {
     'TLS + HTTPUpgrade transport with zero WebSocket framing overhead, ideal for Cloudflare and other CDNs',
   '原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用':
     'Classic Shadowsocks (aes-256-gcm) with universal client compatibility, suited for relays or landing servers',
-  '基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密':
-    'Plain HTTP / SOCKS5 mixed proxy with random credentials and no TLS',
-  '握手伪装域名（SNI，可选）': 'Handshake SNI (optional)',
+  '基础 HTTP / SOCKS5 混合代理，带独立账号密码，不含 TLS 加密':
+    'Plain HTTP / SOCKS5 mixed proxy with independent credentials and no TLS',
+  '握手伪装域名（SNI）': 'Handshake SNI',
   '留空随机（如 www.microsoft.com）': 'Blank for random (e.g. www.microsoft.com)',
-  'CDN / HTTPUpgrade Host（可选）': 'CDN / HTTPUpgrade Host (optional)',
+  'CDN / Host（可选）': 'CDN / Host (optional)',
   '留空默认使用面板域名': 'Blank to use panel domain',
   'HTTPUpgrade 路径（可选）': 'HTTPUpgrade path (optional)',
   '留空自动生成随机路径': 'Blank for random path',
-  '修改密码': 'Change password',
-  '修改 UUID': 'Change UUID',
-  '修改预共享密钥': 'Change pre-shared key',
-  '新密码（可选）': 'New password (optional)',
-  '新 UUID（可选）': 'New UUID (optional)',
-  '新预共享密钥（可选）': 'New pre-shared key (optional)',
   '留空自动生成随机密码': 'Leave blank to generate a random password',
   '留空自动生成随机 UUID': 'Leave blank to generate a random UUID',
-  '留空自动生成随机密钥': 'Leave blank to generate a random key',
-  '留空将随机生成新密码；输入后以你输入的密码为准。应用配置后生效，客户端需要更新订阅。':
-    'Leave blank to generate a random password; otherwise the entered password is used exactly. It takes effect after Apply config, and clients must refresh their subscription.',
-  '留空将随机生成新 UUID；输入后以你输入的值为准。应用配置后生效，客户端需要更新订阅。':
-    'Leave blank to generate a random UUID; otherwise the entered UUID is used exactly. It takes effect after Apply config, and clients must refresh their subscription.',
+  '预共享密钥（PSK）': 'Pre-shared key (PSK)',
 
   // Certificates page
   'HTTPS 证书管理': 'HTTPS certificate management',
@@ -497,6 +488,29 @@ export const EN_UI: Record<string, string> = {
   '请求超时，请稍后刷新查看状态': 'Request timed out; refresh to check the latest status.',
   '操作成功': 'Done',
   '操作失败': 'Operation failed',
+  '复制 sing-box 出站配置': 'Copy sing-box outbound config',
+  '应用配置后可复制': 'Apply the config before copying',
+  '复制配置': 'Copy config',
+  '旧版 TLS + WebSocket 传输，仅为兼容已有节点保留': 'Legacy TLS + WebSocket transport retained only for existing nodes',
+  '连接与协议参数': 'Connection & protocol settings',
+  '已回填当前值；留空会在保存时重新生成，输入后以你的值为准。':
+    'The current value is prefilled. Leave it blank to regenerate on save, or enter an exact replacement.',
+  '当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。':
+    'Current values are shown in plain text. Change only what is needed; clear a credential to regenerate only that field.',
+  '凭证留空会自动生成安全随机值；填写后以你的输入为准。':
+    'Leave credentials blank to generate secure random values, or enter the exact value to use.',
+  '留空自动生成随机预共享密钥': 'Leave blank to generate a random pre-shared key',
+  '留空自动生成随机用户名': 'Leave blank to generate a random username',
+  '留空自动生成': 'Leave blank to generate',
+  'UDP 混淆': 'UDP obfuscation',
+  '混淆密码': 'Obfuscation password',
+  '客户端 TLS 指纹': 'Client TLS fingerprint',
+  '留空自动选择': 'Choose automatically when blank',
+  '留空自动重新选择': 'Choose a new fingerprint when blank',
+  '外层密码': 'Outer password',
+  '内部 Shadowsocks 密码': 'Inner Shadowsocks password',
+  '用户名': 'Username',
+  '加密方式': 'Cipher',
 }
 
 // Structured backend API codes (`internal/panel/errors.go`) translated cleanly in both zh and en.
@@ -520,6 +534,9 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
   invalid_ws_path: { zh: 'WebSocket 路径格式无效（请以 / 开头且不含空格）', en: 'Invalid WebSocket path (start with / and no spaces)' },
   invalid_credential: { zh: '密码格式无效（1–128 个字符，不能只含空白）', en: 'Invalid password (use 1–128 characters and not only whitespace).' },
   invalid_uuid: { zh: 'UUID 格式无效，请输入标准的 8-4-4-4-12 UUID', en: 'Invalid UUID; enter a standard 8-4-4-4-12 UUID.' },
+  invalid_username: { zh: '用户名格式无效（1–64 个字符，不能含控制字符）', en: 'Invalid username (use 1–64 characters without control characters).' },
+  invalid_obfs: { zh: 'Hysteria2 混淆方式无效，请选择关闭或 Salamander', en: 'Invalid Hysteria2 obfuscation; choose off or Salamander.' },
+  invalid_fingerprint: { zh: '客户端 TLS 指纹无效，请选择支持的指纹', en: 'Invalid client TLS fingerprint.' },
   inbound_not_found: { zh: '入站节点不存在', en: 'Inbound node not found' },
   inbound_added: {
     zh: '已添加 {kind} 节点「{name}」（端口 {port}），请点顶部「应用配置」生效',

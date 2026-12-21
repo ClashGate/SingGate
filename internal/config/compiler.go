@@ -37,7 +37,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	plan, err := policy.compile(ServerTargets(sources, cc.Exits...), ruleSetBaseURL(settings))
+	plan, err := policy.compile(ServerTargets(sources, cc.Exits...))
 	if err != nil {
 		return nil, err
 	}

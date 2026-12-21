@@ -109,7 +109,7 @@ type compiledRouting struct {
 	remote                 bool
 }
 
-func (r Routing) compile(targets []string, ruleSetBase string) (compiledRouting, error) {
+func (r Routing) compile(targets []string) (compiledRouting, error) {
 	var c compiledRouting
 	if len(r.Groups) > 32 {
 		return c, ErrRouting
@@ -160,7 +160,7 @@ func (r Routing) compile(targets []string, ruleSetBase string) (compiledRouting,
 			seenRuleSets[id] = true
 			tag := ruleSetTagPrefix + id
 			if !c.remoteSet(tag) {
-				c.sets = append(c.sets, clientRemoteRuleSet(tag, ruleSetBase+preset.File))
+				c.sets = append(c.sets, clientRemoteRuleSet(tag, preset.URL))
 			}
 			c.remote = true
 			c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
@@ -172,7 +172,7 @@ func (r Routing) compile(targets []string, ruleSetBase string) (compiledRouting,
 	return c, nil
 }
 func (r Routing) Validate(targets []string) error {
-	_, err := r.compile(targets, "https://singgate.invalid/rule-sets/")
+	_, err := r.compile(targets)
 	return err
 }
 

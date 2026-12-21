@@ -25,6 +25,9 @@ const (
 	CodeInvalidWSPath      = "invalid_ws_path"
 	CodeInvalidCredential  = "invalid_credential"
 	CodeInvalidUUID        = "invalid_uuid"
+	CodeInvalidUsername    = "invalid_username"
+	CodeInvalidObfs        = "invalid_obfs"
+	CodeInvalidFingerprint = "invalid_fingerprint"
 	CodeInboundNotFound    = "inbound_not_found"
 	CodeInboundAdded       = "inbound_added"
 	CodeInboundEdited      = "inbound_edited"
@@ -122,6 +125,9 @@ var AllMessageCodes = []string{
 	CodeInvalidWSPath,
 	CodeInvalidCredential,
 	CodeInvalidUUID,
+	CodeInvalidUsername,
+	CodeInvalidObfs,
+	CodeInvalidFingerprint,
 	CodeInboundNotFound,
 	CodeInboundAdded,
 	CodeInboundEdited,

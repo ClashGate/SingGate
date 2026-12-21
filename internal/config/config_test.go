@@ -261,6 +261,126 @@ func TestUpdateInboundCredentialEditing(t *testing.T) {
 	}
 }
 
+func TestBuildInboundAcceptsExplicitProtocolSettings(t *testing.T) {
+	noProbe := func(int, []string) bool { return true }
+	const uuid = "11111111-2222-4333-8444-555555555555"
+
+	tuic, err := BuildInbound(AddInboundInput{
+		Kind: "tuic", UUID: uuid, ChangeUUID: true, Password: "tuic-secret", ChangePassword: true,
+	}, State{}, noProbe)
+	if err != nil || tuic.UUID != uuid || tuic.Password != "tuic-secret" {
+		t.Fatalf("explicit TUIC settings were not preserved: %+v %v", tuic, err)
+	}
+
+	hysteria, err := BuildInbound(AddInboundInput{
+		Kind: "hysteria2", Password: "hy2-secret", ChangePassword: true,
+		Obfs: "salamander", ChangeObfs: true, ObfsPassword: "obfs-secret", ChangeObfsPassword: true,
+	}, State{}, noProbe)
+	if err != nil || hysteria.Password != "hy2-secret" || hysteria.Obfs != "salamander" || hysteria.ObfsPassword != "obfs-secret" {
+		t.Fatalf("explicit Hysteria2 settings were not preserved: %+v %v", hysteria, err)
+	}
+
+	anyTLS, err := BuildInbound(AddInboundInput{
+		Kind: "anytls", Password: "any-secret", ChangePassword: true,
+		ClientFingerprint: "firefox", ChangeFingerprint: true,
+	}, State{}, noProbe)
+	if err != nil || anyTLS.Password != "any-secret" || anyTLS.ClientFingerprint != "firefox" {
+		t.Fatalf("explicit AnyTLS settings were not preserved: %+v %v", anyTLS, err)
+	}
+
+	naive, err := BuildInbound(AddInboundInput{
+		Kind: "naive", Username: "owner", ChangeUsername: true, Password: "naive-secret", ChangePassword: true,
+	}, State{}, noProbe)
+	if err != nil || naive.Username != "owner" || naive.Password != "naive-secret" {
+		t.Fatalf("explicit NaiveProxy settings were not preserved: %+v %v", naive, err)
+	}
+
+	shadow, err := BuildInbound(AddInboundInput{
+		Kind: "shadowtls", Password: "outer-secret", ChangePassword: true,
+		InnerPassword: "inner-secret", ChangeInnerPassword: true,
+		SNI: "www.example.com", ClientFingerprint: "safari", ChangeFingerprint: true,
+	}, State{}, noProbe)
+	if err != nil || shadow.Password != "outer-secret" || shadow.InnerPassword != "inner-secret" ||
+		shadow.SNI != "www.example.com" || shadow.ClientFingerprint != "safari" {
+		t.Fatalf("explicit ShadowTLS settings were not preserved: %+v %v", shadow, err)
+	}
+
+	snell, err := BuildInbound(AddInboundInput{Kind: "snell", PSK: "snell-key", ChangePSK: true}, State{}, noProbe)
+	if err != nil || snell.PSK != "snell-key" {
+		t.Fatalf("explicit Snell PSK was not preserved: %+v %v", snell, err)
+	}
+
+	vmess, err := BuildInbound(AddInboundInput{
+		Kind: "vmess-httpupgrade", UUID: uuid, ChangeUUID: true,
+		ClientFingerprint: "chrome", ChangeFingerprint: true, WSHost: "cdn.example.com", WSPath: "/edge",
+	}, State{}, noProbe)
+	if err != nil || vmess.UUID != uuid || vmess.ClientFingerprint != "chrome" ||
+		vmess.WSHost != "cdn.example.com" || vmess.WSPath != "/edge" {
+		t.Fatalf("explicit VMess settings were not preserved: %+v %v", vmess, err)
+	}
+}
+
+func TestBuildInboundRejectsInvalidProtocolSettings(t *testing.T) {
+	noProbe := func(int, []string) bool { return true }
+	tests := []struct {
+		name  string
+		input AddInboundInput
+		code  string
+	}{
+		{"uuid", AddInboundInput{Kind: "tuic", UUID: "not-a-uuid", ChangeUUID: true}, "invalid_uuid"},
+		{"password", AddInboundInput{Kind: "hysteria2", Password: "   ", ChangePassword: true}, "invalid_credential"},
+		{"username", AddInboundInput{Kind: "naive", Username: "   ", ChangeUsername: true}, "invalid_username"},
+		{"obfs", AddInboundInput{Kind: "hysteria2", Obfs: "unknown", ChangeObfs: true}, "invalid_obfs"},
+		{"fingerprint", AddInboundInput{Kind: "anytls", ClientFingerprint: "unknown", ChangeFingerprint: true}, "invalid_fingerprint"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := BuildInbound(tc.input, State{}, noProbe)
+			validation, ok := err.(*ValidationError)
+			if !ok || validation.Code != tc.code {
+				t.Fatalf("expected %s, got %v", tc.code, err)
+			}
+		})
+	}
+}
+
+func TestUpdateInboundRotatesOnlyRequestedField(t *testing.T) {
+	noProbe := func(int, []string) bool { return true }
+	const uuid = "11111111-2222-4333-8444-555555555555"
+	tuic, err := BuildInbound(AddInboundInput{
+		Kind: "tuic", UUID: uuid, ChangeUUID: true, Password: "initial-secret", ChangePassword: true,
+	}, State{}, noProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := State{Inbounds: []Inbound{tuic}}
+
+	renamed, err := UpdateInbound(AddInboundInput{Name: "Renamed"}, st, 0, noProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.UUID != uuid || renamed.Password != "initial-secret" {
+		t.Fatal("editing unrelated fields changed credentials")
+	}
+
+	rotated, err := UpdateInbound(AddInboundInput{ChangePassword: true}, State{Inbounds: []Inbound{renamed}}, 0, noProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated.UUID != uuid || rotated.Password == "" || rotated.Password == renamed.Password {
+		t.Fatal("clearing the password field did not rotate only that field")
+	}
+
+	changedUUID, err := UpdateInbound(AddInboundInput{UUID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ChangeUUID: true},
+		State{Inbounds: []Inbound{rotated}}, 0, noProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changedUUID.UUID != "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" || changedUUID.Password != rotated.Password {
+		t.Fatal("updating UUID changed the password or ignored the supplied UUID")
+	}
+}
+
 func TestIPv6URLBracketing(t *testing.T) {
 	s := Settings{
 		CertMode:  CertModeIP,

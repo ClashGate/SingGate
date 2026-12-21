@@ -96,9 +96,17 @@ export interface InboundView {
   kind_label: string
   port: number
   congestion_control?: string
+  username?: string
+  password?: string
+  uuid?: string
+  psk?: string
   sni?: string
+  inner_password?: string
   ws_host?: string
   ws_path?: string
+  obfs?: string
+  obfs_password?: string
+  client_fingerprint?: string
   listening: boolean
   pending_reload: boolean
   pending_delete: boolean

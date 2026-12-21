@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.26',
+    zh: '节点新增与编辑支持按协议配置用户名、密码、UUID、PSK、混淆和 TLS 指纹；节点卡片恢复「复制配置」。服务端分流改用 GitHub 上游 .srs，客户端订阅继续完全由 SingGate 本地托管。',
+    en: 'Added protocol-specific username, password, UUID, PSK, obfuscation and TLS fingerprint editing for nodes, restored Copy config on node cards, and separated GitHub-upstream server rule sets from fully local client subscriptions.',
+  },
+  {
     v: '0.25',
     zh: '证书目标修改合并进模式卡片；集群新增本机名称；服务端分流加入本地托管的常用 .srs；服务端出站改为分享链接优先，并补齐 NaiveProxy、Snell 等链接往返。',
     en: 'Merged target changes into the certificate mode card, added the cluster local name, served common server-routing .srs sets locally, and made server outbounds share-link first with NaiveProxy and Snell round trips.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.19',
     zh: '集群支持与 ClashGate 双向对接、免登录打开及兼容节点导入。',
     en: 'Added two-way ClashGate connections, quick sign-in, and import of compatible nodes.',
-  },
-  {
-    v: '0.18',
-    zh: '开放受保护的自定义服务端编辑，并自动同步已导入的集群成员节点。',
-    en: 'Enabled guarded custom server editing and automatic synchronization of imported cluster nodes.',
   },
 ]
 

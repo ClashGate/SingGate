@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.25" src="https://img.shields.io/badge/source-v0.25-1d6fe0" />
+  <img alt="Source: v0.26" src="https://img.shields.io/badge/source-v0.26-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -22,7 +22,7 @@
 - **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
 - **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style profile. Common `.srs` files are bundled in SingGate and served from stable local URLs instead of external GitHub links. The QR code opens iOS sing-box with the profile name and URL already filled in.
-- **Server routing and fixed client template**: route domains and IP prefixes to server exits, choose common China-domain, China-IP, ad-blocking, AI and streaming `.srs` sets, or add custom rules; client subscriptions always use the lightweight ACL4SSR local `.srs` template.
+- **Server routing and fixed client template**: route domains and IP prefixes to server exits, choose common China-domain, China-IP, ad-blocking, AI and streaming `.srs` sets fetched from their GitHub upstreams, or add custom rules; client subscriptions always use SingGate's locally hosted lightweight ACL4SSR `.srs` template and do not depend on GitHub.
 - **Server outbounds**: import common share links, sing-box JSON and HTTPS subscriptions, then copy each imported node as a standard share link. Importable local nodes can also be copied from the Server outbounds page for use on another server. NaiveProxy uses the community-compatible `naive+https://` format.
 - **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Set the local panel name, import compatible nodes, or sync configuration within the same project.
 - **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the official **sing-box-dashboard** runtime dashboard from Home.
