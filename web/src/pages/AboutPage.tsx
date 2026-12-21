@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.10',
+    zh: '首次公开发布 Linux amd64 和 arm64 安装包，附校验和及安装说明。',
+    en: 'First public Linux packages for amd64 and arm64 with checksums and installation instructions.',
+  },
+  {
     v: '0.09',
     zh: '新配对默认共享只读节点清单，已有授权保持不变。支持本地 Linux 安装包。',
     en: 'New pairs share read-only node summaries by default. Existing permissions stay unchanged. Added local Linux install kits.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.03',
     zh: '新增面板检查更新与一键升级、sing-box 内核一键更新（自动尝试其他构建，失败可回滚）、每周自动更新开关与关于页面；设置页按 ClashGate 调整顺序',
     en: 'Panel update check and one-click upgrade, one-click sing-box core update (tries other builds, rolls back on failure), weekly auto update and an About page; Settings reordered like ClashGate',
-  },
-  {
-    v: '0.02',
-    zh: '新增 NaiveProxy、Snell v6、ShadowTLS v3、VMess + WS、Mixed 入站；HTTPS 证书页支持切换证书模式、更换域名 / IP、单独更新 Cloudflare Token 并显示失败原因',
-    en: 'NaiveProxy, Snell v6, ShadowTLS v3, VMess + WS and Mixed inbounds; the certificate page switches modes, changes the domain / IP, updates the Cloudflare token alone and shows failure reasons',
   },
 ]
 

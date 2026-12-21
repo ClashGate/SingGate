@@ -1,17 +1,17 @@
 # <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
-![Version](https://img.shields.io/badge/version-v0.09-111318)
+![Version](https://img.shields.io/badge/version-v0.10-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
 
 A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 
-## Private installation test
+## Linux installation
 
-0.09 is preparation only. Use the [local Linux kit](INSTALL.md). No public SingGate binary is available for one-click installation.
+[Download v0.10](https://github.com/ClashGate/SingGate/releases/tag/v0.10) and follow the [installation guide](INSTALL.md). Requires systemd and network access for sing-box.
 
-## Features (v0.09)
+## Features (v0.10)
 
 - **Member nodes** — In Cluster administration, explicitly grant or revoke access to local node names, protocols and listener status. New pairs share by default. Existing permissions are preserved. Refresh manually for a snapshot. Open the member login page separately with no credentials attached.
 - **Cluster administration** — On /cluster, both administrators enter the other public HTTPS origin. Create a five-minute invitation on one panel and privately transfer it to the other. Check health manually. Remove revokes access locally, while Leave also tries to notify the peer. If interrupted, check both panels and remove any remaining link before retrying. No traffic forwarding or configuration sharing.
