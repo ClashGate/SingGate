@@ -170,13 +170,12 @@ func (s *Server) applyCFTokenOnly(tok string) (bool, string, string) {
 		return false, CodeInternalError, err.Error()
 	}
 
-	expectedPorts := make([]int, 0, len(st.Live))
-	for _, n := range st.Live {
-		expectedPorts = append(expectedPorts, n.Port)
-	}
+	expectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
 	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
 		if oldCfgErr == nil {
 			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
+		} else if os.IsNotExist(oldCfgErr) {
+			_ = os.Remove(s.paths.ConfigJSON)
 		}
 		_, _ = s.ops.RestartCore()
 		detail := maskSecrets(out, candSettings)
@@ -364,13 +363,12 @@ func (s *Server) applyManualModeSwitch() (bool, string, string) {
 		return false, CodeInternalError, err.Error()
 	}
 
-	expectedPorts := make([]int, 0, len(st.Live))
-	for _, n := range st.Live {
-		expectedPorts = append(expectedPorts, n.Port)
-	}
+	expectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
 	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
 		if oldCfgErr == nil {
 			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
+		} else if os.IsNotExist(oldCfgErr) {
+			_ = os.Remove(s.paths.ConfigJSON)
 		}
 		_, _ = s.ops.RestartCore()
 		detail := maskSecrets(out, candSettings)
@@ -396,11 +394,12 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		return
 	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
+	oldExpectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
 	rollback := func() {
 		if oldCfgErr == nil {
 			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
 		}
-		_, _ = s.ops.RestartCore()
+		_, _ = s.ops.ReloadCore(s.paths, oldExpectedPorts)
 	}
 
 	candSettings := st.Settings
@@ -436,10 +435,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		s.ops.OpenFirewall([]string{"80/tcp"})
 	}
 
-	expectedPorts := make([]int, 0, len(st.Live))
-	for _, n := range st.Live {
-		expectedPorts = append(expectedPorts, n.Port)
-	}
+	expectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
 	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
 		rollback()
 		detail := maskSecrets(out, candSettings)
@@ -645,22 +641,20 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		return
 	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
-	oldManualCrt, oldManualCrtErr := os.ReadFile(s.paths.ManualCertPath())
-	oldManualKey, oldManualKeyErr := os.ReadFile(s.paths.ManualKeyPath())
+	oldManualCrt := config.BackupCertFile(s.paths.ManualCertPath())
+	oldManualKey := config.BackupCertFile(s.paths.ManualKeyPath())
+	clusterPort := ClusterInboundPort(s.paths)
+	oldExpectedPorts := config.ExpectedCorePorts(st, clusterPort)
 
 	rollback := func() {
 		if useCertsNew {
-			if oldManualCrtErr == nil {
-				_ = config.AtomicWrite(s.paths.ManualCertPath(), oldManualCrt, 0o640)
-			}
-			if oldManualKeyErr == nil {
-				_ = config.AtomicWrite(s.paths.ManualKeyPath(), oldManualKey, 0o640)
-			}
+			_ = oldManualCrt.Restore(s.paths.ManualCertPath())
+			_ = oldManualKey.Restore(s.paths.ManualKeyPath())
 		}
 		if oldCfgErr == nil {
 			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
 		}
-		_, _ = s.ops.RestartCore()
+		_, _ = s.ops.ReloadCore(s.paths, oldExpectedPorts)
 	}
 
 	if useCertsNew {
@@ -724,10 +718,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.ops.OpenFirewall([]string{"80/tcp"})
 	}
 
-	expectedLivePorts := make([]int, 0, len(st.Live))
-	for _, n := range st.Live {
-		expectedLivePorts = append(expectedLivePorts, n.Port)
-	}
+	expectedLivePorts := config.ExpectedCorePorts(st, clusterPort)
 	if out, err := s.ops.ReloadCore(s.paths, expectedLivePorts); err != nil {
 		rollback()
 		detail := maskSecrets(out, candSettings)
@@ -831,7 +822,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	}
 
 	s.ops.OpenFirewall(config.CollectFirewallSpecs(cur.Settings, cur.Live))
-	if out, err := s.ops.ReloadCore(s.paths, []int{hy2.Port}); err != nil {
+	if out, err := s.ops.ReloadCore(s.paths, config.ExpectedCorePorts(cur, clusterPort)); err != nil {
 		s.stateMu.Unlock()
 		rollback()
 		detail := maskSecrets(out, cur.Settings)

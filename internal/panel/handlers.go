@@ -53,7 +53,6 @@ type PublicSettings struct {
 	TLSEnv              config.TLSEnv   `json:"tls_env"`
 	PanelPort           int             `json:"panel_port"`
 	HasCFToken          bool            `json:"has_cf_token"`
-	CFToken             string          `json:"cf_token,omitempty"`
 	AutoUpdate          bool            `json:"auto_update"`
 	MCPEnabled          bool            `json:"mcp_enabled"`
 	MCPToken            string          `json:"mcp_token,omitempty"`
@@ -258,7 +257,6 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			TLSEnv:              st.Settings.TLSEnv,
 			PanelPort:           st.Settings.PanelPort,
 			HasCFToken:          st.Settings.CFToken != "",
-			CFToken:             st.Settings.CFToken,
 			AutoUpdate:          st.Settings.AutoUpdate,
 			MCPEnabled:          st.Settings.MCPEnabled,
 			NodeName:            func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
@@ -694,113 +692,16 @@ func (s *Server) handleResetInbound(w http.ResponseWriter, r *http.Request, _ st
 
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	s.stateMu.Lock()
-
-	st, err := config.LoadState(s.paths)
-	if err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-	reserved := make([]int, 0, 1)
-	if p := ClusterInboundPort(s.paths); p > 0 {
-		reserved = append(reserved, p)
-	}
-	if _, err := config.EnsureRuntimeAPI(&st, s.ops.PortIsAvailable, reserved...); err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-
-	clientRaw, err := config.CompileRoutedClient(st.Settings, st.Inbounds, st.ClientRouting, st.ImportedNodes...)
-	if err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, "", sess.CSRF)
-		return
-	}
-	cc := s.clusterCompileOptions()
-	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cc)
-	if err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-
-	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
-	tmpCfgPath := s.paths.ConfigJSON + ".new"
-	if err := config.AtomicWrite(tmpCfgPath, newCfg, 0o640); err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-
-	if out, err := s.ops.ValidateConfig(s.paths, tmpCfgPath); err != nil {
-		_ = os.Remove(tmpCfgPath)
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, maskSecrets(out, st.Settings), sess.CSRF)
-		return
-	}
-
-	if err := os.Rename(tmpCfgPath, s.paths.ConfigJSON); err != nil {
-		_ = os.Remove(tmpCfgPath)
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-
-	// Open-only firewall sync before reloading core.
-	specs := config.CollectFirewallSpecs(st.Settings, st.Inbounds)
-	if cc.Inbound != nil {
-		specs = append(specs, fmt.Sprintf("%d/tcp", cc.Inbound.Port))
-	}
-	s.ops.OpenFirewall(specs)
-
-	expectedPorts := make([]int, 0, len(st.Inbounds))
-	for _, n := range st.Inbounds {
-		expectedPorts = append(expectedPorts, n.Port)
-	}
-
-	if cc.Inbound != nil {
-		expectedPorts = append(expectedPorts, cc.Inbound.Port)
-	}
-	if p := st.Settings.SingBoxAPIPort; p > 0 {
-		expectedPorts = append(expectedPorts, p)
-	}
-	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
-		// Roll back config.json and restart core to keep proxy running.
-		if oldCfgErr == nil {
-			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
-		}
-		_, _ = s.ops.RestartCore()
-		s.stateMu.Unlock()
-		detail := maskSecrets(out, st.Settings)
-		if detail == "" {
-			detail = err.Error()
-		}
-		s.respondMutation(w, r, false, CodeCoreReloadFailed, nil, detail, sess.CSRF)
-		return
-	}
-
-	// Commit pending subscription token only after validation and reload succeed.
-	if st.PendingSubToken != "" {
-		if auth, err := config.LoadPanelAuth(s.paths); err == nil {
-			auth.SubToken = st.PendingSubToken
-			_ = config.SavePanelAuth(s.paths, auth)
-		}
-		st.PendingSubToken = ""
-	}
-	st.Live = config.CloneInbounds(st.Inbounds)
-	st.LiveSources = st.Sources
-	st.LiveRouting = st.Routing.Clone()
-	st.LiveClientRouting = st.ClientRouting.Clone()
-	if err := config.SaveState(s.paths, st); err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
-	}
-
-	s.saveClientCopy(clientRaw)
+	err := s.applyDraft()
 	s.stateMu.Unlock()
-
+	if err != nil {
+		code, detail, ok := applyErrorInfo(err)
+		if !ok {
+			code, detail = CodeInternalError, err.Error()
+		}
+		s.respondMutation(w, r, false, code, nil, detail, sess.CSRF)
+		return
+	}
 	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
 }
 

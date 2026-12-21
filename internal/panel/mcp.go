@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/ClashGate/SingGate/internal/config"
@@ -152,6 +151,8 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		return map[string]string{"sub_url": config.SubscriptionURL(st.Settings, auth.SubToken)}, nil
 
 	case "add_node":
+		s.modeMu.RLock()
+		defer s.modeMu.RUnlock()
 		var args struct {
 			Kind string `json:"kind"`
 			Name string `json:"name"`
@@ -178,6 +179,8 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		return map[string]any{"added": inb.Name, "kind": inb.Kind, "port": inb.Port, "pending": true}, nil
 
 	case "delete_node":
+		s.modeMu.RLock()
+		defer s.modeMu.RUnlock()
 		var args struct {
 			Name string `json:"name"`
 		}
@@ -209,6 +212,8 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		return map[string]any{"deleted": removed, "pending": true}, nil
 
 	case "discard_draft":
+		s.modeMu.RLock()
+		defer s.modeMu.RUnlock()
 		s.stateMu.Lock()
 		defer s.stateMu.Unlock()
 		st, err := config.LoadState(s.paths)
@@ -226,54 +231,14 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		return map[string]any{"discarded": true}, nil
 
 	case "apply_config":
+		s.modeMu.RLock()
+		defer s.modeMu.RUnlock()
 		s.stateMu.Lock()
 		defer s.stateMu.Unlock()
-		st, err := config.LoadState(s.paths)
-		if err != nil {
+		if err := s.applyDraft(); err != nil {
 			return nil, err
 		}
-		if st.CustomActive() {
-			return nil, fmt.Errorf("custom mode active")
-		}
-		cc := s.clusterCompileOptions()
-		newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cc)
-		if err != nil {
-			return nil, err
-		}
-		tmpPath := s.paths.ConfigJSON + ".new"
-		if err := config.AtomicWrite(tmpPath, newCfg, 0o640); err != nil {
-			return nil, err
-		}
-		defer os.Remove(tmpPath)
-		if _, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
-			return nil, fmt.Errorf("config validation failed")
-		}
-		oldCfg, _ := os.ReadFile(s.paths.ConfigJSON)
-		if err := config.AtomicWrite(s.paths.ConfigJSON, newCfg, 0o640); err != nil {
-			return nil, err
-		}
-		var fwSpecs []string
-		var ports []int
-		for _, inb := range st.Inbounds {
-			fwSpecs = append(fwSpecs, config.FirewallSpecsForInbound(inb)...)
-			ports = append(ports, inb.Port)
-		}
-		s.ops.OpenFirewall(fwSpecs)
-		if _, err := s.ops.ReloadCore(s.paths, ports); err != nil {
-			if len(oldCfg) > 0 {
-				_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
-				_, _ = s.ops.RestartCore()
-			}
-			return nil, fmt.Errorf("reload failed")
-		}
-		st.Live = config.CloneInbounds(st.Inbounds)
-		st.LiveSources = cloneSources(st.Sources)
-		st.LiveRouting = st.Routing.Clone()
-		st.LiveClientRouting = st.ClientRouting.Clone()
-		if err := config.SaveState(s.paths, st); err != nil {
-			return nil, err
-		}
-		return map[string]any{"applied": true, "live_nodes": len(st.Live)}, nil
+		return map[string]any{"applied": true, "live_nodes": s.buildClientState("").Status.LiveTotal}, nil
 
 	default:
 		return nil, fmt.Errorf("unknown tool")

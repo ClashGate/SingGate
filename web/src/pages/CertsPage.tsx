@@ -44,7 +44,8 @@ export function CertsPage({
   const currentTarget = (settings.domain || settings.server_ip || '').trim()
 
   const [selectedMode, setSelectedMode] = useState<CertMode>(settings.cert_mode)
-  const [cfToken, setCfToken] = useState(settings.cf_token || '')
+  const [cfToken, setCfToken] = useState('')
+  const [cfTokenDirty, setCfTokenDirty] = useState(false)
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
   const [changeHost, setChangeHost] = useState(false)
@@ -59,8 +60,9 @@ export function CertsPage({
 
   useEffect(() => {
     setSelectedMode(settings.cert_mode)
-    setCfToken(settings.cf_token || '')
-  }, [settings.cert_mode, settings.cf_token])
+    setCfToken('')
+    setCfTokenDirty(false)
+  }, [settings.cert_mode, settings.domain, settings.has_cf_token])
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -170,8 +172,8 @@ export function CertsPage({
     !showHostInput &&
     settings.cert_mode === 'dns' &&
     selectedMode === 'dns' &&
-    cfToken.trim() !== '' &&
-    cfToken.trim() !== (settings.cf_token || '')
+    cfTokenDirty &&
+    cfToken.trim() !== ''
 
   const canSubmit =
     !taskRunning &&
@@ -547,7 +549,10 @@ export function CertsPage({
                   id="cert-cf-token"
                   type={showCfToken ? 'text' : 'password'}
                   value={cfToken}
-                  onChange={(event) => setCfToken(event.target.value)}
+                  onChange={(event) => {
+                    setCfToken(event.target.value)
+                    setCfTokenDirty(true)
+                  }}
                   disabled={taskRunning}
                   placeholder={
                     settings.has_cf_token

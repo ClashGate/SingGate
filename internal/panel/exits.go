@@ -56,6 +56,12 @@ func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, s
 	}
 	id := r.PathValue("id")
 	action := r.PathValue("action")
+	if action == "" {
+		if strings.TrimSpace(in.Name) == "" {
+			reject()
+			return
+		}
+	}
 	src := config.Source{ID: config.TokenHex(16), Name: strings.TrimSpace(in.Name), URL: strings.TrimSpace(in.URL)}
 	switch action {
 	case "refresh":
@@ -83,7 +89,13 @@ func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, s
 		if src.URL != "" {
 			in.Raw, err = s.fetchSource(r.Context(), src.URL)
 			if err != nil {
-				reject()
+				status := http.StatusBadRequest
+				code := CodeInvalidImport
+				if s.sourceHTTP != nil {
+					status = http.StatusBadGateway
+					code = CodeSourceFetchFailed
+				}
+				s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code, "detail": err.Error()})
 				return
 			}
 		}

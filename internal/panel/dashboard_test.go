@@ -219,7 +219,8 @@ type capturedProxyRequest struct {
 }
 
 func TestDashboardAndSingBoxAPIProxy(t *testing.T) {
-	srv, paths, _, _ := setupTestServer(t)
+	srv, paths, pw, _ := setupTestServer(t)
+	cookie, _ := loginTestUser(t, srv, pw)
 	seen := make(chan capturedProxyRequest, 8)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- capturedProxyRequest{
@@ -248,6 +249,14 @@ func TestDashboardAndSingBoxAPIProxy(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/dashboard/assets/index.js?x=1", nil)
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized || len(seen) != 0 {
+		t.Fatalf("unauthenticated dashboard proxy status = %d, upstream requests = %d", rec.Code, len(seen))
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/dashboard/assets/index.js?x=1", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Body.String() != "proxied" {
 		t.Fatalf("unexpected dashboard proxy response: %d %q", rec.Code, rec.Body.String())
 	}
@@ -268,6 +277,13 @@ func TestDashboardAndSingBoxAPIProxy(t *testing.T) {
 	req.Header.Set("X-Grpc-Web", "1")
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized || len(seen) != 0 {
+		t.Fatalf("unauthenticated API proxy status = %d, upstream requests = %d", rec.Code, len(seen))
+	}
+
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Body.String() != "proxied" {
 		t.Fatalf("unexpected gRPC-Web proxy response: %d %q", rec.Code, rec.Body.String())
 	}
@@ -283,13 +299,21 @@ func TestDashboardAndSingBoxAPIProxy(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/dashboard", nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized || len(seen) != 0 {
+		t.Fatalf("unauthenticated dashboard redirect = %d", rec.Code)
+	}
+
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/dashboard/" {
 		t.Fatalf("dashboard redirect = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
 func TestSingBoxAPIProxyWebSocketUpgrade(t *testing.T) {
-	srv, paths, _, _ := setupTestServer(t)
+	srv, paths, pw, _ := setupTestServer(t)
+	cookie, _ := loginTestUser(t, srv, pw)
 	seen := make(chan capturedProxyRequest, 1)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- capturedProxyRequest{
@@ -328,7 +352,7 @@ func TestSingBoxAPIProxyWebSocketUpgrade(t *testing.T) {
 	defer conn.Close()
 	_, err = fmt.Fprintf(conn,
 		"GET /singbox-api/daemon.StartedService/Stream HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: grpc-websockets\r\nAuthorization: Bearer dashboard-token\r\nOrigin: %s://%s\r\n\r\n",
-		panelURL.Host, panelURL.Scheme, panelURL.Host)
+		panelURL.Host, panelURL.Scheme, panelURL.Host+"\r\nCookie: "+cookie.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +372,8 @@ func TestSingBoxAPIProxyWebSocketUpgrade(t *testing.T) {
 }
 
 func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
-	srv, paths, _, _ := setupTestServer(t)
+	srv, paths, pw, _ := setupTestServer(t)
+	cookie, _ := loginTestUser(t, srv, pw)
 	seen := make(chan *http.Request, 4)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen <- r.Clone(r.Context())
@@ -378,6 +403,7 @@ func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodOptions, "https://vpn.example.com:28443/clash-api/version", nil)
+	req.AddCookie(cookie)
 	req.Header.Set("Origin", allowedOrigin)
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
@@ -388,6 +414,7 @@ func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/clash-api/version?probe=1", nil)
+	req.AddCookie(cookie)
 	req.Header.Set("Origin", allowedOrigin)
 	req.Header.Set("Authorization", "Bearer upstream-secret")
 	rec = httptest.NewRecorder()
@@ -405,6 +432,7 @@ func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/clash-api/version", nil)
+	req.AddCookie(cookie)
 	req.Header.Set("Origin", "https://untrusted.example")
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
@@ -417,6 +445,7 @@ func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
 	_ = <-seen
 
 	req = httptest.NewRequest(http.MethodGet, "https://vpn.example.com:28443/clash-api/traffic?token=upstream-secret", nil)
+	req.AddCookie(cookie)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "websocket")
 	rec = httptest.NewRecorder()
@@ -424,5 +453,28 @@ func TestClashAPIProxyPathCORSAndUpgrade(t *testing.T) {
 	got = <-seen
 	if !strings.EqualFold(got.Header.Get("Connection"), "Upgrade") || got.Header.Get("Upgrade") != "websocket" || got.URL.Path != "/traffic" {
 		t.Fatalf("websocket upgrade was not forwarded: %s %q", got.URL.Path, got.Header)
+	}
+}
+
+func TestClashAPIProxyRequiresAuthentication(t *testing.T) {
+	srv, paths, _, _ := setupTestServer(t)
+	seen := make(chan struct{}, 1)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen <- struct{}{} }))
+	defer backend.Close()
+	st, err := config.LoadState(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Settings.ClashAPIPort = serverPort(t, backend.URL)
+	if err := config.SaveState(paths, st); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodOptions} {
+		req := httptest.NewRequest(method, "https://vpn.example.com:28443/clash-api/version", nil)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || len(seen) != 0 {
+			t.Fatalf("anonymous %s: status %d, upstream calls %d", method, rec.Code, len(seen))
+		}
 	}
 }

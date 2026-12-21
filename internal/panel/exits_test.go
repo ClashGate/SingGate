@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -16,6 +17,11 @@ import (
 	"github.com/ClashGate/SingGate/internal/config"
 )
 
+type failingBody struct{ err error }
+
+func (b failingBody) Read([]byte) (int, error) { return 0, b.err }
+func (failingBody) Close() error               { return nil }
+
 func TestSourcePolicy(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.10.1", "::ffff:127.0.0.1", "::1", "fe80::1", "fc00::1", "100.64.0.1", "::", "224.0.0.1", "64:ff9b::1"} {
 		if publicIP(netip.MustParseAddr(addr)) {
@@ -25,6 +31,21 @@ func TestSourcePolicy(t *testing.T) {
 	if !publicIP(netip.MustParseAddr("8.8.8.8")) {
 		t.Fatal("public IPv4 rejected")
 	}
+	for _, addr := range []string{"1.1.1.1", "1.0.0.1", "9.9.9.9", "1.2.3.4", "168.63.129.16", "192.0.0.192", "192.31.196.1", "192.52.193.1", "192.175.48.1"} {
+		if !publicIP(netip.MustParseAddr(addr)) {
+			t.Errorf("public IPv4 rejected: %s", addr)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0", "255.255.255.255", "192.0.0.1", "240.0.0.1", "::ffff:8.8.8.8", "2001:db8::1"} {
+		if publicIP(netip.MustParseAddr(addr)) {
+			t.Errorf("non-public address accepted: %s", addr)
+		}
+	}
+	for _, addr := range []string{"2001:1::1", "2001:1::2", "2001:3::1", "2001:4:112::1", "2001:4860:4860::8888"} {
+		if !publicIP(netip.MustParseAddr(addr)) {
+			t.Errorf("public IPv6 rejected: %s", addr)
+		}
+	}
 	for _, u := range []string{"http://example.org", "https://127.0.0.1", "https://[::1]"} {
 		if _, err := fetchSubscription(context.Background(), u); err == nil {
 			t.Fatal("expected denied destination")
@@ -32,12 +53,63 @@ func TestSourcePolicy(t *testing.T) {
 	}
 	r := httptest.NewRequest("GET", "https://example.org", nil)
 	r.Header.Set("Referer", "https://example.org/sub")
-	if allowRedirect(r, nil) != nil || r.Header.Get("Referer") != "" || allowRedirect(r, make([]*http.Request, 4)) == nil {
-		t.Fatal("redirect policy")
+	oldLookup := lookupSourceIPs
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	t.Cleanup(func() { lookupSourceIPs = oldLookup })
+	if err := allowRedirect(r, nil); err != nil || r.Header.Get("Referer") != "" {
+		t.Fatalf("redirect policy: first=%v referer=%q", err, r.Header.Get("Referer"))
+	}
+	if err := allowRedirect(r, make([]*http.Request, 4)); err == nil {
+		t.Fatal("excessive redirects accepted")
 	}
 	r.URL.Scheme = "http"
 	if allowRedirect(r, nil) == nil {
 		t.Fatal("downgrade allowed")
+	}
+	r = httptest.NewRequest("GET", "https://example.org", nil)
+	r.Header.Set("Authorization", "Bearer subscription-secret")
+	r.Header.Set("Referer", "https://provider.example/sub")
+	if allowRedirect(r, nil) != nil || r.Header.Get("Authorization") != "" || r.Header.Get("Referer") != "" {
+		t.Fatal("redirect retained sensitive headers")
+	}
+	r = httptest.NewRequest("GET", "https://127.0.0.1/private", nil)
+	if allowRedirect(r, nil) == nil {
+		t.Fatal("loopback redirect accepted")
+	}
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	r = httptest.NewRequest("GET", "https://redirect.example.org", nil)
+	if allowRedirect(r, nil) == nil {
+		t.Fatal("private redirect target accepted")
+	}
+}
+
+func TestSubscriptionDialsOnlyCheckedLiteral(t *testing.T) {
+	oldLookup, oldDial := lookupSourceIPs, dialSourceAddress
+	t.Cleanup(func() { lookupSourceIPs, dialSourceAddress = oldLookup, oldDial })
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	dialSourceAddress = func(_ context.Context, network, address string) (net.Conn, error) {
+		if network != "tcp" || address != "8.8.8.8:443" {
+			t.Fatalf("dialed unchecked address %q over %q", address, network)
+		}
+		left, right := net.Pipe()
+		_ = left.Close()
+		_ = right.Close()
+		return left, nil
+	}
+	if _, err := publicDial(context.Background(), "tcp", "provider.example:443"); err != nil {
+		t.Fatal(err)
+	}
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	if _, err := publicDial(context.Background(), "tcp", "provider.example:443"); err == nil {
+		t.Fatal("mixed public/private DNS answers accepted")
 	}
 }
 
@@ -139,6 +211,20 @@ func TestOutboundLifecycle(t *testing.T) {
 	if state().Sources[0].Nodes[0].Tag != "branch" {
 		t.Fatal("discard deletion")
 	}
+	fetchErr := errors.New("upstream returned 500")
+	s.fetchSource = func(context.Context, string) (string, error) { return "", fetchErr }
+	s.sourceHTTP = &http.Client{}
+	body := post(endpoint, `{"name":"provider","url":"`+fixture+`"}`, http.StatusBadGateway)
+	if !strings.Contains(body, CodeSourceFetchFailed) || !strings.Contains(body, "500") {
+		t.Fatalf("upstream error lost actionable detail: %s", body)
+	}
+	post("/api/convert", `{"raw":"`+node+`"}`, http.StatusBadRequest)
+	s.sourceHTTP = nil
+	s.fetchSource = func(context.Context, string) (string, error) { return "", fetchErr }
+	body = post(endpoint, `{"name":"provider","url":"`+fixture+`"}`, http.StatusBadRequest)
+	if !strings.Contains(body, CodeInvalidImport) {
+		t.Fatalf("custom fetch hook compatibility changed: %s", body)
+	}
 }
 
 func TestSubscriptionBounds(t *testing.T) {
@@ -148,6 +234,14 @@ func TestSubscriptionBounds(t *testing.T) {
 		if size == config.MaxImport && (len(data) != size || err != nil) || size > config.MaxImport && err == nil {
 			t.Fatal("incorrect streamed response limit")
 		}
+	}
+}
+
+func TestSubscriptionReadErrorIsReported(t *testing.T) {
+	want := errors.New("connection reset")
+	resp := &http.Response{StatusCode: http.StatusOK, ContentLength: -1, Body: failingBody{err: want}}
+	if _, err := readSubscription(resp); !errors.Is(err, want) {
+		t.Fatalf("read error = %v, want %v", err, want)
 	}
 }
 

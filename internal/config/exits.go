@@ -176,7 +176,7 @@ func ParseExits(raw string) ([]Exit, error) {
 	if raw == "" {
 		return nil, ErrImport
 	}
-	if !strings.ContainsAny(raw, "[{:") {
+	if !strings.ContainsAny(raw, "[{:") && strings.IndexByte(raw, '\n') < 0 && strings.IndexByte(raw, '\r') < 0 {
 		b, e := base64.RawStdEncoding.DecodeString(strings.TrimRight(raw, "="))
 		if e != nil {
 			return nil, ErrImport

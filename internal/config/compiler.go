@@ -14,15 +14,21 @@ const (
 )
 
 // ResolveListenAddr chooses the sing-box inbound listen address.
-// Uses explicit Settings.ListenAddr if set, "::" on IPv6 hosts or when IPv6 dual-stack is supported, else "0.0.0.0".
+// Uses explicit Settings.ListenAddr if set. An IPv6-only target remains IPv6;
+// otherwise only a verified dual-stack socket uses the IPv6 wildcard.
 func ResolveListenAddr(settings Settings) string {
-	if settings.ListenAddr != "" {
+	// "::" was persisted by older automatic selection, so it is not treated as
+	// a permanent override when the host's dual-stack capability changes.
+	if settings.ListenAddr != "" && settings.ListenAddr != "::" {
 		return settings.ListenAddr
 	}
 	if strings.Contains(settings.ServerIP, ":") || strings.Contains(settings.Domain, ":") {
-		return "::"
+		if SupportsIPv6Bind() {
+			return "::"
+		}
+		return "0.0.0.0"
 	}
-	if SupportsIPv6Bind() {
+	if SupportsDualStackBind() {
 		return "::"
 	}
 	return "0.0.0.0"

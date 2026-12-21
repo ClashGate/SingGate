@@ -6,9 +6,9 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
-    v: '0.27',
-    zh: '节点新增与编辑支持按协议配置用户名、密码、UUID、PSK、混淆和 TLS 指纹；节点卡片恢复「复制配置」。服务端分流改用 GitHub 上游 .srs，客户端订阅继续完全由 SingGate 本地托管。',
-    en: 'Added protocol-specific username, password, UUID, PSK, obfuscation and TLS fingerprint editing for nodes, restored Copy config on node cards, and separated GitHub-upstream server rule sets from fully local client subscriptions.',
+    v: '0.28',
+    zh: '彻底移除液态玻璃，恢复简洁的默认/深色界面；服务端分流改为规则列表与独立编辑弹窗，支持规则集搜索、默认出站和未保存保护；修复面板访问控制、证书回滚及更新错误处理。',
+    en: 'Removed Liquid Glass and restored the compact default/dark UI. Rebuilt server routing with a rule list and editing dialog, searchable rule sets, explicit default outbounds and unsaved-change protection. Hardened panel access, certificate rollback and update error handling.',
   },
   {
     v: '0.25',

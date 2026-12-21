@@ -20,11 +20,11 @@ import (
 
 // CoreRuntimeStatus represents the live status of singgate-core.service.
 type CoreRuntimeStatus struct {
-	Active         string         `json:"active"` // active, inactive, failed, unknown
-	Version        string         `json:"version"`
-	UptimeS        *int64         `json:"uptime_s"`
-	MainPID        int            `json:"main_pid"`
-	ListeningPorts map[int]bool   `json:"-"`
+	Active         string       `json:"active"` // active, inactive, failed, unknown
+	Version        string       `json:"version"`
+	UptimeS        *int64       `json:"uptime_s"`
+	MainPID        int          `json:"main_pid"`
+	ListeningPorts map[int]bool `json:"-"`
 }
 
 // SupportsIPv6Bind reports whether the host kernel allows binding an IPv6 wildcard socket.
@@ -42,29 +42,35 @@ func PortIsAvailable(port int, protos []string) bool {
 	if port < 1 || port > 65535 {
 		return false
 	}
-	v6 := SupportsIPv6Bind()
+	dualStack := SupportsDualStackBind()
 	for _, proto := range protos {
 		switch proto {
 		case "udp":
-			network, addr := "udp4", fmt.Sprintf("0.0.0.0:%d", port)
-			if v6 {
-				network, addr = "udp6", fmt.Sprintf("[::]:%d", port)
-			}
-			pc, err := net.ListenPacket(network, addr)
+			pc, err := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", port))
 			if err != nil {
 				return false
 			}
 			_ = pc.Close()
-		default:
-			network, addr := "tcp4", fmt.Sprintf("0.0.0.0:%d", port)
-			if v6 {
-				network, addr = "tcp6", fmt.Sprintf("[::]:%d", port)
+			if dualStack {
+				pc, err = net.ListenPacket("udp6", fmt.Sprintf("[::]:%d", port))
+				if err != nil {
+					return false
+				}
+				_ = pc.Close()
 			}
-			ln, err := net.Listen(network, addr)
+		default:
+			ln, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", port))
 			if err != nil {
 				return false
 			}
 			_ = ln.Close()
+			if dualStack {
+				ln, err = net.Listen("tcp6", fmt.Sprintf("[::]:%d", port))
+				if err != nil {
+					return false
+				}
+				_ = ln.Close()
+			}
 		}
 	}
 	return true
@@ -160,40 +166,14 @@ func parseSystemdTimestampUptime(ts string) (int64, bool) {
 	return 0, false
 }
 
-var ssPortRe = regexp.MustCompile(`:(\d+)\s`)
-
-// CoreListeningPorts returns TCP/UDP listening ports owned specifically by the core PID.
+// CoreListeningPorts returns listening ports owned by the core process.
+// An empty result means ownership could not be established, not that another
+// process listening on the same port proves that the core is healthy.
 func CoreListeningPorts(mainPID int) map[int]bool {
-	ports := map[int]bool{}
 	if runtime.GOOS != "linux" || mainPID <= 0 {
-		return ports
+		return map[int]bool{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "ss", "-Hltunp").CombinedOutput()
-	if err != nil {
-		return ports
-	}
-	pidTag := fmt.Sprintf("pid=%d,", mainPID)
-	hasUsers := strings.Contains(string(out), "users:(")
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		if hasUsers && !strings.Contains(line, pidTag) {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) < 5 {
-			continue
-		}
-		local := fields[4]
-		if idx := strings.LastIndex(local, ":"); idx >= 0 {
-			if p, err := strconv.Atoi(local[idx+1:]); err == nil && p > 0 {
-				ports[p] = true
-			}
-		}
-	}
-	return ports
+	return linuxCoreListeningPorts(mainPID)
 }
 
 // ReloadOrRestartCore sends SIGHUP via systemctl reload and waits for expectedPorts to bind.
@@ -326,7 +306,7 @@ type TrafficTracker struct {
 func NewTrafficTracker(p Paths) *TrafficTracker {
 	return &TrafficTracker{
 		paths:     p,
-		client:    &http.Client{Timeout: 3 * time.Second},
+		client:    NewCoreClient(3 * time.Second),
 		store:     LoadTraffic(p),
 		connState: map[string]NodeTraffic{},
 	}

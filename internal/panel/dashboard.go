@@ -154,11 +154,11 @@ func loopbackReverseProxy(port int, stripPrefix string) (*httputil.ReverseProxy,
 	return proxy, nil
 }
 
-func (s *Server) handleDashboardRedirect(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDashboardRedirect(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	http.Redirect(w, r, dashboardBasePath, http.StatusFound)
 }
 
-func (s *Server) handleDashboardProxy(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDashboardProxy(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	st, err := config.LoadState(s.paths)
 	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {
 		http.NotFound(w, r)
@@ -172,7 +172,7 @@ func (s *Server) handleDashboardProxy(w http.ResponseWriter, r *http.Request) {
 	proxy.ServeHTTP(w, r)
 }
 
-func (s *Server) handleSingBoxAPIProxy(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSingBoxAPIProxy(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	st, err := config.LoadState(s.paths)
 	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {
 		http.NotFound(w, r)
@@ -258,7 +258,7 @@ func (s *Server) handleDashboardLaunch(w http.ResponseWriter, r *http.Request, _
 
 // handleClashAPIProxy reverse-proxies /clash-api/* to sing-box's local Clash API
 // (127.0.0.1:<clash_api_port>). sing-box enforces Bearer / ?token secret auth.
-func (s *Server) handleClashAPIProxy(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleClashAPIProxy(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	st, err := config.LoadState(s.paths)
 	if err != nil || st.Settings.ClashAPIPort <= 0 {
 		http.NotFound(w, r)

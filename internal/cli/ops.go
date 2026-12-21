@@ -24,6 +24,14 @@ import (
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
+var (
+	updateCoreForCLI  = update.UpdateCore
+	updateSelfForCLI  = update.UpdateSelf
+	restartCoreForCLI = update.RestartCoreAndWait
+	restoreCoreForCLI = update.RestoreOldCore
+	dropCoreForCLI    = update.DropOldCore
+)
+
 func cmdStatus(paths config.Paths, pr printer) error {
 	if !config.IsInstalled(paths) {
 		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
@@ -293,7 +301,7 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 
 	// 1. sing-box core
 	coreUpdated := false
-	if res, err := update.UpdateCore(paths, update.CoreOptions{}); err != nil {
+	if res, err := updateCoreForCLI(paths, update.CoreOptions{}); err != nil {
 		pr.printf("sing-box 更新失败（已跳过，继续更新面板）：%s", err.Error())
 		update.MarkCoreFailed(paths, err.Error())
 	} else {
@@ -312,8 +320,9 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 
 	// 2. SingGate binary from GitHub Releases
 	selfUpdated := false
-	if res, err := update.UpdateSelf(paths, update.PanelSlug()); err != nil {
+	if res, err := updateSelfForCLI(paths, update.PanelSlug()); err != nil {
 		pr.printf("SingGate 面板更新失败：%s", err.Error())
+		return fmt.Errorf(pr.t("SingGate 面板更新失败：%s"), err.Error())
 	} else if res.Changed {
 		selfUpdated = true
 		pr.printf("SingGate 面板已更新：v%s -> v%s", res.From, res.To)
@@ -330,9 +339,10 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 		}
 		cmd := exec.Command(paths.SelfBin, args...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		if err := cmd.Run(); err == nil {
-			return nil
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf(pr.t("新版本面板收尾失败：%w"), err)
 		}
+		return nil
 	}
 	return finishUpdate(paths, pr, coreUpdated, selfUpdated)
 }
@@ -349,22 +359,38 @@ func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
 
 func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool) error {
 	// Recompile the live config only when there are no unapplied panel drafts (ClashGate 1.35).
-	cfgChanged, _ := ensureRuntimeAPIState(paths)
-	if st, err := config.LoadState(paths); err == nil && !st.CustomActive() {
+	cfgChanged, err := ensureRuntimeAPIState(paths)
+	if err != nil {
+		return err
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	if !st.CustomActive() {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
-		} else if compiled, err := panel.CompileLiveServer(paths, st, st.Settings); err == nil {
+		} else {
+			compiled, err := panel.CompileLiveServer(paths, st, st.Settings)
+			if err != nil {
+				return err
+			}
 			old, _ := os.ReadFile(paths.ConfigJSON)
 			if !bytes.Equal(old, compiled) {
 				tmpPath := paths.ConfigJSON + ".new"
-				if config.AtomicWrite(tmpPath, compiled, 0o640) == nil {
-					if out, err := config.ValidateConfigFile(paths, tmpPath); err == nil {
-						cfgChanged = os.Rename(tmpPath, paths.ConfigJSON) == nil
-					} else {
-						_ = os.Remove(tmpPath)
-						pr.printf("新配置未通过校验（sing-box check），已保留当前配置：%s", out)
-					}
+				if err := config.AtomicWrite(tmpPath, compiled, 0o640); err != nil {
+					return err
 				}
+				out, err := config.ValidateConfigFile(paths, tmpPath)
+				if err != nil {
+					_ = os.Remove(tmpPath)
+					return fmt.Errorf(pr.t("新配置未通过校验（sing-box check），已保留当前配置：%s"), out)
+				}
+				if err := os.Rename(tmpPath, paths.ConfigJSON); err != nil {
+					_ = os.Remove(tmpPath)
+					return err
+				}
+				cfgChanged = true
 			}
 		}
 	}
@@ -373,15 +399,29 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 		// A new core binary needs a restart. Otherwise reload only when the config changed:
 		// a sing-box reload drops every connection.
 		if coreUpdated || systemdActive(config.CoreService) != "active" {
-			if _, err := update.RestartCoreAndWait(paths); err != nil && coreUpdated && update.RestoreOldCore(paths) {
-				_, _ = config.RestartCore()
+			if out, err := restartCoreForCLI(paths); err != nil {
+				if !coreUpdated {
+					return fmt.Errorf("%w: %s", err, out)
+				}
+				if !restoreCoreForCLI(paths) {
+					return fmt.Errorf(pr.t("新内核启动失败且无法恢复原内核：%s"), out)
+				}
+				restoreOut, restoreErr := config.RestartCore()
+				if restoreErr != nil {
+					return fmt.Errorf(pr.t("新内核启动失败，恢复原内核后重启仍失败：%s"), restoreOut)
+				}
+				dropCoreForCLI(paths)
 				update.MarkCoreFailed(paths, "new core did not start")
-				pr.printf("新内核启动失败，已恢复原内核")
+				return fmt.Errorf("%s", pr.t("新内核启动失败，已恢复原内核"))
 			}
 		} else if cfgChanged {
-			_ = exec.Command("systemctl", "reload", config.CoreService).Run()
+			if out, err := exec.Command("systemctl", "reload", config.CoreService).CombinedOutput(); err != nil {
+				return fmt.Errorf("%w: %s", err, out)
+			}
 		}
-		update.DropOldCore(paths)
+		if coreUpdated {
+			dropCoreForCLI(paths)
+		}
 		if restartPanel {
 			restartPanelIfRunning()
 		}
@@ -758,21 +798,21 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 
 	// Backup before touching anything
 	oldCfg, oldCfgErr := os.ReadFile(paths.ConfigJSON)
-	oldCrt, oldCrtErr := os.ReadFile(paths.ManualCertPath())
-	oldKey, oldKeyErr := os.ReadFile(paths.ManualKeyPath())
+	oldCrt := config.BackupCertFile(paths.ManualCertPath())
+	oldKey := config.BackupCertFile(paths.ManualKeyPath())
+	clusterPort := panel.ClusterInboundPort(paths)
+	oldExpected := config.ExpectedCorePorts(st, clusterPort)
 	rollback := func() {
 		if useCertsNew {
-			if oldCrtErr == nil {
-				_ = config.AtomicWrite(paths.ManualCertPath(), oldCrt, 0o640)
-			}
-			if oldKeyErr == nil {
-				_ = config.AtomicWrite(paths.ManualKeyPath(), oldKey, 0o640)
-			}
+			_ = oldCrt.Restore(paths.ManualCertPath())
+			_ = oldKey.Restore(paths.ManualKeyPath())
 		}
 		if oldCfgErr == nil {
 			_ = config.AtomicWrite(paths.ConfigJSON, oldCfg, 0o640)
+		} else if os.IsNotExist(oldCfgErr) {
+			_ = os.Remove(paths.ConfigJSON)
 		}
-		_, _ = config.RestartCore()
+		_, _ = config.ReloadOrRestartCore(paths, oldExpected)
 	}
 
 	if useCertsNew {
@@ -825,10 +865,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if mode == config.CertModeIP || mode == config.CertModePort {
 		config.OpenFirewall([]string{"80/tcp"})
 	}
-	expectedLive := make([]int, 0, len(st.Live))
-	for _, n := range st.Live {
-		expectedLive = append(expectedLive, n.Port)
-	}
+	expectedLive := config.ExpectedCorePorts(st, clusterPort)
 	if out, err := config.ReloadOrRestartCore(paths, expectedLive); err != nil {
 		rollback()
 		return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
@@ -897,7 +934,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 
 	config.OpenFirewall(config.CollectFirewallSpecs(st.Settings, st.Live))
-	if out, err := config.ReloadOrRestartCore(paths, []int{hy2.Port}); err != nil {
+	if out, err := config.ReloadOrRestartCore(paths, config.ExpectedCorePorts(st, clusterPort)); err != nil {
 		rollback()
 		return fmt.Errorf("%s %s", pr.t("重启失败："), out)
 	}

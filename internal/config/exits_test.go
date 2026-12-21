@@ -19,6 +19,16 @@ func TestParseExits(t *testing.T) {
 			t.Fatal("bad input accepted")
 		}
 	}
+	if _, err := ParseExits(n + "\n" + n); err == nil {
+		t.Fatal("concatenated JSON was treated as base64")
+	}
+	deep := n
+	for range 11000 {
+		deep = `{"tls":` + deep + `}`
+	}
+	if _, err := ParseExits(deep); err == nil {
+		t.Fatal("deeply nested unsafe outbound accepted")
+	}
 }
 
 func TestPanelOutboundImport(t *testing.T) {

@@ -1,19 +1,13 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  Plus,
-  RotateCcw,
-  Route,
-  Save,
-  Trash2,
+  AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, ChevronRight, Info, Pencil, Plus,
+  RotateCcw, Route, Save, Search, Trash2, X,
 } from 'lucide-react'
-import { postApi } from '../lib/api'
-import type { ClientState, LangCode, RouteGroup } from '../lib/types'
+import { ApiError, postApi } from '../lib/api'
+import { translateCode } from '../lib/i18n'
+import type { ClientState, LangCode, RouteGroup, Routing } from '../lib/types'
 import { SgButton, SgInput, SgSelect } from '../components/AdaptiveControls'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -21,498 +15,518 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   lang: LangCode
   ingest: (next: ClientState) => void
+  registerUnsavedGuard: (guard: (() => boolean) | null) => void
 }
 
-function normalizeGroup(group: RouteGroup): RouteGroup {
+type EditorState = { index: number | null; group: RouteGroup }
+type Confirmation = { title: string; message: string; action: () => void }
+
+function clonePolicy(policy: Routing): Routing {
   return {
-    name: group.name,
-    members: group.members ?? [],
-    matches: group.matches ?? [],
-    rule_sets: group.rule_sets ?? [],
+    final: policy.final ?? '',
+    groups: (policy.groups ?? []).map((group) => ({
+      name: group.name,
+      members: [...(group.members ?? [])],
+      matches: [...(group.matches ?? [])],
+      rule_sets: [...(group.rule_sets ?? [])],
+    })),
   }
 }
 
-export function RoutingPage(props: Props) {
-  const { t, state } = props
-  const policy = state.routing
-  const groups = policy.groups ?? []
-  const ruleSetCount = groups.reduce((sum, group) => sum + (group.rule_sets?.length ?? 0), 0)
-  const matchCount = groups.reduce((sum, group) => sum + group.matches.filter(Boolean).length, 0)
-
-  return (
-    <div className="space-y-4">
-      <section className="sg-card p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <span
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl shrink-0 border"
-              style={{
-                background: 'var(--sg-surface-muted)',
-                borderColor: 'var(--sg-border)',
-                color: 'var(--sg-accent)',
-              }}
-            >
-              <Route size={18} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold tracking-tight">{t('服务端分流')}</h2>
-              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('按上方顺序首次匹配生效。每个策略组可同时使用常用 .srs 规则集和自定义域名/IP 规则。')}
-              </p>
-            </div>
-          </div>
-          <div className="sg-node-sum shrink-0">
-            <span className="sg-node-count is-live">
-              <span className="sg-node-dot" />
-              {t('策略组')} <bdi dir="ltr">{groups.length}</bdi>
-            </span>
-            <span className="sg-node-count">
-              {t('规则集')} <bdi dir="ltr">{ruleSetCount}</bdi>
-            </span>
-            <span className="sg-node-count">
-              {t('自定义规则')} <bdi dir="ltr">{matchCount}</bdi>
-            </span>
-          </div>
-        </div>
-      </section>
-      <Editor key={JSON.stringify(state.routing)} {...props} />
-    </div>
-  )
+function matchError(value: string): 'domain' | 'ip' | '' {
+  const input = value.trim()
+  if (!input) return ''
+  // IP prefixes are authoritatively validated by Go's netip.ParsePrefix.
+  if (input.includes('/')) return ''
+  const domain = input.startsWith('=') ? input.slice(1) : input
+  if (domain.length > 253 || !domain.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(domain)) return 'domain'
+  return domain.split('.').every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)) ? '' : 'domain'
 }
 
-function Editor({ state, t, lang, ingest }: Props) {
+export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Props) {
+  const [draft, setDraft] = useState<Routing>(() => clonePolicy(state.routing))
+  const [editor, setEditor] = useState<EditorState | null>(null)
+  const [confirm, setConfirm] = useState<Confirmation | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const stateRef = useRef(state)
+  const policyKey = JSON.stringify(state.routing)
+  stateRef.current = state
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(clonePolicy(state.routing))
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const groups = draft.groups ?? []
   const targets = state.route_targets ?? []
   const presets = state.rule_set_presets ?? []
-  const policy = state.routing
-  const initialGroups = (policy.groups ?? []).map(normalizeGroup)
-  const [groups, setGroups] = useState<RouteGroup[]>(initialGroups)
-  const [fallback, setFallback] = useState(policy.final ?? '')
-  const [openIndex, setOpenIndex] = useState<number | null>(initialGroups.length ? 0 : null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const targetLabel = useCallback((tag: string) => tag === 'direct' ? t('直连') : tag, [t])
 
-  function edit(index: number, patch: Partial<RouteGroup>) {
-    const current = groups[index]
-    if (fallback && current.name === fallback && patch.name !== undefined) {
-      setFallback(patch.name)
-    }
-    setGroups(groups.map((group, groupIndex) => (groupIndex === index ? { ...group, ...patch } : group)))
+  useEffect(() => {
+    if (editor || confirm || dirty) return
+    setDraft(clonePolicy(state.routing))
+    setError('')
+  }, [confirm, dirty, editor, policyKey, state.routing])
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  useEffect(() => {
+    registerUnsavedGuard(() => {
+      if (!dirtyRef.current) return true
+      return window.confirm(t('当前分流有未保存的修改，确定离开并放弃这些修改吗？'))
+    })
+    return () => registerUnsavedGuard(null)
+  }, [registerUnsavedGuard, t])
+
+  const presetName = useCallback((id: string) => {
+    const preset = presets.find((item) => item.id === id)
+    return preset ? (lang === 'en' ? preset.name_en : preset.name) : id
+  }, [lang, presets])
+
+  function openEditor(index: number | null) {
+    setMessage('')
+    setError('')
+    setEditor({
+      index,
+      group: index === null
+        ? { name: '', members: ['direct'], matches: [], rule_sets: [] }
+        : clonePolicy({ groups: [groups[index]] }).groups![0],
+    })
   }
 
-  function addGroup() {
-    const next = [...groups, { name: '', members: [], matches: [], rule_sets: [] }]
-    setGroups(next)
-    setOpenIndex(next.length - 1)
+  function requestCloseEditor() {
+    if (!editor) return
+    const original = editor.index === null
+      ? { name: '', members: ['direct'], matches: [], rule_sets: [] }
+      : groups[editor.index]
+    if (JSON.stringify(editor.group) !== JSON.stringify(original)) {
+      setConfirm({
+        title: t('放弃未保存的修改？'),
+        message: t('关闭后，本次在编辑窗口中的修改将丢失。'),
+        action: () => setEditor(null),
+      })
+    } else setEditor(null)
+  }
+
+  function commitEditor(event: FormEvent) {
+    event.preventDefault()
+    if (!editor) return
+    const group = {
+      ...editor.group,
+      name: editor.group.name.trim(),
+      matches: editor.group.matches.map((match) => match.trim()).filter(Boolean),
+    }
+    if (!group.name || Array.from(group.name).some((char) => char.charCodeAt(0) < 32)) {
+      setError(t('请输入有效的策略组名称'))
+      return
+    }
+    if (targets.includes(group.name) || groups.some((item, index) => index !== editor.index && item.name === group.name)) {
+      setError(t('策略组名称不能重复，也不能与出站名称相同'))
+      return
+    }
+    if (!group.members.length) {
+      setError(t('请至少选择一个出站目标'))
+      return
+    }
+    if (!group.matches.length && !(group.rule_sets ?? []).length) {
+      setError(t('请至少选择一个规则集或填写一条自定义规则'))
+      return
+    }
+    const invalid = group.matches.find((match) => matchError(match))
+    if (invalid) {
+      setError(matchError(invalid) === 'ip' ? t('IP 网段格式无效，请使用 192.0.2.0/24 这样的格式') : t('域名格式无效，请检查：{rule}', { rule: invalid }))
+      return
+    }
+    const nextGroups = [...groups]
+    const previousName = editor.index === null ? '' : groups[editor.index].name
+    if (editor.index === null) nextGroups.push(group)
+    else nextGroups[editor.index] = group
+    setDraft({ ...draft, groups: nextGroups, final: draft.final === previousName ? group.name : draft.final })
+    setEditor(null)
+    setError('')
+    setMessage(t('规则已更新，请点击「保存分流草稿」'))
+  }
+
+  function updateDraft(next: Routing) {
+    setDraft(next)
+    setMessage('')
+    setError('')
   }
 
   function move(index: number, delta: number) {
     const next = [...groups]
     const [item] = next.splice(index, 1)
     next.splice(index + delta, 0, item)
-    setGroups(next)
-    if (openIndex === index) setOpenIndex(index + delta)
-    else if (openIndex === index + delta) setOpenIndex(index)
+    updateDraft({ ...draft, groups: next })
   }
 
   function remove(index: number) {
-    const removed = groups[index]
-    if (removed.name === fallback) setFallback('')
-    setGroups(groups.filter((_, groupIndex) => groupIndex !== index))
-    if (openIndex === index) setOpenIndex(null)
-    else if (openIndex !== null && openIndex > index) setOpenIndex(openIndex - 1)
-  }
-
-  function toggleMember(index: number, tag: string) {
-    const group = groups[index]
-    const selected = group.members.includes(tag)
-    edit(index, {
-      members: selected ? group.members.filter((member) => member !== tag) : [...group.members, tag],
+    const name = groups[index].name
+    setConfirm({
+      title: t('删除策略组「{name}」？', { name }),
+      message: t('删除只影响当前编辑内容，保存草稿后才会写入面板。'),
+      action: () => updateDraft({
+        groups: groups.filter((_, groupIndex) => groupIndex !== index),
+        final: draft.final === name ? '' : draft.final,
+      }),
     })
   }
 
-  function makePrimary(index: number, tag: string) {
-    const group = groups[index]
-    edit(index, { members: [tag, ...group.members.filter((member) => member !== tag)] })
+  function reset() {
+    setConfirm({
+      title: t('恢复默认分流？'),
+      message: t('这会清除当前编辑的所有策略组，并将未匹配流量设为直连。点击「保存分流草稿」后才会写入面板。'),
+      action: () => updateDraft({ groups: [], final: '' }),
+    })
   }
 
-  function toggleRuleSet(index: number, id: string) {
-    const current = groups[index].rule_sets ?? []
-    edit(index, {
-      rule_sets: current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+  function discard() {
+    setConfirm({
+      title: t('撤销本页未保存的修改？'),
+      message: t('将恢复为面板最近保存的分流草稿，不会丢弃其他模块的草稿。'),
+      action: () => {
+        dirtyRef.current = false
+        setDraft(clonePolicy(stateRef.current.routing))
+        setMessage('')
+        setError('')
+      },
     })
   }
 
   async function save() {
     setBusy(true)
-    setError(false)
+    setError('')
+    setMessage('')
     try {
-      const result = await postApi(
-        '/api/routing',
-        {
-          groups: groups.map((group) => ({
-            name: group.name.trim(),
-            members: group.members,
-            matches: group.matches.map((match) => match.trim()).filter(Boolean),
-            rule_sets: group.rule_sets ?? [],
-          })),
-          final: fallback.trim(),
-        },
-        state.csrf
-      )
-      if (!result.ok || !result.state) setError(true)
-      else ingest(result.state)
-    } catch {
-      setError(true)
+      const previousPolicyKey = JSON.stringify(stateRef.current.routing)
+      const result = await postApi('/api/routing', { ...clonePolicy(draft) }, stateRef.current.csrf)
+      if (!result.ok || !result.state) {
+        setError(result.code ? translateCode(lang, result.code, result.params) : t('保存失败，请稍后重试'))
+        return
+      }
+      if (JSON.stringify(stateRef.current.routing) !== previousPolicyKey) {
+        setMessage(t('分流已保存，但面板同时收到了其他更新，请核对最新草稿'))
+        return
+      }
+      ingest(result.state)
+      dirtyRef.current = false
+      setDraft(clonePolicy(result.state.routing))
+      setMessage(t('分流草稿已保存，还需点击顶部「应用配置」才会生效'))
+    } catch (cause) {
+      setError(cause instanceof ApiError
+        ? translateCode(lang, cause.code, cause.params)
+        : t('网络请求失败，请检查面板连接状态'))
     } finally {
       setBusy(false)
     }
   }
 
-  const fallbackOptions = [...targets, ...groups.map((group) => group.name.trim()).filter(Boolean)]
-  const presetName = (id: string) => {
-    const preset = presets.find((item) => item.id === id)
-    if (!preset) return id
-    return lang === 'en' ? preset.name_en : preset.name
-  }
+  const ruleSetCount = groups.reduce((total, group) => total + (group.rule_sets?.length ?? 0), 0)
+  const customCount = groups.reduce((total, group) => total + group.matches.filter(Boolean).length, 0)
+  const finalOptions = Array.from(new Set([
+    ...targets,
+    ...groups.map((group) => group.name).filter(Boolean),
+    ...(draft.final ? [draft.final] : []),
+  ]))
 
   return (
-    <fieldset disabled={busy} className="space-y-4 min-w-0">
-      {groups.length === 0 ? (
-        <section
-          className="rounded-2xl border border-dashed px-5 py-10 text-center space-y-3"
-          style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border-strong)' }}
-        >
-          <span
-            className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl border"
-            style={{ background: 'var(--sg-surface)', borderColor: 'var(--sg-border)', color: 'var(--sg-text-muted)' }}
-          >
-            <Layers size={19} />
-          </span>
-          <div>
-            <h3 className="text-sm font-bold">{t('还没有服务端分流策略组')}</h3>
-            <p className="text-xs max-w-lg mx-auto leading-relaxed mt-1" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('新建策略组后，可选择国内域名、国内 IP、广告拦截等常用规则集，也可单独填写域名和网段。')}
-            </p>
+    <div className="space-y-4">
+      <section className="sg-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="sg-routing-icon"><Route size={19} /></span>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold tracking-tight">{t('服务端分流')}</h2>
+              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('决定服务器收到的流量从哪个出口发出。规则从上到下匹配，命中后不再继续。')}
+              </p>
+            </div>
           </div>
-          <SgButton tone="primary" size="sm" icon={<Plus size={13} />} onClick={addGroup}>
-            {t('添加策略组')}
+          <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
+            {t('添加规则')}
           </SgButton>
-        </section>
-      ) : (
-        <div className="space-y-3">
-          {groups.map((group, index) => {
-            const open = openIndex === index
-            const selectedSets = group.rule_sets ?? []
-            const optionTags = Array.from(new Set([...targets, ...group.members]))
-            const primary = group.members[0] ?? ''
-            return (
-              <section
-                key={index}
-                className="sg-card overflow-hidden"
-                style={open ? { borderColor: 'var(--sg-accent-border, var(--sg-border-strong))' } : undefined}
-              >
-                <div className="p-4 sm:p-5 flex flex-wrap items-center gap-2.5">
-                  <span
-                    className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg px-2 text-[11px] font-bold tabular-nums border shrink-0"
-                    style={{
-                      background: 'var(--sg-surface-muted)',
-                      borderColor: 'var(--sg-border)',
-                      color: 'var(--sg-text-secondary)',
-                    }}
-                  >
-                    {index + 1}
-                  </span>
-                  <SgInput
-                    size="sm"
-                    className="min-w-0 max-w-sm flex-[1_1_12rem]"
-                    inputClassName="font-semibold"
-                    aria-label={t('策略组名称')}
-                    placeholder={t('策略组名称')}
-                    value={group.name}
-                    onChange={(event) => edit(index, { name: event.target.value })}
-                  />
-                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span className="sg-pill">{t('{n} 个出站', { n: group.members.length })}</span>
-                    {selectedSets.length > 0 && (
-                      <span className="sg-pill is-live">{t('{n} 个规则集', { n: selectedSets.length })}</span>
-                    )}
-                    <span className="sg-pill">{t('{n} 条自定义规则', { n: group.matches.filter(Boolean).length })}</span>
+        </div>
+        <div className="sg-routing-stats mt-4">
+          <span>{t('规则')} <strong>{groups.length}</strong></span>
+          <span>{t('规则集')} <strong>{ruleSetCount}</strong></span>
+          <span>{t('自定义规则')} <strong>{customCount}</strong></span>
+        </div>
+      </section>
+
+      {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
+      {error && !editor && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} /> <span>{error}</span></div>}
+
+      <section className="sg-card overflow-hidden">
+        <div className="sg-routing-section-header">
+          <div>
+            <h3>{t('匹配规则')}</h3>
+            <p>{t('数字越小，优先级越高')}</p>
+          </div>
+          {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
+        </div>
+        {groups.length === 0 ? (
+          <div className="px-5 py-10 text-center">
+            <Route size={24} className="mx-auto mb-3" style={{ color: 'var(--sg-text-muted)' }} />
+            <h3 className="text-sm font-bold">{t('还没有分流规则')}</h3>
+            <p className="text-xs mt-1.5 mb-4" style={{ color: 'var(--sg-text-muted)' }}>{t('所有流量将使用下方的默认出站')}</p>
+            <SgButton onClick={() => openEditor(null)} icon={<Plus size={14} />}>{t('添加第一条规则')}</SgButton>
+          </div>
+        ) : (
+          <div className="sg-routing-list">
+            {groups.map((group, index) => (
+              <div className="sg-routing-row" key={index}>
+                <div className="sg-routing-order" aria-label={t('优先级 {n}', { n: index + 1 })}>{index + 1}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm sg-wrap">{group.name || t('未命名规则')}</span>
+                    <span className="sg-routing-destination">
+                      <ChevronRight size={12} /> {targetLabel(group.members[0] ?? '')}
+                    </span>
                   </div>
-                  <div className="ms-auto flex items-center gap-1.5 shrink-0">
-                    <SgButton
-                      tone="secondary"
-                      size="sm"
-                      icon={open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                      aria-label={t('展开配置')}
-                      title={open ? t('收起配置') : t('展开配置')}
-                      aria-expanded={open}
-                      onClick={() => setOpenIndex(open ? null : index)}
-                    />
-                    <SgButton
-                      tone="secondary"
-                      size="sm"
-                      icon={<ChevronUp size={14} />}
-                      aria-label={t('上移策略组')}
-                      title={t('上移策略组')}
-                      disabled={!index}
-                      onClick={() => move(index, -1)}
-                    />
-                    <SgButton
-                      tone="secondary"
-                      size="sm"
-                      icon={<ChevronDown size={14} />}
-                      aria-label={t('下移策略组')}
-                      title={t('下移策略组')}
-                      disabled={index === groups.length - 1}
-                      onClick={() => move(index, 1)}
-                    />
-                    <SgButton
-                      tone="danger"
-                      size="sm"
-                      icon={<Trash2 size={13} />}
-                      aria-label={t('删除策略组')}
-                      onClick={() => remove(index)}
-                    />
+                  <div className="sg-routing-summary">
+                    {(group.rule_sets ?? []).length > 0 && (
+                      <span>{t('规则集：')} {(group.rule_sets ?? []).map(presetName).join('、')}</span>
+                    )}
+                    {group.matches.filter(Boolean).length > 0 && (
+                      <span>{t('自定义：')} {group.matches.filter(Boolean).join('、')}</span>
+                    )}
+                    <span>{t('可用出站：')} {group.members.map(targetLabel).join('、')}</span>
                   </div>
                 </div>
-
-                {open && (
-                  <div className="px-4 pb-4 sm:px-5 sm:pb-5 pt-4 border-t space-y-4" style={{ borderColor: 'var(--sg-border)' }}>
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                      <div className="xl:col-span-5 space-y-3 min-w-0">
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="text-xs font-semibold">{t('出站目标')}</span>
-                            <span className="text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>
-                              {t('首个勾选为默认出站')}
-                            </span>
-                          </div>
-                          <div
-                            className="rounded-xl border p-2.5 max-h-56 overflow-auto space-y-1.5"
-                            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-                          >
-                            {optionTags.map((tag) => {
-                              const order = group.members.indexOf(tag)
-                              const selected = order >= 0
-                              return (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={() => toggleMember(index, tag)}
-                                  className="w-full flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors"
-                                  style={
-                                    selected
-                                      ? {
-                                          background: 'var(--sg-surface)',
-                                          borderColor: 'var(--sg-accent)',
-                                          color: 'var(--sg-text)',
-                                        }
-                                      : {
-                                          background: 'transparent',
-                                          borderColor: 'var(--sg-border)',
-                                          color: 'var(--sg-text-secondary)',
-                                        }
-                                  }
-                                >
-                                  <span
-                                    className="inline-flex h-4 w-4 items-center justify-center rounded border shrink-0"
-                                    style={{
-                                      background: selected ? 'var(--sg-accent)' : 'var(--sg-surface)',
-                                      borderColor: selected ? 'var(--sg-accent)' : 'var(--sg-border-strong)',
-                                      color: '#fff',
-                                    }}
-                                  >
-                                    {selected && <Check size={11} />}
-                                  </span>
-                                  <span className="flex-1 min-w-0 break-all font-mono">{tag}</span>
-                                  {selected && (
-                                    <span
-                                      className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded"
-                                      style={{ background: 'var(--sg-accent-soft, var(--sg-surface-muted))' }}
-                                    >
-                                      #{order + 1}
-                                    </span>
-                                  )}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                        {group.members.length > 0 && (
-                          <SgSelect
-                            label={t('默认出站')}
-                            value={primary}
-                            onValueChange={(value) => makePrimary(index, value)}
-                            options={group.members.map((member) => ({
-                              value: member,
-                              label: member,
-                            }))}
-                          />
-                        )}
-                      </div>
-
-                      <div className="xl:col-span-7 space-y-4 min-w-0">
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="text-xs font-semibold">{t('常用 .srs 规则集')}</span>
-                            <span className="text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>
-                              {t('已选 {n} 个', { n: selectedSets.length })}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                            {presets.map((preset) => {
-                              const selected = selectedSets.includes(preset.id)
-                              return (
-                                <button
-                                  key={preset.id}
-                                  type="button"
-                                  title={preset.url}
-                                  aria-pressed={selected}
-                                  onClick={() => toggleRuleSet(index, preset.id)}
-                                  className="flex items-center gap-2 min-w-0 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors"
-                                  style={
-                                    selected
-                                      ? {
-                                          background: 'var(--sg-accent-soft, var(--sg-live-bg))',
-                                          borderColor: 'var(--sg-accent)',
-                                          color: 'var(--sg-text)',
-                                        }
-                                      : {
-                                          background: 'var(--sg-surface)',
-                                          borderColor: 'var(--sg-border)',
-                                          color: 'var(--sg-text-secondary)',
-                                        }
-                                  }
-                                >
-                                  <span
-                                    className="inline-flex h-4 w-4 items-center justify-center rounded border shrink-0"
-                                    style={{
-                                      background: selected ? 'var(--sg-accent)' : 'var(--sg-surface)',
-                                      borderColor: selected ? 'var(--sg-accent)' : 'var(--sg-border-strong)',
-                                      color: '#fff',
-                                    }}
-                                  >
-                                    {selected && <Check size={11} />}
-                                  </span>
-                                  <span className="truncate">{lang === 'en' ? preset.name_en : preset.name}</span>
-                                </button>
-                              )
-                            })}
-                          </div>
-                          <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                            {t('服务端规则集指向其维护的 GitHub 上游，由 sing-box 自动缓存并按天刷新；客户端订阅仍使用 SingGate 本地模板，不依赖 GitHub。')}
-                          </p>
-                          {selectedSets.length > 0 && (
-                            <div
-                              className="mt-2 rounded-xl border px-3 py-2 space-y-1.5 max-h-28 overflow-auto"
-                              style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-                            >
-                              {selectedSets.map((id) => {
-                                const preset = presets.find((item) => item.id === id)
-                                return (
-                                  <div key={id} className="text-[11px] leading-relaxed">
-                                    <div className="font-semibold">{presetName(id)}</div>
-                                    <div dir="ltr" className="font-mono break-all" style={{ color: 'var(--sg-text-muted)' }}>
-                                      {preset?.url || id}
-                                    </div>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold mb-1.5" htmlFor={`routing-matches-${index}`}>
-                            {t('自定义匹配规则')}
-                          </label>
-                          <textarea
-                            id={`routing-matches-${index}`}
-                            className="sg-input w-full font-mono text-xs p-3"
-                            rows={4}
-                            spellCheck={false}
-                            aria-label={t('自定义匹配规则')}
-                            placeholder={'example.org\n=app.example.net\n192.0.2.0/24'}
-                            value={group.matches.join('\n')}
-                            onChange={(event) => edit(index, { matches: event.target.value.split('\n') })}
-                          />
-                          <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                            {t('每行一个域名后缀、精确域名或 IP 网段。例如 example.org、=app.example.org、192.0.2.0/24。')}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
-            )
-          })}
-          <div>
-            <SgButton
-              tone="secondary"
-              size="sm"
-              disabled={groups.length >= 32}
-              onClick={addGroup}
-              icon={<Plus size={13} />}
-            >
-              {t('添加策略组')}
-            </SgButton>
+                <div className="sg-routing-actions">
+                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
+                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
+                  <SgButton size="sm" onClick={() => openEditor(index)} disabled={busy} icon={<Pencil size={13} />}>{t('编辑')}</SgButton>
+                  <SgButton size="sm" tone="danger" onClick={() => remove(index)} disabled={busy} icon={<Trash2 size={13} />} aria-label={t('删除规则')} title={t('删除规则')} />
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+      </section>
 
-      <section className="sg-card p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section className="sg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <SgSelect
-            label={t('未匹配流量的默认去向')}
-            value={fallback}
-            onValueChange={setFallback}
-            options={[
-              { value: '', label: t('默认直连') },
-              ...Array.from(new Set(fallbackOptions)).map((member) => ({
-                value: member,
-                label: member,
-              })),
-            ]}
+            id="routing-final"
+            className="w-full lg:max-w-sm"
+            label={t('默认出站（未命中任何规则时）')}
+            value={draft.final ?? ''}
+            onValueChange={(value) => updateDraft({ ...draft, final: value })}
+            options={[{ value: '', label: t('直连') }, ...finalOptions.map((tag) => ({ value: tag, label: targetLabel(tag) }))]}
           />
-          <div className="ms-auto flex items-center gap-2 flex-wrap">
-            <SgButton
-              tone="secondary"
-              size="sm"
-              icon={<RotateCcw size={13} />}
-              onClick={() => {
-                setGroups([])
-                setFallback('')
-                setOpenIndex(null)
-              }}
-            >
-              {t('恢复默认分流')}
-            </SgButton>
-            <SgButton
-              tone="primary"
-              size="sm"
-              onClick={() => void save()}
-              icon={busy ? <Spinner size={13} /> : <Save size={13} />}
-            >
+          <div className="flex items-center gap-2 flex-wrap">
+            <SgButton onClick={reset} disabled={busy} icon={<RotateCcw size={13} />}>{t('恢复默认分流')}</SgButton>
+            {dirty && <SgButton onClick={discard} disabled={busy} icon={<X size={13} />}>{t('撤销修改')}</SgButton>}
+            <SgButton tone="primary" onClick={() => void save()} disabled={busy || !dirty} icon={busy ? <Spinner size={13} /> : <Save size={13} />}>
               {busy ? t('保存中…') : t('保存分流草稿')}
             </SgButton>
           </div>
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="flex items-center gap-2 text-xs rounded-xl border px-3 py-2"
-            style={{
-              background: 'var(--sg-danger-bg)',
-              borderColor: 'var(--sg-danger-border)',
-              color: 'var(--sg-danger)',
-            }}
-          >
-            <AlertCircle size={14} />
-            {t('保存失败，请检查组名、出站和匹配规则。')}
-          </p>
-        )}
+        <p className="flex items-start gap-1.5 mt-3 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+          <Info size={13} className="shrink-0 mt-0.5" />
+          {t('这里保存的是草稿。确认无误后，还需点击页面顶部的「应用配置」才会重载服务端。客户端订阅始终使用固定的 ACL4SSR 模板。')}
+        </p>
       </section>
-    </fieldset>
+
+      {editor && (
+        <RuleEditor
+          editor={editor}
+          setEditor={setEditor}
+          targets={targets}
+          presets={presets}
+          lang={lang}
+          t={t}
+          targetLabel={targetLabel}
+          presetName={presetName}
+          error={error}
+          setError={setError}
+          onSubmit={commitEditor}
+          onClose={requestCloseEditor}
+        />
+      )}
+
+      <Modal open={!!confirm} title={confirm?.title ?? ''} closeLabel={t('关闭')} onClose={() => setConfirm(null)}>
+        <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>{confirm?.message}</p>
+        <div className="flex justify-end gap-2 mt-6">
+          <SgButton onClick={() => setConfirm(null)}>{t('取消')}</SgButton>
+          <SgButton tone="danger" data-autofocus onClick={() => { const action = confirm?.action; setConfirm(null); action?.() }}>{t('确认')}</SgButton>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
+interface RuleEditorProps {
+  editor: EditorState
+  setEditor: (editor: EditorState) => void
+  targets: string[]
+  presets: NonNullable<ClientState['rule_set_presets']>
+  lang: LangCode
+  t: Props['t']
+  targetLabel: (tag: string) => string
+  presetName: (id: string) => string
+  error: string
+  setError: (error: string) => void
+  onSubmit: (event: FormEvent) => void
+  onClose: () => void
+}
+
+function RuleEditor({
+  editor, setEditor, targets, presets, lang, t, targetLabel, presetName, error, setError, onSubmit, onClose,
+}: RuleEditorProps) {
+  const [search, setSearch] = useState('')
+  const group = editor.group
+  const selectedSets = group.rule_sets ?? []
+  const query = search.trim().toLocaleLowerCase()
+  const visiblePresets = presets.filter((preset) => !query || `${preset.name} ${preset.name_en} ${preset.id}`.toLocaleLowerCase().includes(query))
+  const options = Array.from(new Set([...targets, ...group.members]))
+  const matches = group.matches.join('\n')
+  const invalidMatch = group.matches.map((match) => ({ match, kind: matchError(match) })).find((item) => item.kind)
+
+  function patch(next: Partial<RouteGroup>) {
+    setEditor({ ...editor, group: { ...group, ...next } })
+    setError('')
+  }
+
+  function toggleMember(tag: string) {
+    const members = group.members.includes(tag)
+      ? group.members.filter((member) => member !== tag)
+      : [...group.members, tag]
+    patch({ members })
+  }
+
+  function makePrimary(tag: string) {
+    patch({ members: [tag, ...group.members.filter((member) => member !== tag)] })
+  }
+
+  function toggleSet(id: string) {
+    patch({ rule_sets: selectedSets.includes(id) ? selectedSets.filter((item) => item !== id) : [...selectedSets, id] })
+  }
+
+  return (
+    <Modal
+      open
+      title={editor.index === null ? t('添加分流规则') : t('编辑分流规则')}
+      subtitle={t('先设置匹配条件，再选择满足条件时使用的出站。')}
+      closeLabel={t('关闭')}
+      maxWidth="max-w-2xl"
+      onClose={onClose}
+    >
+      <form onSubmit={onSubmit}>
+        <fieldset className="space-y-5 min-w-0">
+          <section>
+            <h4 className="sg-routing-form-title"><span>1</span>{t('基本信息')}</h4>
+            <SgInput
+              data-autofocus
+              aria-label={t('规则名称')}
+              placeholder={t('例如：国内直连、海外服务')}
+              value={group.name}
+              onChange={(event) => patch({ name: event.target.value })}
+              maxLength={128}
+            />
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h4 className="sg-routing-form-title"><span>2</span>{t('匹配条件')}</h4>
+              <span className="text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>{t('同一规则的多个条件按“或”匹配')}</span>
+            </div>
+            <div className="sg-routing-form-block">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="text-xs font-semibold" htmlFor="routing-set-search">{t('常用 .srs 规则集')}</label>
+                <span className="text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>{t('已选 {n} 个', { n: selectedSets.length })}</span>
+              </div>
+              {selectedSets.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2.5">
+                  {selectedSets.map((id) => (
+                    <button type="button" key={id} className="sg-routing-selected" onClick={() => toggleSet(id)} title={t('点击移除')}>
+                      {presetName(id)} <X size={12} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <SgInput
+                id="routing-set-search"
+                size="sm"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t('搜索规则集名称')}
+                start={<Search size={14} />}
+                end={search ? <button type="button" onClick={() => setSearch('')} aria-label={t('清除搜索')} className="sg-routing-clear"><X size={14} /></button> : undefined}
+              />
+              <div className="sg-routing-set-grid mt-2">
+                {visiblePresets.map((preset) => (
+                  <label key={preset.id} className={`sg-routing-check ${selectedSets.includes(preset.id) ? 'is-selected' : ''}`} title={preset.url}>
+                    <input type="checkbox" checked={selectedSets.includes(preset.id)} onChange={() => toggleSet(preset.id)} />
+                    <span className="min-w-0 truncate">{lang === 'en' ? preset.name_en : preset.name}</span>
+                  </label>
+                ))}
+                {!visiblePresets.length && <p className="col-span-full py-3 text-center text-xs" style={{ color: 'var(--sg-text-muted)' }}>{t('没有匹配的规则集')}</p>}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>{t('服务端规则集由 sing-box 从维护者的 GitHub 下载并缓存；客户端订阅不依赖 GitHub。')}</p>
+            </div>
+
+            <div className="mt-4">
+              <label className="block text-xs font-semibold mb-1.5" htmlFor="routing-custom-matches">{t('自定义域名 / IP 网段')}</label>
+              <textarea
+                id="routing-custom-matches"
+                className="sg-input w-full font-mono text-xs p-3"
+                rows={4}
+                spellCheck={false}
+                placeholder={'example.org\n=app.example.net\n192.0.2.0/24'}
+                value={matches}
+                onChange={(event) => patch({ matches: event.target.value.split('\n') })}
+                aria-invalid={!!invalidMatch}
+                aria-describedby="routing-custom-help"
+              />
+              <p id="routing-custom-help" className="mt-1.5 text-[11px] leading-relaxed" style={{ color: invalidMatch ? 'var(--sg-danger)' : 'var(--sg-text-muted)' }}>
+                {invalidMatch
+                  ? invalidMatch.kind === 'ip' ? t('IP 网段格式无效，请使用 192.0.2.0/24 这样的格式') : t('域名格式无效，请检查：{rule}', { rule: invalidMatch.match })
+                  : t('每行一条。example.org 匹配域名及其子域名；=example.org 只匹配精确域名；IP 请填写网段。')}
+              </p>
+            </div>
+          </section>
+
+          <section>
+            <h4 className="sg-routing-form-title"><span>3</span>{t('出站选择')}</h4>
+            <div className="sg-routing-form-block">
+              <p className="text-[11px] mb-2" style={{ color: 'var(--sg-text-muted)' }}>{t('勾选一个或多个可用出口，默认出站必须包含在其中。')}</p>
+              <div className="sg-routing-target-grid">
+                {options.map((tag) => (
+                  <label key={tag} className={`sg-routing-check ${group.members.includes(tag) ? 'is-selected' : ''}`}>
+                    <input type="checkbox" checked={group.members.includes(tag)} onChange={() => toggleMember(tag)} />
+                    <span className="min-w-0 break-all">{targetLabel(tag)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <SgSelect
+              id="routing-primary"
+              className="mt-3"
+              label={t('默认出站')}
+              value={group.members[0] ?? ''}
+              onValueChange={makePrimary}
+              options={group.members.length
+                ? group.members.map((tag) => ({ value: tag, label: targetLabel(tag) }))
+                : [{ value: '', label: t('请先选择出站目标') }]}
+            />
+          </section>
+        </fieldset>
+        {error && <div role="alert" className="sg-routing-notice is-error mt-4"><AlertCircle size={16} /><span>{error}</span></div>}
+        <div className="sg-routing-modal-footer">
+          <span className="sg-routing-modal-hint text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>{t('保存规则后，仍需保存分流草稿')}</span>
+          <div className="flex gap-2 shrink-0">
+            <SgButton onClick={onClose}>{t('取消')}</SgButton>
+            <SgButton type="submit" tone="primary" icon={<Check size={14} />}>{editor.index === null ? t('添加规则') : t('保存规则')}</SgButton>
+          </div>
+        </div>
+      </form>
+    </Modal>
   )
 }

@@ -103,6 +103,7 @@ type recentAddEntry struct {
 type Server struct {
 	cluster     clusterState
 	fetchSource func(context.Context, string) (string, error)
+	sourceHTTP  *http.Client
 	paths       config.Paths
 	distFS      fs.FS
 	ops         CoreOps
@@ -178,6 +179,7 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 
 	s := &Server{
 		fetchSource: fetchSubscription,
+		sourceHTTP:  sourceSubscriptionClient(),
 		paths:       p,
 		distFS:      distFS,
 		ops:         co,
@@ -202,8 +204,8 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /cluster-login", s.handleClusterLogin)
-	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		s.mux.HandleFunc(m+" /clash-api/", s.handleClashAPIProxy)
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+		s.mux.HandleFunc(method+" /clash-api/", s.requireAuth(false, s.handleClashAPIProxy))
 	}
 	s.mux.HandleFunc("GET /sub/{token}/{file}", s.handleSubscription)
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
@@ -251,11 +253,11 @@ func (s *Server) registerRoutes() {
 
 	// Static assets + SPA fallback
 	s.mux.HandleFunc("GET /rule-sets/{name}", s.handleRuleSet)
-	s.mux.HandleFunc("GET /dashboard", s.handleDashboardRedirect)
-	s.mux.HandleFunc("GET /dashboard/", s.handleDashboardProxy)
+	s.mux.HandleFunc("GET /dashboard", s.requireAuth(false, s.handleDashboardRedirect))
+	s.mux.HandleFunc("GET /dashboard/", s.requireAuth(false, s.handleDashboardProxy))
 	s.mux.HandleFunc("GET /dashboard-launch", s.requireAuth(false, s.handleDashboardLaunch))
 	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		s.mux.HandleFunc(m+" /singbox-api/", s.handleSingBoxAPIProxy)
+		s.mux.HandleFunc(m+" /singbox-api/", s.requireAuth(false, s.handleSingBoxAPIProxy))
 	}
 	s.mux.HandleFunc("GET /", s.handleStaticOrSPA)
 }

@@ -48,6 +48,7 @@ const (
 	CodeCustomLocked       = "custom_locked"
 	CodeInvalidRouting     = "invalid_routing"
 	CodeInvalidImport      = "invalid_import"
+	CodeSourceFetchFailed  = "source_fetch_failed"
 	CodeInternalError      = "internal_error"
 
 	// Certificate management codes (v0.02)
@@ -148,6 +149,7 @@ var AllMessageCodes = []string{
 	CodeCustomInvalid, CodeCustomRestore, CodeCustomLocked,
 	CodeInvalidRouting,
 	CodeInvalidImport,
+	CodeSourceFetchFailed,
 	CodeInternalError,
 	CodeCertTaskRunning,
 	CodeCertTaskStarted,

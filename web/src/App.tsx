@@ -41,20 +41,10 @@ import type {
 import { AddNodeModal, type AddNodePayload } from './components/AddNodeModal'
 import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
-import { LiquidBackdrop } from './components/LiquidBackdrop'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
 import { Toast, type ToastState } from './components/Toast'
-import { GlassActionButton } from '@/components/liquid-glass'
-import {
-  GlassDropdownMenu,
-  GlassDropdownMenuContent,
-  GlassDropdownMenuItem,
-  GlassDropdownMenuTrigger,
-} from '@/components/liquid-glass/glass-dropdown-menu'
-import { GlassToaster, toast as glassToast } from '@/components/liquid-glass/glass-toast'
-import { ThemeModeProvider, useLiquidTheme } from '@/lib/theme-context'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
@@ -109,7 +99,6 @@ function LanguageMenu({
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
-  const liquid = useLiquidTheme()
 
   useEffect(() => {
     if (!open) return
@@ -126,33 +115,6 @@ function LanguageMenu({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
-
-  if (liquid) {
-    return (
-      <GlassDropdownMenu>
-        <GlassDropdownMenuTrigger aria-label={t('语言')} className="px-4">
-          <Languages size={14} />
-          <span>{lang === 'zh' ? '中文' : 'English'}</span>
-          <ChevronDown size={12} className="opacity-70" />
-        </GlassDropdownMenuTrigger>
-        <GlassDropdownMenuContent align="end" sideOffset={10}>
-          {([
-            ['zh', '中文'],
-            ['en', 'English'],
-          ] as const).map(([code, label]) => (
-            <GlassDropdownMenuItem
-              key={code}
-              onSelect={() => onChange(code)}
-              className="justify-between"
-            >
-              <span>{label}</span>
-              {lang === code && <Check size={14} />}
-            </GlassDropdownMenuItem>
-          ))}
-        </GlassDropdownMenuContent>
-      </GlassDropdownMenu>
-    )
-  }
 
   return (
     <div ref={rootRef} className="sg-lang">
@@ -197,7 +159,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.27')
+  const [metaVersion, setMetaVersion] = useState('0.28')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -209,6 +171,9 @@ export function App() {
   const [upgrading, setUpgrading] = useState(false)
   const upgradingRef = useRef(false)
   const resumeCheckedRef = useRef(false)
+  const unsavedGuardRef = useRef<(() => boolean) | null>(null)
+  const activeTabRef = useRef(activeTab)
+  activeTabRef.current = activeTab
 
   // Login form state
   const [loginUser, setLoginUser] = useState('admin')
@@ -273,18 +238,10 @@ export function App() {
     (msg: string, ok = true, detail = '') => {
       if (!msg) return
       const cleanDetail = ok ? '' : detail
-      if (theme === 'liquid') {
-        const show = ok ? glassToast.success : glassToast.error
-        show(msg, {
-          description: cleanDetail || undefined,
-          duration: cleanDetail ? 12000 : 4200,
-        })
-        return
-      }
       setToast({ show: true, ok, msg, detail: cleanDetail, detailOpen: false })
       armToastTimer(cleanDetail ? 12000 : 4200)
     },
-    [armToastTimer, theme]
+    [armToastTimer]
   )
 
   const customServerEnabled = !!(
@@ -335,7 +292,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.27')
+        setMetaVersion(sess.version || '0.28')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -366,6 +323,10 @@ export function App() {
   useEffect(() => {
     const onPop = () => {
       const next = tabFromPath(window.location.pathname)
+      if (next !== activeTabRef.current && unsavedGuardRef.current && !unsavedGuardRef.current()) {
+        window.history.pushState(null, '', TAB_PATHS[activeTabRef.current])
+        return
+      }
       const locked = tabLockedMessage(next)
       if (locked) {
         setActiveTab('home')
@@ -416,23 +377,31 @@ export function App() {
     }
   }, [authed, ingestState, showToast, tCode])
 
+  const navigateTab = useCallback((tab: TabKey) => {
+    setActiveTab(tab)
+    const target = TAB_PATHS[tab]
+    if (window.location.pathname !== target) window.history.pushState(null, '', target)
+  }, [])
+
   const selectTab = useCallback((tab: TabKey) => {
+    if (tab !== activeTabRef.current && unsavedGuardRef.current && !unsavedGuardRef.current()) return
     const locked = tabLockedMessage(tab)
     if (locked) {
       showToast(locked, false)
       return
     }
-    setActiveTab(tab)
-    const target = TAB_PATHS[tab]
-    if (window.location.pathname !== target) {
-      window.history.pushState(null, '', target)
-    }
-  }, [showToast, tabLockedMessage])
+    navigateTab(tab)
+  }, [navigateTab, showToast, tabLockedMessage])
+
+  const registerUnsavedGuard = useCallback((guard: (() => boolean) | null) => {
+    unsavedGuardRef.current = guard
+  }, [])
 
   useEffect(() => {
     if (!authed || !state) return
     const locked = tabLockedMessage(activeTab)
     if (!locked) return
+    if (unsavedGuardRef.current && !unsavedGuardRef.current()) return
     setActiveTab('home')
     window.history.replaceState(null, '', '/')
     showToast(locked, false)
@@ -687,8 +656,9 @@ export function App() {
     if (state.updates?.upgrading) void trackUpgrade(state.version)
   }, [authed, state, trackUpgrade])
 
-  const submitLogin = async (): Promise<boolean> => {
-    if (loginBusy) return false
+  const handleLogin = async (e: FormEvent) => {
+    e.preventDefault()
+    if (loginBusy) return
     setLoginBusy(true)
     setLoginError('')
     try {
@@ -700,10 +670,8 @@ export function App() {
         if (window.location.pathname === '/login') {
           window.history.replaceState(null, '', '/')
         }
-        return true
       } else {
         setLoginError(tCode(res.code || 'invalid_credentials', res.params))
-        return false
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -711,15 +679,9 @@ export function App() {
       } else {
         setLoginError(t('网络请求失败，请检查面板连接状态'))
       }
-      return false
     } finally {
       setLoginBusy(false)
     }
-  }
-
-  const handleLogin = async (e: FormEvent) => {
-    e.preventDefault()
-    await submitLogin()
   }
 
   const handleLogout = async () => {
@@ -880,14 +842,12 @@ export function App() {
   // Login view
   if (!authed || !state) {
     return (
-      <ThemeModeProvider mode={theme}>
-        {theme === 'liquid' && <LiquidBackdrop />}
-        <div className="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="sg-card liquid-login-card w-full max-w-[400px] p-6 sm:p-8"
+          className="sg-card w-full max-w-[400px] p-6 sm:p-8"
         >
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -983,30 +943,10 @@ export function App() {
               </div>
             </div>
 
-            {theme === 'liquid' ? (
-              <>
-                <GlassActionButton
-                  className="mt-1 w-full bg-[#007aff] text-white"
-                  material="tinted"
-                  size="lg"
-                  onAction={async () => {
-                    const ok = await submitLogin()
-                    if (!ok) throw new Error('login failed')
-                  }}
-                  pendingLabel={t('登录中…')}
-                  successLabel={t('登录成功')}
-                  errorLabel={t('登录失败，请重试')}
-                >
-                  {t('登录')}
-                </GlassActionButton>
-                <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
-              </>
-            ) : (
-              <button type="submit" disabled={loginBusy} className="sg-btn-primary w-full h-10 text-sm mt-1">
-                {loginBusy && <Spinner size={14} />}
-                {loginBusy ? t('登录中…') : t('登 录')}
-              </button>
-            )}
+            <button type="submit" disabled={loginBusy} className="sg-btn-primary w-full h-10 text-sm mt-1">
+              {loginBusy && <Spinner size={14} />}
+              {loginBusy ? t('登录中…') : t('登 录')}
+            </button>
           </form>
 
           {metaCoreVer && (
@@ -1022,14 +962,7 @@ export function App() {
           onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
           onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
         />
-        </div>
-        {theme === 'liquid' && (
-          <GlassToaster
-            title="SingGate"
-            labels={{ less: t('收起'), clear: t('清空') }}
-          />
-        )}
-      </ThemeModeProvider>
+      </div>
     )
   }
 
@@ -1046,9 +979,7 @@ export function App() {
     : ''
 
   return (
-    <ThemeModeProvider mode={theme}>
-      {theme === 'liquid' && <LiquidBackdrop />}
-      <div className="sg-shell relative z-10 min-h-screen flex">
+    <div className="sg-shell min-h-screen flex">
       <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
         <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
           <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl object-cover" alt="" />
@@ -1100,36 +1031,16 @@ export function App() {
             </div>
 
             <div className="sg-actions justify-end">
-              {theme === 'liquid' && state.pending_count > 0 ? (
-                <GlassActionButton
-                  material="tinted"
-                  size="md"
-                  className="bg-[#007aff] text-white"
-                  icon={<Sparkles size={13} />}
-                  disabled={state.custom_active || busyKey === '/api/apply'}
-                  onAction={async () => {
-                    const ok = await runMutation('/api/apply', {}, '/api/apply')
-                    if (!ok) throw new Error('apply failed')
-                  }}
-                  pendingLabel={t('应用中…')}
-                  successLabel={t('已应用')}
-                  errorLabel={t('应用失败')}
-                  resetAfter={1200}
-                >
-                  <span>{t('应用配置')}</span>
-                  <span className="sg-count">{state.pending_count}</span>
-                </GlassActionButton>
-              ) : (
-                <SgButton
-                  tone="primary"
-                  size="md"
-                  icon={busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
-                  disabled={state.custom_active || busyKey === '/api/apply'}
-                  onClick={handleApply}
-                >
-                  {busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}
-                </SgButton>
-              )}
+              <SgButton
+                tone="primary"
+                size="md"
+                icon={busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
+                disabled={state.custom_active || busyKey === '/api/apply'}
+                onClick={handleApply}
+              >
+                {busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}
+                {state.pending_count > 0 && <span className="sg-count">{state.pending_count}</span>}
+              </SgButton>
 
               <SgButton
                 tone={panelHasUpdate ? 'primary' : 'secondary'}
@@ -1413,7 +1324,7 @@ export function App() {
               {customServerEnabled && activeTab === 'advanced' && (
                 <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
-              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} />}
+              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} />}
               {!state.custom_active && activeTab === 'outbounds' && (
                 <ExitsPage
                   key="outbounds"
@@ -1528,13 +1439,6 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-        {theme === 'liquid' && (
-          <GlassToaster
-            title="SingGate"
-            labels={{ less: t('收起'), clear: t('清空') }}
-          />
-        )}
-      </div>
-    </ThemeModeProvider>
+    </div>
   )
 }

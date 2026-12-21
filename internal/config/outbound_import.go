@@ -33,6 +33,10 @@ func decodeJSONNumberMap(data []byte) (map[string]any, error) {
 	if err := decoder.Decode(&value); err != nil || value == nil {
 		return nil, ErrImport
 	}
+	nodes := 0
+	if !outboundMapSafe(value, 0, &nodes) {
+		return nil, ErrImport
+	}
 	return value, nil
 }
 
@@ -40,7 +44,7 @@ func outboundMapSafe(value any, depth int, nodes *int) bool {
 	if depth > 10 || *nodes > 4096 {
 		return false
 	}
-	*nodes++
+	*nodes = *nodes + 1
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, item := range typed {

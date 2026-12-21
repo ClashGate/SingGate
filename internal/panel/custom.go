@@ -156,13 +156,17 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	switch req.Action {
 	case "read":
 		st, err := config.LoadState(s.paths)
-		if err != nil || (!st.Settings.CustomServerEnabled && !st.CustomActive()) {
+		if err != nil {
 			reject(CodeCustomLocked)
 			return
 		}
 		view, e := s.readCustom()
 		if e != nil {
 			reject(CodeCustomInvalid)
+			return
+		}
+		if !st.Settings.CustomServerEnabled && !st.CustomActive() {
+			reject(CodeCustomLocked)
 			return
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})

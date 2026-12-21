@@ -11,7 +11,7 @@ export type ProtocolKind =
   | 'shadowsocks'
   | 'mixed'
 export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'nodes' | 'certs' | 'settings' | 'about'
-export type ThemeMode = 'default' | 'dark' | 'liquid'
+export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
 export interface PublicSettings {
@@ -21,7 +21,6 @@ export interface PublicSettings {
   tls_env: 'production' | 'staging'
   panel_port: number
   has_cf_token?: boolean
-  cf_token?: string
   auto_update?: boolean
   mcp_enabled?: boolean
   mcp_token?: string

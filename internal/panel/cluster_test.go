@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestPeerPairing(t *testing.T) {
 	}
 	for _, s := range []*Server{a, b} {
 		fi, e := os.Stat(s.peerPath())
-		if e != nil || fi.Mode().Perm() != 0600 {
+		if e != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0600 {
 			t.Fatal("peer permissions")
 		}
 		state, _ := os.ReadFile(s.paths.StateJSON)

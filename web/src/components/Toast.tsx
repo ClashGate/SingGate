@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
-import { useLiquidTheme } from '@/lib/theme-context'
 
 export interface ToastState {
   show: boolean
@@ -19,9 +18,6 @@ interface ToastProps {
 }
 
 export function Toast({ toast, t, onToggleDetail, onClose }: ToastProps) {
-  const liquid = useLiquidTheme()
-  if (liquid) return null
-
   return createPortal(
     <AnimatePresence>
       {toast.show && (
