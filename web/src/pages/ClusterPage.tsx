@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 import { postApi } from '../lib/api'
-import type { ClusterMemberView, ClusterView } from '../lib/types'
+import type { ClusterMemberView, ClusterNodeSummary, ClusterView } from '../lib/types'
 
 type Action =
   | 'grant-inventory'
   | 'revoke-inventory'
   | 'inventory'
+  | 'import-node'
+  | 'unimport-node'
+  | 'open'
+  | 'upgrade'
   | 'invite'
   | 'join'
   | 'cancel'
@@ -26,6 +30,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
   const [issued, setIssued] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<{ action: Action; target: string }>()
@@ -48,9 +53,10 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     return () => window.clearTimeout(timer)
   }, [view?.pending?.expires])
 
-  async function run(action: Action, targetOrigin = '') {
+  async function run(action: Action, targetOrigin = '', extra?: { node?: ClusterNodeSummary; node_name?: string }) {
     const target = targetOrigin || origin.trim()
     setBusy(true)
+    setNotice('')
     if (target && (action === 'inventory' || action === 'remove' || action === 'leave')) {
       setSnapshots(prev => {
         const next = { ...prev }
@@ -69,6 +75,8 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
         action,
         origin: target,
         invitation: action === 'join' ? code.trim() : undefined,
+        node: extra?.node,
+        node_name: extra?.node_name,
       }, csrf, 15000)
       if (!response.ok || !response.cluster) {
         setFailed(true)
@@ -95,6 +103,12 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
       if (action === 'invite') setIssued(response.invitation ?? '')
       else if (cluster.pending?.status !== 'redeem') setIssued('')
       if (action === 'invite' || action === 'join') setOrigin('')
+      if (action === 'open' && response.url) {
+        window.open(response.url, '_blank', 'noopener,noreferrer')
+      }
+      if (action === 'upgrade') {
+        setNotice(t('已向成员发送升级指令，稍后可刷新健康状态确认新版本。'))
+      }
     } catch {
       setFailed(true)
     } finally {
@@ -103,7 +117,13 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     }
   }
 
+  function copyLink(uri: string) {
+    navigator.clipboard?.writeText(uri).then(() => setNotice(t('已复制分享链接'))).catch(() => {})
+  }
+
   const members = view?.members ?? []
+  const imported = view?.imported ?? []
+  const importedSet = new Set(imported.map(i => `${i.origin}\n${i.node_name}`))
   const pending = view?.pending
   const time = (seconds?: number) => seconds ? new Date(seconds * 1000).toLocaleString() : '—'
 
@@ -190,6 +210,8 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
           </div>
         )}
 
+        {notice && <p role="status" className="text-sm">{notice}</p>}
+
         {failed && (
           <p role="alert" className="text-sm flex flex-wrap items-center gap-2">
             <span>{t('操作失败，请检查 HTTPS 地址、邀请和配对状态。')}</span>
@@ -197,6 +219,40 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
           </p>
         )}
       </section>
+
+      {imported.length > 0 && (
+        <section className="sg-card p-5 space-y-3 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold text-sm">{t('已导入订阅的成员节点')}</h3>
+            <span className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>{imported.length}</span>
+          </div>
+          <div className="space-y-2">
+            {imported.map(item => (
+              <div key={`${item.origin}:${item.node_name}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <strong className="break-all">{item.tag}</strong>
+                  <span className="font-mono text-xs">{item.protocol}</span>
+                  <span className="text-xs break-all" style={{ color: 'var(--sg-text-secondary)' }}>{item.origin}</span>
+                </div>
+                <div className="flex gap-2">
+                  {item.share_uri && (
+                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(item.share_uri!)}>
+                      {t('复制链接')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="sg-btn-secondary sg-btn-sm"
+                    onClick={() => run('unimport-node', item.origin, { node_name: item.node_name })}
+                  >
+                    {t('移出订阅')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {members.length === 0 && view && (
         <section className="sg-card p-5 text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
@@ -222,21 +278,26 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                   {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
                 </p>
               </div>
-              <a
-                className="sg-btn-secondary"
-                href={member.origin + '/login'}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-              >
-                {t('打开对方登录页')}
-              </a>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="sg-btn-primary" onClick={() => run('open', member.origin)}>
+                  {t('免密打开面板')}
+                </button>
+                <a
+                  className="sg-btn-secondary"
+                  href={member.origin + '/login'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
+                >
+                  {t('打开对方登录页')}
+                </a>
+              </div>
             </div>
 
             <div className="space-y-3 pt-1">
               <h3 className="font-semibold text-sm">{t('成员节点清单')}</h3>
               <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('仅显示已应用节点的名称、协议和监听状态。每次手动刷新获取快照。')}
+                {t('每次手动刷新获取成员已应用节点快照，可复制链接或导入本机订阅。')}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="sg-btn-primary" onClick={() => run('inventory', member.origin)}>
@@ -266,16 +327,47 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 {inventory === 'ok' && !nodes?.length && t('对方暂无已应用节点')}
               </div>
               {nodes && nodes.length > 0 && (
-                <div className="space-y-1.5">
-                  {nodes.map(node => (
-                    <div key={node.name} className="flex flex-wrap items-center gap-3 text-sm">
-                      <strong className="break-all">{node.name}</strong>
-                      <span className="font-mono text-xs">{node.protocol}</span>
-                      <span className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                        {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
-                      </span>
-                    </div>
-                  ))}
+                <div className="space-y-2">
+                  {nodes.map(node => {
+                    const isImported = importedSet.has(`${member.origin}\n${node.name}`)
+                    return (
+                      <div key={node.name} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <div className="flex flex-wrap items-center gap-3 min-w-0">
+                          <strong className="break-all">{node.name}</strong>
+                          <span className="font-mono text-xs">{node.protocol}</span>
+                          <span className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
+                            {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {node.share_uri && (
+                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
+                              {t('复制链接')}
+                            </button>
+                          )}
+                          {node.outbounds && node.outbounds.length > 0 && (
+                            isImported ? (
+                              <button
+                                type="button"
+                                className="sg-btn-secondary sg-btn-sm"
+                                onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
+                              >
+                                {t('移出订阅')}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="sg-btn-primary sg-btn-sm"
+                                onClick={() => run('import-node', member.origin, { node })}
+                              >
+                                {t('加入订阅')}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -287,6 +379,13 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="sg-btn-primary" onClick={() => run('check', member.origin)}>
                   {t('检查成员健康状态')}
+                </button>
+                <button
+                  type="button"
+                  className="sg-btn-secondary"
+                  onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
+                >
+                  {t('远程升级')}
                 </button>
                 <button
                   type="button"
@@ -310,7 +409,9 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 <p className="break-all text-sm">
                   {memberConfirm.action === 'grant-inventory'
                     ? t('允许此面板读取本机节点名称、协议和监听状态？')
-                    : t('确认立即撤销授权？')}{' '}
+                    : memberConfirm.action === 'upgrade'
+                      ? t('确认远程升级此成员的面板与内核？')
+                      : t('确认立即撤销授权？')}{' '}
                   {memberConfirm.target}
                 </p>
                 <div className="flex gap-2 flex-wrap">

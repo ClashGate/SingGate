@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.11 one-click installer
+# SingGate v0.12 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.11"
+SG_VERSION="0.12"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"

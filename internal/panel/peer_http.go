@@ -115,6 +115,7 @@ func peerDial(settings config.Settings) func(context.Context, string, string) (n
 type peerMessage struct {
 	Nodes   *[]nodeSummary `json:"nodes,omitempty"`
 	Key     string         `json:"key,omitempty"`
+	Token   string         `json:"token,omitempty"`
 	Version string         `json:"version,omitempty"`
 }
 
@@ -165,14 +166,15 @@ func (s *Server) callPeer(ctx context.Context, origin, action, token, key string
 		return empty, errPeer
 	}
 	if action == "inventory" {
-		raw, e := io.ReadAll(io.LimitReader(resp.Body, 65537))
-		if e != nil || len(raw) > 65536 {
+		const maxInventoryBytes = 512 * 1024
+		raw, e := io.ReadAll(io.LimitReader(resp.Body, maxInventoryBytes+1))
+		if e != nil || len(raw) > maxInventoryBytes {
 			return empty, errIncompatible
 		}
 		var reply peerMessage
 		d := json.NewDecoder(bytes.NewReader(raw))
 		d.DisallowUnknownFields()
-		if d.Decode(&reply) != nil || d.Decode(new(any)) != io.EOF || reply.Key != "" || reply.Nodes == nil || len(*reply.Nodes) > maxSummaries || !panelVersion.MatchString(reply.Version) {
+		if d.Decode(&reply) != nil || d.Decode(new(any)) != io.EOF || reply.Key != "" || reply.Token != "" || reply.Nodes == nil || len(*reply.Nodes) > maxSummaries || !panelVersion.MatchString(reply.Version) {
 			return empty, errIncompatible
 		}
 		for _, n := range *reply.Nodes {

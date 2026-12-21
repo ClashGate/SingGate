@@ -171,6 +171,22 @@ export interface SessionResponse {
   default_lang: LangCode
 }
 
+export interface ClusterNodeSummary {
+  name: string
+  protocol: string
+  status: 'listening' | 'not-listening' | 'unknown'
+  share_uri?: string
+  outbounds?: Record<string, unknown>[]
+}
+
+export interface ClusterImportedNode {
+  origin: string
+  node_name: string
+  tag: string
+  protocol: string
+  share_uri?: string
+}
+
 export interface ClusterMemberView {
   origin: string
   version?: string
@@ -178,7 +194,7 @@ export interface ClusterMemberView {
   status: 'paired' | 'online' | 'unreachable'
   sharing: boolean
   inventory?: 'ok' | 'denied' | 'unreachable' | 'incompatible'
-  nodes?: Array<{ name: string; protocol: string; status: 'listening' | 'not-listening' | 'unknown' }>
+  nodes?: ClusterNodeSummary[]
 }
 
 export interface ClusterPendingView {
@@ -190,11 +206,13 @@ export interface ClusterPendingView {
 export interface ClusterView {
   members: ClusterMemberView[]
   pending?: ClusterPendingView
+  imported?: ClusterImportedNode[]
 }
 
 export interface ApiResult {
   cluster?: ClusterView
   invitation?: string
+  url?: string
   custom?: { active: boolean; revision: string; document: string }
   nodes?: unknown[]
   ok: boolean

@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.11`.** Multi-member manual cluster pairing (up to 32 peers, per-member health, read-only inventory, sharing toggles, removal/leave, backward-compatible with legacy single-peer `cluster.json`). [The latest published GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) remains `v0.10` (`0315a2cd12992499543a8e5e422211c52c452685`). Backup is unavailable and custom mode is restore-only.
+- **Current version: `0.12`.** Cluster SSO quick-open (`/cluster-login`, 30s one-time token, session revoked on leave/remove), remote member upgrade, and member node share links + one-click import/removal in local `singbox.json` subscriptions (auto-pruned on leave/remove). [The latest published GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) remains `v0.10`. Backup is unavailable and custom mode is restore-only.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -51,6 +51,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 24 | Disable all custom activation and edits. Existing installations retain their active file until explicit validated restoration. Prioritize manual cluster administration before backup. |
 | 25 | Approved 0.08 identity — the left-leaning music box with milk-white/lavender body, softly blended sky-blue, pink and white trans pride lid and crisp musical note. Keep the approved orientation and composition. |
 | 26 | **Indefinitely defer Russian / Persian (RTL), additional protocols, and anonymous telemetry** (owner, 2026-12-21). Do not schedule or implement these items unless the owner explicitly reopens them. |
+| 27 | **Rapid development workflow (2026-12-21):** do minimal tests and verification per version, push code directly to `main` after each version without building release archives/packages (still no tagging/releasing/deploying), and do not maintain backward compatibility with older versions (no installed user base yet). |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -217,14 +218,16 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.08 | Implemented — manual member inventory refresh and normal login shortcut | ClashGate NodesPage.vue (display only) |
 | 0.09 | Implemented — single-owner pairing defaults and private Linux installation kit | INSTALL.md |
 | 0.10 | First public Linux packaging | INSTALL.md |
-| 0.11 | Implemented — Multi-member manual cluster pairing (up to 32 peers), per-member health, read-only inventory, sharing toggles, removal/leave, and legacy `cluster.json` compatibility | `panel/cg_cluster.py`, `ClusterPage.vue` |
-| later | Cluster (later stages: shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
+| 0.11 | Implemented — Multi-member manual cluster pairing (up to 32 peers), per-member health, read-only inventory, sharing toggles, and removal/leave | `panel/cg_cluster.py`, `ClusterPage.vue` |
+| 0.12 | Implemented — Cluster SSO quick-open, remote member upgrade, member node share links and one-click import/removal into local `singbox.json` subscriptions | `panel/cg_cluster.py`, `cg_http_cluster.py`, `ClusterPage.vue`, `NodesPage.vue` |
+| later | Cluster part 2 (`0.13`: shared cluster inbound, `|Cluster` outbounds, config sync, SSH deploy) | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
 | later | MCP API, Zashboard (note: ru / fa RTL, more protocols, and anonymous telemetry are indefinitely deferred per decision 26) | `panel/cg_mcp.py`, ClashGate 1.60 |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.12 | Cluster SSO quick-open (`/cluster-login`, session revoked on member removal/leave), remote member upgrade, and member node share links + one-click import/removal in local `singbox.json` client subscriptions (auto-pruned on member leave). |
 | 0.11 | Multi-member manual cluster pairing (up to 32 peers), per-member health checks, read-only inventory snapshots, directional sharing toggles, per-member removal/leave, and backward compatibility with legacy single-peer `cluster.json`. |
 | 0.10 | First public release: Linux amd64/arm64 archives with the panel, installer and systemd units, plus SHA256SUMS. |
 | 0.09 | New pairs share node summaries. Local panel archives include installer and unit copies. |
@@ -455,3 +458,9 @@ For the next maintainer: start from `main`, use the published `v0.10` tag as the
 Upgraded `cluster.json` (0600, separate from `state.json` and backups) from a single `peerRecord` to `{"members": [...]}` supporting up to 32 manually paired public HTTPS panels while transparently reading legacy single-peer `cluster.json` files from v0.07–v0.10 and preserving their `share_inventory` state. One in-memory pending invitation/challenge is allowed at a time (5-minute TTL, consumed before network I/O). Duplicate origins and ambiguous empty-origin mutations when multiple members exist are rejected. Incoming `health`, `unlink`, and `inventory` peer requests scan all members in constant time and affect only the matching member. When the last member is removed, `cluster.json` is deleted cleanly. `/cluster` now renders a header member count, an always-available pairing card when no invitation is pending, and per-member cards with independent health/inventory snapshots, directional sharing toggles, login shortcut, and per-member confirmation.
 
 Verified with frontend i18n parity (331 UI keys, 85 API codes), TypeScript/Vite build, `go vet ./...`, uncached full `go test -count=1 ./...` (including `TestPeerPairing`, `TestMultiMemberCluster`, `TestLegacySinglePeerCompatAndCap`, `TestPeerPolicy`, `TestInventoryResponses`, and all guard tests), `go build ./...`, CLI version (`SingGate v0.11`), and `bash -n install.sh uninstall.sh`. No real network peers, live services, browser tests, tagging, or release publication were run.
+
+### 0.12 cluster SSO, remote upgrade, and subscription import
+
+Added directional HMAC-scoped peer actions `sso` and `upgrade`, `GET /cluster-login?token=<one-time>` (30s in-memory single-use token creating a `PeerOrigin`-tagged browser session immediately revoked on `remove`/`leave`/`unlink`), and extended `inventory` to return live `share_uri` and client `outbounds` (512 KiB limit). Added `import-node` / `unimport-node` actions persisting `imported_nodes` in `state.json`, compiled into `/sub/{token}/singbox.json` without tag collisions, and auto-pruned when a member leaves or is removed. Dropped legacy single-peer `cluster.json` compatibility per decision 27.
+
+Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./...`, and targeted `go test` on `./internal/panel` (cluster tests) and `./internal/config` (guard tests). No archive build, tagging, or release.

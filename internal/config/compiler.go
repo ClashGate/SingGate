@@ -332,9 +332,10 @@ func buildServerTLS(p Paths, settings Settings, kind ProtocolKind) map[string]an
 func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]byte, error) {
 	return CompileRoutedClient(settings, liveInbounds, ClientRouting{})
 }
-func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy ClientRouting) ([]byte, error) {
-	nodeTags := make([]string, 0, len(liveInbounds))
-	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds))
+func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy ClientRouting, imported ...ImportedNode) ([]byte, error) {
+	nodeTags := make([]string, 0, len(liveInbounds)+len(imported))
+	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds)+len(imported))
+	usedTags := map[string]bool{"proxy": true, "auto": true, "direct": true}
 
 	for _, inb := range liveInbounds {
 		outs := BuildClientOutbounds(inb, settings)
@@ -342,7 +343,57 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 			continue
 		}
 		nodeTags = append(nodeTags, inb.Name)
+		usedTags[inb.Name] = true
+		for _, o := range outs {
+			if tag, _ := o["tag"].(string); tag != "" {
+				usedTags[tag] = true
+			}
+		}
 		nodeOutbounds = append(nodeOutbounds, outs...)
+	}
+
+	for _, imp := range imported {
+		if imp.Tag == "" || usedTags[imp.Tag] || len(imp.Outbounds) == 0 {
+			continue
+		}
+		// Clone and re-tag outbounds so ShadowTLS detours and primary tags never collide.
+		prefix := imp.Tag
+		origPrimary, _ := imp.Outbounds[0]["tag"].(string)
+		cloned := make([]map[string]any, 0, len(imp.Outbounds))
+		conflict := false
+		for i, o := range imp.Outbounds {
+			cp := make(map[string]any, len(o))
+			for k, v := range o {
+				cp[k] = v
+			}
+			var newTag string
+			if i == 0 {
+				newTag = prefix
+			} else {
+				newTag = fmt.Sprintf("%s-%d", prefix, i)
+			}
+			if usedTags[newTag] {
+				conflict = true
+				break
+			}
+			cp["tag"] = newTag
+			if i == 0 && len(imp.Outbounds) > 1 {
+				if det, ok := cp["detour"].(string); ok && det != "" && det != origPrimary {
+					cp["detour"] = fmt.Sprintf("%s-1", prefix)
+				}
+			}
+			cloned = append(cloned, cp)
+		}
+		if conflict {
+			continue
+		}
+		nodeTags = append(nodeTags, prefix)
+		for _, o := range cloned {
+			if tag, _ := o["tag"].(string); tag != "" {
+				usedTags[tag] = true
+			}
+		}
+		nodeOutbounds = append(nodeOutbounds, cloned...)
 	}
 
 	outbounds := make([]map[string]any, 0, len(nodeOutbounds)+3)

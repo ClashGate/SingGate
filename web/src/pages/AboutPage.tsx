@@ -6,9 +6,14 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.12',
+    zh: '集群新增 SSO 免密快捷打开成员面板（退出/移除立即失效）、远程一键升级成员，以及成员节点分享链接复制与一键导入/移出本机客户端订阅。',
+    en: 'Cluster SSO quick-open (revoked on leave/remove), remote member upgrade, share link copy, and one-click member node import/removal for local client subscriptions.',
+  },
+  {
     v: '0.11',
-    zh: '集群支持手动配对多个成员面板（最多 32 个），支持按成员独立检查健康状态、刷新只读节点清单、开关共享授权与退出移除，兼容旧版单节点配置。',
-    en: 'Multi-member manual cluster pairing (up to 32 peers) with per-member health checks, read-only inventory refresh, sharing toggles, removal/leave, and backward compatibility with legacy single-peer files.',
+    zh: '集群支持手动配对多个成员面板（最多 32 个），支持按成员独立检查健康状态、刷新只读节点清单、开关共享授权与退出移除。',
+    en: 'Multi-member manual cluster pairing (up to 32 peers) with per-member health checks, read-only inventory refresh, sharing toggles, and removal/leave.',
   },
   {
     v: '0.10',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.05',
     zh: '新增服务端与客户端分流草稿，支持策略组排序、域名与 IP 规则、内联规则集及默认出站。',
     en: 'Server and client routing drafts with ordered groups, domain and IP matches, inline rule sets and fallback selection.',
-  },
-  {
-    v: '0.04',
-    zh: '项目更名为 SingGate，新增服务端出站草稿、外部 HTTPS 订阅与手动刷新、节点转换页面。',
-    en: 'Renamed to SingGate. Added server outbound drafts, external HTTPS subscriptions with manual refresh, and a node converter.',
   },
 ]
 

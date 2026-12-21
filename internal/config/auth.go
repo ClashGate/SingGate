@@ -280,6 +280,40 @@ func (s *SessionStore) RevokeOthers(keepTok string) {
 	}
 }
 
+// CreatePeerSession creates a browser session tagged with the issuing cluster peer origin.
+func (s *SessionStore) CreatePeerSession(peerOrigin string) (string, Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tok := TokenHex(32)
+	sess := Session{
+		CSRF:       TokenHex(24),
+		Exp:        time.Now().Add(SessionTTL).Unix(),
+		PeerOrigin: peerOrigin,
+	}
+	s.sessions[tok] = sess
+	s.saveLocked()
+	return tok, sess
+}
+
+// RevokePeerSessions immediately invalidates all SSO sessions issued for peerOrigin.
+func (s *SessionStore) RevokePeerSessions(peerOrigin string) {
+	if peerOrigin == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for tok, sess := range s.sessions {
+		if sess.PeerOrigin == peerOrigin {
+			delete(s.sessions, tok)
+			changed = true
+		}
+	}
+	if changed {
+		s.saveLocked()
+	}
+}
+
 // RevokeAll invalidates every active session (e.g. CLI reset-password).
 func (s *SessionStore) RevokeAll() {
 	s.mu.Lock()

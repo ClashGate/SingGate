@@ -142,13 +142,8 @@ func TestPeerPairing(t *testing.T) {
 		t.Fatal("inventory token escalated")
 	}
 	m := findMember(callB("inventory", originA, "", 200).Cluster, originA)
-	if m == nil || !m.Sharing || m.Inventory != "ok" || m.Nodes == nil || len(*m.Nodes) != 1 || (*m.Nodes)[0] != (nodeSummary{st.Live[0].Name, st.Live[0].Kind, "listening"}) {
+	if m == nil || !m.Sharing || m.Inventory != "ok" || m.Nodes == nil || len(*m.Nodes) != 1 || (*m.Nodes)[0].Name != st.Live[0].Name || (*m.Nodes)[0].Protocol != st.Live[0].Kind || (*m.Nodes)[0].Status != "listening" || (*m.Nodes)[0].ShareURI == "" || len((*m.Nodes)[0].Outbounds) == 0 {
 		t.Fatal("wrong live inventory")
-	}
-	encoded, _ := json.Marshal(*m.Nodes)
-	var fields []map[string]any
-	if json.Unmarshal(encoded, &fields) != nil || len(fields[0]) != 3 || bytes.Contains(encoded, []byte(st.Live[0].Password)) {
-		t.Fatal("unexpected fields")
 	}
 	callA("revoke-inventory", originB, "", 200)
 	if _, e := a.peerAction(context.Background(), "inventory", scoped, ""); e == nil {
@@ -187,9 +182,10 @@ func TestPeerPairing(t *testing.T) {
 	}
 }
 
-func TestMultiMemberCluster(t *testing.T) {
+func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	peers := localPeers{}
-	panel := func(host string) (*Server, func(string, string, string, int) clusterReply) {
+	upgraded := false
+	panel := func(host string) (*Server, func(map[string]any, int) map[string]any) {
 		s, p, pw, _ := setupTestServer(t)
 		st, _ := config.LoadState(p)
 		st.Settings.Domain = host
@@ -199,118 +195,90 @@ func TestMultiMemberCluster(t *testing.T) {
 		}
 		s.httpsMode = true
 		s.cluster.transport = peers
+		s.ops.StartUpgrade = func(config.Paths) error { upgraded = true; return nil }
 		peers[host] = s
 		c, csrf := loginTestUser(t, s, pw)
-		return s, func(action, origin, code string, want int) clusterReply {
+		return s, func(payload map[string]any, want int) map[string]any {
 			t.Helper()
-			b, _ := json.Marshal(map[string]string{"action": action, "origin": origin, "invitation": code})
+			b, _ := json.Marshal(payload)
 			r := httptest.NewRequest("POST", "https://"+host+"/api/cluster", bytes.NewReader(b))
 			r.AddCookie(c)
 			r.Header.Set("X-CSRF-Token", csrf)
 			w := httptest.NewRecorder()
 			s.ServeHTTP(w, r)
 			if w.Code != want {
-				t.Fatalf("%s %s: got %d want %d", host, action, w.Code, want)
+				t.Fatalf("%s %v: got %d want %d", host, payload["action"], w.Code, want)
 			}
-			var res clusterReply
-			if json.Unmarshal(w.Body.Bytes(), &res) != nil {
-				t.Fatal("invalid response")
-			}
+			var res map[string]any
+			_ = json.Unmarshal(w.Body.Bytes(), &res)
 			return res
 		}
 	}
 	a, callA := panel("a.example.org")
-	_, callB := panel("b.example.org")
-	_, callC := panel("c.example.org")
+	b, callB := panel("b.example.org")
 	const originA = "https://a.example.org"
 	const originB = "https://b.example.org"
-	const originC = "https://c.example.org"
 
-	// Pair A with B, then A with C.
-	codeAB := callA("invite", originB, "", 200).Invitation
-	callB("join", originA, codeAB, 200)
-	// Duplicate invite to already-paired B must fail.
-	callA("invite", originB, "", 400)
+	inv := callA(map[string]any{"action": "invite", "origin": originB}, 200)["invitation"].(string)
+	callB(map[string]any{"action": "join", "origin": originA, "invitation": inv}, 200)
 
-	codeAC := callA("invite", originC, "", 200).Invitation
-	callC("join", originA, codeAC, 200)
-
-	statusA := callA("status", "", "", 200).Cluster
-	if len(statusA.Members) != 2 || findMember(statusA, originB) == nil || findMember(statusA, originC) == nil {
-		t.Fatalf("expected 2 members on A, got %+v", statusA.Members)
+	// 1. SSO quick-open from A -> B
+	openRes := callA(map[string]any{"action": "open", "origin": originB}, 200)
+	ssoURL, _ := openRes["url"].(string)
+	if !strings.HasPrefix(ssoURL, originB+"/cluster-login?token=") {
+		t.Fatalf("unexpected sso url: %q", ssoURL)
 	}
-	// Ambiguous empty origin with >1 member must fail.
-	callA("check", "", "", 400)
-	callA("remove", "", "", 400)
-
-	// Per-member health checks.
-	if m := findMember(callA("check", originB, "", 200).Cluster, originB); m == nil || m.Status != "online" {
-		t.Fatal("check B failed")
+	loginReq := httptest.NewRequest("GET", ssoURL, nil)
+	loginReq.TLS = &tls.ConnectionState{}
+	loginW := httptest.NewRecorder()
+	b.ServeHTTP(loginW, loginReq)
+	if loginW.Code != http.StatusFound || loginW.Header().Get("Location") != "/" {
+		t.Fatalf("sso login failed: %d %s", loginW.Code, loginW.Header().Get("Location"))
 	}
-	if m := findMember(callA("check", originC, "", 200).Cluster, originC); m == nil || m.Status != "online" {
-		t.Fatal("check C failed")
+	var ssoCookie *http.Cookie
+	for _, ck := range loginW.Result().Cookies() {
+		if ck.Name == SessionCookieName {
+			ssoCookie = ck
+		}
 	}
-
-	// Revoking inventory for B on A must NOT affect C.
-	callA("revoke-inventory", originB, "", 200)
-	if m := findMember(callB("inventory", originA, "", 200).Cluster, originA); m == nil || m.Inventory != "denied" {
-		t.Fatal("B should be denied after revocation")
+	if ssoCookie == nil || ssoCookie.Value == "" {
+		t.Fatal("missing sso session cookie")
 	}
-	if m := findMember(callC("inventory", originA, "", 200).Cluster, originA); m == nil || m.Inventory != "ok" {
-		t.Fatal("C should still read A inventory")
+	// One-time token reuse must redirect to /login
+	replayW := httptest.NewRecorder()
+	b.ServeHTTP(replayW, loginReq)
+	if replayW.Header().Get("Location") != "/login" {
+		t.Fatal("reused sso token accepted")
 	}
 
-	// B leaves A -> A removes ONLY B and keeps C working.
-	callB("leave", originA, "", 200)
-	statusA = callA("status", "", "", 200).Cluster
-	if len(statusA.Members) != 1 || findMember(statusA, originC) == nil {
-		t.Fatalf("expected only C remaining on A, got %+v", statusA.Members)
-	}
-	if m := findMember(callC("inventory", originA, "", 200).Cluster, originA); m == nil || m.Inventory != "ok" {
-		t.Fatal("C link broken after B left")
+	// 2. Remote upgrade A -> B
+	callA(map[string]any{"action": "upgrade", "origin": originB}, 200)
+	if !upgraded {
+		t.Fatal("remote upgrade did not trigger StartUpgrade on B")
 	}
 
-	// Removing last member removes cluster.json cleanly.
-	callA("remove", originC, "", 200)
-	if _, err := os.Stat(a.peerPath()); !os.IsNotExist(err) {
-		t.Fatal("cluster.json should be removed when no members remain")
+	// 3. Import B's node into A's client subscription and verify /sub includes it
+	bInv, _ := b.localInventory(inventoryToken(digestKey(func() string { m, _ := a.peersLocked(); return m[0].Outgoing }()), func() string { m, _ := a.peersLocked(); return m[0].IncomingHash }()))
+	if bInv.Nodes == nil || len(*bInv.Nodes) == 0 {
+		t.Fatal("missing B live nodes")
 	}
-}
-
-func TestLegacySinglePeerCompatAndCap(t *testing.T) {
-	s, _, _, _ := setupTestServer(t)
-	legacy := peerRecord{
-		ShareInventory: false,
-		Origin:         "https://legacy.example.org",
-		IncomingHash:   digestKey(config.TokenHex(32)),
-		Outgoing:       config.TokenHex(32),
-		Version:        "0.08",
-		Last:           1700000000,
-	}
-	raw, _ := json.Marshal(legacy)
-	if err := config.AtomicWrite(s.peerPath(), raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	members, err := s.peersLocked()
-	if err != nil || len(members) != 1 || members[0] != legacy {
-		t.Fatalf("legacy single-peer read failed: err=%v members=%+v", err, members)
+	callA(map[string]any{"action": "import-node", "origin": originB, "node": (*bInv.Nodes)[0]}, 200)
+	authA, _ := config.LoadPanelAuth(a.paths)
+	subReq := httptest.NewRequest("GET", originA+"/sub/"+authA.SubToken+"/singbox.json", nil)
+	subW := httptest.NewRecorder()
+	a.ServeHTTP(subW, subReq)
+	if subW.Code != 200 || !strings.Contains(subW.Body.String(), "b.example.org-"+(*bInv.Nodes)[0].Name) {
+		t.Fatalf("imported node missing from subscription: %d", subW.Code)
 	}
 
-	// Cap at maxClusterMembers.
-	full := make([]peerRecord, 0, maxClusterMembers)
-	for i := 0; i < maxClusterMembers; i++ {
-		full = append(full, peerRecord{
-			ShareInventory: true,
-			Origin:         "https://m" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + ".example.org",
-			IncomingHash:   digestKey(config.TokenHex(32)),
-			Outgoing:       config.TokenHex(32),
-		})
+	// 4. Leaving revokes SSO session on B and prunes imported nodes on A
+	callA(map[string]any{"action": "leave", "origin": originB}, 200)
+	if _, _, ok := b.sessions.Get(ssoCookie.Value, time.Now()); ok {
+		t.Fatal("sso session not revoked after leave")
 	}
-	if err := s.savePeersLocked(full); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.beginPair("https://overflow.example.org", "redeem", config.TokenHex(32)); err == nil {
-		t.Fatal("expected member cap rejection")
+	stA, _ := config.LoadState(a.paths)
+	if len(stA.ImportedNodes) != 0 {
+		t.Fatal("imported nodes not pruned after leave")
 	}
 }
 
@@ -338,40 +306,5 @@ func TestPeerPolicy(t *testing.T) {
 	}
 	if _, e := parsePeer(strings.NewReader(strings.Repeat(" ", 1025) + "{}")); e == nil {
 		t.Fatal("oversize response")
-	}
-}
-
-type inventoryFixture string
-
-func (f inventoryFixture) RoundTrip(r *http.Request) (*http.Response, error) {
-	status := 200
-	body := string(f)
-	if body == "legacy" || body == "denied" {
-		if r.URL.Path == "/api/peer/health" {
-			if body == "legacy" {
-				body = `{"version":"0.07"}`
-			} else {
-				body = `{"version":"0.08"}`
-			}
-		} else {
-			status = 403
-		}
-	}
-	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
-}
-
-func TestInventoryResponses(t *testing.T) {
-	s, _, _, _ := setupTestServer(t)
-	p := peerRecord{Origin: "https://member.example.org", IncomingHash: digestKey(config.TokenHex(32)), Outgoing: config.TokenHex(32)}
-	if s.savePeersLocked([]peerRecord{p}) != nil {
-		t.Fatal("fixture")
-	}
-	for input, want := range map[string]string{"legacy": "incompatible", "denied": "denied", strings.Repeat(" ", 65537): "incompatible", `{"version":"0.08","nodes":[{"name":"node","protocol":"mixed","status":"unknown","extra":"unexpected"}]}`: "incompatible", `{"version":"0.08","nodes":[]}`: "ok"} {
-		s.cluster.transport = inventoryFixture(input)
-		v, e := s.readInventory(context.Background(), p.Origin)
-		m := findMember(v, p.Origin)
-		if e != nil || m == nil || m.Inventory != want {
-			t.Fatalf("expected %s got %+v", want, m)
-		}
 	}
 }

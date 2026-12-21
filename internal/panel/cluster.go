@@ -17,14 +17,17 @@ import (
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
-const maxClusterMembers = 32
+const (
+	maxClusterMembers = 32
+	ssoTokenTTL       = 30 * time.Second
+)
 
-// Multiple manually paired links per installation. Invitations and return
-// challenges live only in memory. Outgoing keys authorize peer calls; store
-// only a digest of each peer's incoming key. Never expose this file to the UI.
+// Multiple manually paired links per installation. Invitations, return
+// challenges, and one-time SSO tokens live only in memory.
 type peerRecord struct {
 	ShareInventory                 bool `json:"share_inventory,omitempty"`
 	Origin, IncomingHash, Outgoing string
@@ -38,10 +41,15 @@ type pendingPair struct {
 	origin, action, digest string
 	expires                time.Time
 }
+type ssoEntry struct {
+	origin  string
+	expires time.Time
+}
 type clusterState struct {
 	reading atomic.Bool
 	sync.Mutex
 	pending   *pendingPair
+	ssoTokens map[string]ssoEntry
 	transport http.RoundTripper // isolated fixture transport in tests
 }
 
@@ -62,8 +70,9 @@ type pendingView struct {
 }
 
 type clusterView struct {
-	Members []memberView `json:"members"`
-	Pending *pendingView `json:"pending,omitempty"`
+	Members  []memberView       `json:"members"`
+	Pending  *pendingView       `json:"pending,omitempty"`
+	Imported []importedNodeView `json:"imported,omitempty"`
 }
 
 func makeMemberView(p peerRecord, status string) memberView {
@@ -76,7 +85,7 @@ func makeMemberView(p peerRecord, status string) memberView {
 	}
 }
 
-func buildClusterView(members []peerRecord, pending *pendingPair, overrideOrigin string, override *memberView) clusterView {
+func buildClusterView(members []peerRecord, pending *pendingPair, imported []importedNodeView, overrideOrigin string, override *memberView) clusterView {
 	views := make([]memberView, 0, len(members))
 	for _, m := range members {
 		if override != nil && m.Origin == overrideOrigin {
@@ -85,7 +94,7 @@ func buildClusterView(members []peerRecord, pending *pendingPair, overrideOrigin
 			views = append(views, makeMemberView(m, "paired"))
 		}
 	}
-	v := clusterView{Members: views}
+	v := clusterView{Members: views, Imported: imported}
 	if pending != nil {
 		v.Pending = &pendingView{
 			Origin:  pending.origin,
@@ -147,12 +156,21 @@ func matchIncomingPeer(members []peerRecord, token string) int {
 	return matched
 }
 
+func matchScopedPeer(members []peerRecord, scope, token string) int {
+	matched := -1
+	for i, m := range members {
+		if config.ConstantTimeEqual(token, peerScopedToken(scope, m.IncomingHash, digestKey(m.Outgoing))) {
+			matched = i
+		}
+	}
+	return matched
+}
+
 var panelVersion = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}(\.[0-9]{1,6})?$`)
 
 func (s *Server) peerPath() string { return filepath.Join(s.paths.Root, "cluster.json") }
 
-// All disk operations and invitation transitions are serialized, never
-// across network calls. Supports seamless read of legacy single-peer files.
+// All disk operations and invitation transitions are serialized, never across network calls.
 func (s *Server) peersLocked() ([]peerRecord, error) {
 	b, e := os.ReadFile(s.peerPath())
 	if errors.Is(e, os.ErrNotExist) {
@@ -161,35 +179,18 @@ func (s *Server) peersLocked() ([]peerRecord, error) {
 	if e != nil {
 		return nil, errPeer
 	}
-	var raw map[string]json.RawMessage
-	if json.Unmarshal(b, &raw) != nil {
+	var store peerStore
+	if json.Unmarshal(b, &store) != nil || len(store.Members) > maxClusterMembers {
 		return nil, errPeer
 	}
-	var members []peerRecord
-	if _, hasMembers := raw["members"]; hasMembers {
-		var store peerStore
-		if json.Unmarshal(b, &store) != nil {
-			return nil, errPeer
-		}
-		members = store.Members
-	} else {
-		var single peerRecord
-		if json.Unmarshal(b, &single) != nil {
-			return nil, errPeer
-		}
-		members = []peerRecord{single}
-	}
-	if len(members) > maxClusterMembers {
-		return nil, errPeer
-	}
-	seen := make(map[string]bool, len(members))
-	for _, p := range members {
+	seen := make(map[string]bool, len(store.Members))
+	for _, p := range store.Members {
 		if !validPeerRecord(p) || seen[p.Origin] {
 			return nil, errPeer
 		}
 		seen[p.Origin] = true
 	}
-	return members, nil
+	return store.Members, nil
 }
 
 func (s *Server) savePeersLocked(members []peerRecord) error {
@@ -210,15 +211,25 @@ func (c *clusterState) current() *pendingPair {
 	return c.pending
 }
 
+func (c *clusterState) purgeSSOLocked(origin string) {
+	now := time.Now()
+	for k, e := range c.ssoTokens {
+		if !now.Before(e.expires) || (origin != "" && e.origin == origin) {
+			delete(c.ssoTokens, k)
+		}
+	}
+}
+
 func (s *Server) clusterStatus() (clusterView, error) {
 	c := &s.cluster
 	c.Lock()
-	defer c.Unlock()
 	members, e := s.peersLocked()
+	pending := c.current()
+	c.Unlock()
 	if e != nil {
 		return clusterView{}, e
 	}
-	return buildClusterView(members, c.current(), "", nil), nil
+	return buildClusterView(members, pending, s.importedViews(), "", nil), nil
 }
 
 func (s *Server) beginPair(raw, action, key string) (*pendingPair, error) {
@@ -264,8 +275,6 @@ func (s *Server) join(ctx context.Context, origin, invite string) error {
 		return e
 	}
 	defer s.cancelPair(q)
-	// Only the manually supplied HTTPS origin receives this one-use nonce.
-	// It must call back on the origin preapproved by the inviter.
 	_, e = s.callPeer(ctx, q.origin, "redeem", invite, nonce)
 	if e != nil {
 		return errPeer
@@ -292,7 +301,6 @@ func (s *Server) pair(ctx context.Context, action, token, key string) (peerMessa
 		c.Unlock()
 		return empty, errPeer
 	}
-	// Consume before I/O. Concurrent requests cannot reuse the invitation.
 	q.action = "pairing"
 	c.Unlock()
 	defer s.cancelPair(q)
@@ -325,35 +333,88 @@ func (s *Server) pair(ctx context.Context, action, token, key string) (peerMessa
 	return out, s.savePeersLocked(members)
 }
 
-func (s *Server) peerAction(ctx context.Context, action, token, key string) (peerMessage, error) {
-	var empty peerMessage
-	if !validKey(token) {
-		return empty, errPeer
-	}
-	if action == "inventory" {
-		return s.localInventory(token)
-	}
-	if action == "redeem" || action == "confirm" {
-		return s.pair(ctx, action, token, key)
-	}
+func (s *Server) issueLocalSSO(token string) (peerMessage, error) {
 	c := &s.cluster
 	c.Lock()
 	defer c.Unlock()
 	members, e := s.peersLocked()
 	if e != nil {
+		return peerMessage{}, errPeer
+	}
+	idx := matchScopedPeer(members, "sso", token)
+	if idx < 0 {
+		return peerMessage{}, errPeer
+	}
+	if c.ssoTokens == nil {
+		c.ssoTokens = map[string]ssoEntry{}
+	}
+	c.purgeSSOLocked("")
+	oneTime := config.TokenHex(32)
+	c.ssoTokens[oneTime] = ssoEntry{origin: members[idx].Origin, expires: time.Now().Add(ssoTokenTTL)}
+	return peerMessage{Token: oneTime, Version: version.Version}, nil
+}
+
+func (s *Server) triggerLocalUpgrade(token string) (peerMessage, error) {
+	c := &s.cluster
+	c.Lock()
+	members, e := s.peersLocked()
+	c.Unlock()
+	if e != nil || matchScopedPeer(members, "upgrade", token) < 0 {
+		return peerMessage{}, errPeer
+	}
+	if update.UpgradeRunning(s.paths, time.Now()) {
+		return peerMessage{Version: version.Version}, nil
+	}
+	if err := s.ops.StartUpgrade(s.paths); err != nil {
+		return peerMessage{}, errPeer
+	}
+	return peerMessage{Version: version.Version}, nil
+}
+
+func (s *Server) peerAction(ctx context.Context, action, token, key string) (peerMessage, error) {
+	var empty peerMessage
+	if !validKey(token) {
+		return empty, errPeer
+	}
+	switch action {
+	case "inventory":
+		return s.localInventory(token)
+	case "sso":
+		return s.issueLocalSSO(token)
+	case "upgrade":
+		return s.triggerLocalUpgrade(token)
+	case "redeem", "confirm":
+		return s.pair(ctx, action, token, key)
+	}
+	c := &s.cluster
+	c.Lock()
+	members, e := s.peersLocked()
+	if e != nil {
+		c.Unlock()
 		return empty, errPeer
 	}
 	idx := matchIncomingPeer(members, token)
 	if idx < 0 {
+		c.Unlock()
 		return empty, errPeer
 	}
 	switch action {
 	case "health":
+		c.Unlock()
 		return peerMessage{Version: version.Version}, nil
 	case "unlink":
+		origin := members[idx].Origin
 		next := append(members[:idx:idx], members[idx+1:]...)
-		return empty, s.savePeersLocked(next)
+		err := s.savePeersLocked(next)
+		c.purgeSSOLocked(origin)
+		c.Unlock()
+		if err == nil {
+			s.sessions.RevokePeerSessions(origin)
+			s.pruneImportedNodes(origin)
+		}
+		return empty, err
 	}
+	c.Unlock()
 	return empty, errPeer
 }
 
@@ -374,6 +435,70 @@ func (s *Server) handlePeer(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, r, 403, peerMessage{})
 }
 
+// GET /cluster-login?token=<one-time>: exchanges a peer-issued SSO token for a browser session.
+func (s *Server) handleClusterLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	tok := r.URL.Query().Get("token")
+	if !s.httpsMode || r.TLS == nil || !validKey(tok) {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	c := &s.cluster
+	c.Lock()
+	c.purgeSSOLocked("")
+	entry, ok := c.ssoTokens[tok]
+	delete(c.ssoTokens, tok)
+	members, e := s.peersLocked()
+	stillPaired := ok && e == nil && findPeerIndex(members, entry.origin) >= 0
+	c.Unlock()
+	if !stillPaired {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	sessTok, _ := s.sessions.CreatePeerSession(entry.origin)
+	http.SetCookie(w, s.sessionCookie(sessTok, int(config.SessionTTL.Seconds())))
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (s *Server) openPeerSSO(ctx context.Context, origin string) (string, error) {
+	c := &s.cluster
+	c.Lock()
+	members, e := s.peersLocked()
+	idx := resolvePeerIndex(members, origin)
+	var target peerRecord
+	if e == nil && idx >= 0 {
+		target = members[idx]
+	}
+	c.Unlock()
+	if e != nil || idx < 0 {
+		return "", errPeer
+	}
+	tok := ssoToken(digestKey(target.Outgoing), target.IncomingHash)
+	reply, err := s.callPeer(ctx, target.Origin, "sso", tok, "")
+	if err != nil || !validKey(reply.Token) {
+		return "", errPeer
+	}
+	return target.Origin + "/cluster-login?token=" + reply.Token, nil
+}
+
+func (s *Server) upgradePeer(ctx context.Context, origin string) error {
+	c := &s.cluster
+	c.Lock()
+	members, e := s.peersLocked()
+	idx := resolvePeerIndex(members, origin)
+	var target peerRecord
+	if e == nil && idx >= 0 {
+		target = members[idx]
+	}
+	c.Unlock()
+	if e != nil || idx < 0 {
+		return errPeer
+	}
+	tok := upgradeToken(digestKey(target.Outgoing), target.IncomingHash)
+	_, err := s.callPeer(ctx, target.Origin, "upgrade", tok, "")
+	return err
+}
+
 func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, error) {
 	c := &s.cluster
 	c.Lock()
@@ -389,13 +514,14 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 	}
 	result, e := s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
 	c.Lock()
-	defer c.Unlock()
 	current, readErr := s.peersLocked()
 	if readErr != nil {
+		c.Unlock()
 		return clusterView{}, errPeer
 	}
 	curIdx := findPeerIndex(current, target.Origin)
 	if curIdx < 0 || current[curIdx].Outgoing != target.Outgoing {
+		c.Unlock()
 		return clusterView{}, errPeer
 	}
 	status := "unreachable"
@@ -403,12 +529,15 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 		current[curIdx].Version = result.Version
 		current[curIdx].Last = time.Now().Unix()
 		if e = s.savePeersLocked(current); e != nil {
+			c.Unlock()
 			return clusterView{}, errPeer
 		}
 		status = "online"
 	}
 	mv := makeMemberView(current[curIdx], status)
-	return buildClusterView(current, c.current(), target.Origin, &mv), nil
+	pending := c.current()
+	c.Unlock()
+	return buildClusterView(current, pending, s.importedViews(), target.Origin, &mv), nil
 }
 
 func (s *Server) detach(ctx context.Context, action, origin string) error {
@@ -428,10 +557,13 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	target := members[idx]
 	next := append(members[:idx:idx], members[idx+1:]...)
 	e = s.savePeersLocked(next)
+	c.purgeSSOLocked(target.Origin)
 	c.Unlock()
 	if e != nil {
 		return errPeer
 	}
+	s.sessions.RevokePeerSessions(target.Origin)
+	s.pruneImportedNodes(target.Origin)
 	if action == "leave" {
 		notify, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -442,14 +574,20 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 
 func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	fail := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodePeerFailed}) }
-	var req struct{ Action, Origin, Invitation string }
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	var req struct {
+		Action     string       `json:"action"`
+		Origin     string       `json:"origin"`
+		Invitation string       `json:"invitation"`
+		NodeName   string       `json:"node_name"`
+		Node       *nodeSummary `json:"node"`
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768))
 	d.DisallowUnknownFields()
 	if !s.httpsMode || r.TLS == nil || d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF {
 		fail()
 		return
 	}
-	var invite string
+	var invite, openURL string
 	var err error
 	var view clusterView
 	switch req.Action {
@@ -463,6 +601,14 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		err = s.setInventory(req.Origin, req.Action == "grant-inventory")
 	case "inventory":
 		view, err = s.readInventory(r.Context(), req.Origin)
+	case "import-node":
+		err = s.importMemberNode(req.Origin, req.Node)
+	case "unimport-node":
+		err = s.unimportMemberNode(req.Origin, req.NodeName)
+	case "open":
+		openURL, err = s.openPeerSSO(r.Context(), req.Origin)
+	case "upgrade":
+		err = s.upgradePeer(r.Context(), req.Origin)
 	case "check":
 		view, err = s.checkPeer(r.Context(), req.Origin)
 	case "leave", "remove", "cancel":
@@ -478,5 +624,9 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		fail()
 		return
 	}
-	s.writeJSON(w, r, 200, map[string]any{"ok": true, "cluster": view, "invitation": invite})
+	resp := map[string]any{"ok": true, "cluster": view, "invitation": invite}
+	if openURL != "" {
+		resp["url"] = openURL
+	}
+	s.writeJSON(w, r, 200, resp)
 }

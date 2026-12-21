@@ -6,33 +6,75 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
-const maxSummaries = 256
+const (
+	maxSummaries     = 256
+	maxImportedNodes = 128
+)
 
 var errDenied = errors.New("peer access denied")
 var errIncompatible = errors.New("incompatible member")
+var tagSanitizeRe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Use a distinct directional credential bound to both halves of the link.
-// Neither health bearer alone grants inventory, even after local opt-in.
-func inventoryToken(sender, receiver string) string {
+func peerScopedToken(scope, sender, receiver string) string {
 	mac := hmac.New(sha256.New, []byte(sender))
-	mac.Write([]byte("singgate/inventory/read/v1/" + receiver))
+	mac.Write([]byte("singgate/" + scope + "/v1/" + receiver))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// Use distinct directional credentials bound to both halves of the link.
+func inventoryToken(sender, receiver string) string {
+	return peerScopedToken("inventory/read", sender, receiver)
+}
+
+func ssoToken(sender, receiver string) string {
+	return peerScopedToken("sso", sender, receiver)
+}
+
+func upgradeToken(sender, receiver string) string {
+	return peerScopedToken("upgrade", sender, receiver)
+}
+
 type nodeSummary struct {
-	Name     string              `json:"name"`
+	Name      string              `json:"name"`
+	Protocol  config.ProtocolKind `json:"protocol"`
+	Status    string              `json:"status"`
+	ShareURI  string              `json:"share_uri,omitempty"`
+	Outbounds []map[string]any    `json:"outbounds,omitempty"`
+}
+
+type importedNodeView struct {
+	Origin   string              `json:"origin"`
+	NodeName string              `json:"node_name"`
+	Tag      string              `json:"tag"`
 	Protocol config.ProtocolKind `json:"protocol"`
-	Status   string              `json:"status"`
+	ShareURI string              `json:"share_uri,omitempty"`
 }
 
 func (n nodeSummary) valid() bool {
-	return config.NodeNameRe.MatchString(n.Name) && config.IsSupportedProtocol(n.Protocol) && (n.Status == "listening" || n.Status == "not-listening" || n.Status == "unknown")
+	if !config.NodeNameRe.MatchString(n.Name) || !config.IsSupportedProtocol(n.Protocol) {
+		return false
+	}
+	if n.Status != "listening" && n.Status != "not-listening" && n.Status != "unknown" {
+		return false
+	}
+	if len(n.Outbounds) > 2 {
+		return false
+	}
+	for _, o := range n.Outbounds {
+		if t, _ := o["type"].(string); t == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) setInventory(origin string, enabled bool) error {
@@ -62,6 +104,7 @@ func (s *Server) inventoryAllowed(token string) bool {
 	}
 	return allowed
 }
+
 func (s *Server) localInventory(token string) (peerMessage, error) {
 	if !s.inventoryAllowed(token) || !s.cluster.reading.CompareAndSwap(false, true) {
 		return peerMessage{}, errPeer
@@ -74,7 +117,13 @@ func (s *Server) localInventory(token string) (peerMessage, error) {
 	status := s.ops.QueryCoreStatus(s.paths)
 	list := make([]nodeSummary, 0, len(st.Live))
 	for _, node := range st.Live {
-		summary := nodeSummary{node.Name, node.Kind, "unknown"}
+		summary := nodeSummary{
+			Name:      node.Name,
+			Protocol:  node.Kind,
+			Status:    "unknown",
+			ShareURI:  config.BuildShareURI(node, st.Settings),
+			Outbounds: config.BuildClientOutbounds(node, st.Settings),
+		}
 		if status.Active == "active" && status.ListeningPorts[node.Port] {
 			summary.Status = "listening"
 		} else if status.Active == "inactive" || status.Active == "failed" || status.Active == "active" && len(status.ListeningPorts) > 0 {
@@ -109,17 +158,8 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
 	reply, e := s.callPeer(ctx, target.Origin, "inventory", token, "")
 	result := "unreachable"
-	// 0.07 rejects unknown actions with 403. Only probe health on explicit
-	// refresh to distinguish that response from a disabled read scope.
 	if errors.Is(e, errDenied) {
 		result = "denied"
-		health, err := s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
-		if err == nil && panelVersion.MatchString(health.Version) {
-			reply.Version = health.Version
-			if version.Compare(health.Version, "0.08") < 0 {
-				result = "incompatible"
-			}
-		}
 	} else if errors.Is(e, errIncompatible) {
 		result = "incompatible"
 	} else if e == nil {
@@ -149,5 +189,134 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	if result == "ok" {
 		mv.Nodes = reply.Nodes
 	}
-	return buildClusterView(current, c.current(), target.Origin, &mv), nil
+	return buildClusterView(current, c.current(), s.importedViews(), target.Origin, &mv), nil
+}
+
+func makeImportedTag(origin, nodeName string) string {
+	host := origin
+	if u, err := url.Parse(origin); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
+	}
+	host = strings.Trim(tagSanitizeRe.ReplaceAllString(host, "-"), "-")
+	if len(host) > 24 {
+		host = host[:24]
+	}
+	tag := host + "-" + nodeName
+	if len(tag) > 64 {
+		tag = tag[:64]
+	}
+	return tag
+}
+
+func (s *Server) importedViews() []importedNodeView {
+	st, err := config.LoadState(s.paths)
+	if err != nil || len(st.ImportedNodes) == 0 {
+		return nil
+	}
+	out := make([]importedNodeView, 0, len(st.ImportedNodes))
+	for _, n := range st.ImportedNodes {
+		out = append(out, importedNodeView{
+			Origin:   n.Origin,
+			NodeName: n.NodeName,
+			Tag:      n.Tag,
+			Protocol: n.Protocol,
+			ShareURI: n.ShareURI,
+		})
+	}
+	return out
+}
+
+func (s *Server) importMemberNode(origin string, node *nodeSummary) error {
+	if node == nil || !node.valid() || len(node.Outbounds) == 0 {
+		return errPeer
+	}
+	s.cluster.Lock()
+	members, e := s.peersLocked()
+	idx := resolvePeerIndex(members, origin)
+	var canonical string
+	if e == nil && idx >= 0 {
+		canonical = members[idx].Origin
+	}
+	s.cluster.Unlock()
+	if e != nil || idx < 0 {
+		return errPeer
+	}
+
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		return errPeer
+	}
+	tag := makeImportedTag(canonical, node.Name)
+	entry := config.ImportedNode{
+		Origin:    canonical,
+		NodeName:  node.Name,
+		Tag:       tag,
+		Protocol:  node.Protocol,
+		ShareURI:  node.ShareURI,
+		Outbounds: node.Outbounds,
+	}
+	updated := false
+	for i, existing := range st.ImportedNodes {
+		if existing.Origin == canonical && existing.NodeName == node.Name {
+			st.ImportedNodes[i] = entry
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		if len(st.ImportedNodes) >= maxImportedNodes {
+			return errPeer
+		}
+		st.ImportedNodes = append(st.ImportedNodes, entry)
+	}
+	return config.SaveState(s.paths, st)
+}
+
+func (s *Server) unimportMemberNode(origin, nodeName string) error {
+	canonical, err := peerOrigin(origin)
+	if err != nil || nodeName == "" {
+		return errPeer
+	}
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		return errPeer
+	}
+	kept := st.ImportedNodes[:0]
+	for _, n := range st.ImportedNodes {
+		if n.Origin == canonical && n.NodeName == nodeName {
+			continue
+		}
+		kept = append(kept, n)
+	}
+	st.ImportedNodes = kept
+	return config.SaveState(s.paths, st)
+}
+
+func (s *Server) pruneImportedNodes(origin string) {
+	if origin == "" {
+		return
+	}
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil || len(st.ImportedNodes) == 0 {
+		return
+	}
+	kept := make([]config.ImportedNode, 0, len(st.ImportedNodes))
+	changed := false
+	for _, n := range st.ImportedNodes {
+		if n.Origin == origin {
+			changed = true
+			continue
+		}
+		kept = append(kept, n)
+	}
+	if changed {
+		st.ImportedNodes = kept
+		_ = config.SaveState(s.paths, st)
+	}
 }

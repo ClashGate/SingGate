@@ -301,7 +301,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Draft isolation: subscriptions ALWAYS compile from st.Live only.
-	body, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting)
+	body, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -572,7 +572,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		return
 	}
 
-	clientRaw, err := config.CompileRoutedClient(st.Settings, st.Inbounds, st.ClientRouting)
+	clientRaw, err := config.CompileRoutedClient(st.Settings, st.Inbounds, st.ClientRouting, st.ImportedNodes...)
 	if err == nil && (st.ClientRouting.Configured() || st.LiveClientRouting.Configured()) {
 		// Check privately before changing either live snapshot. Do not return
 		// validator output, which may include subscription credentials.

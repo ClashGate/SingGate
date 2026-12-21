@@ -72,21 +72,32 @@ type Inbound struct {
 	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
 }
 
+// ImportedNode stores a cluster member's live node imported into this server's client subscription.
+type ImportedNode struct {
+	Origin    string           `json:"origin"`
+	NodeName  string           `json:"node_name"`
+	Tag       string           `json:"tag"`
+	Protocol  ProtocolKind     `json:"protocol"`
+	ShareURI  string           `json:"share_uri,omitempty"`
+	Outbounds []map[string]any `json:"outbounds"`
+}
+
 // State is the authoritative state stored in state.json.
 // Inbounds is the draft; Live is the currently running baseline served to clients.
 type State struct {
-	DefaultConfig     []byte        `json:"default_config,omitempty"` // Nonempty only while custom mode is live.
-	ClientRouting     ClientRouting `json:"client_routing"`
-	LiveClientRouting ClientRouting `json:"live_client_routing"`
-	Routing           Routing       `json:"routing"`
-	LiveRouting       Routing       `json:"live_routing"`
-	Sources           []Source      `json:"sources,omitempty"`
-	LiveSources       []Source      `json:"live_sources,omitempty"`
-	SchemaVersion     int           `json:"schema_version"`
-	Settings          Settings      `json:"settings"`
-	Inbounds          []Inbound     `json:"inbounds"`
-	Live              []Inbound     `json:"live"`
-	PendingSubToken   string        `json:"pending_sub_token,omitempty"`
+	DefaultConfig     []byte         `json:"default_config,omitempty"` // Nonempty only while custom mode is live.
+	ClientRouting     ClientRouting  `json:"client_routing"`
+	LiveClientRouting ClientRouting  `json:"live_client_routing"`
+	Routing           Routing        `json:"routing"`
+	LiveRouting       Routing        `json:"live_routing"`
+	Sources           []Source       `json:"sources,omitempty"`
+	LiveSources       []Source       `json:"live_sources,omitempty"`
+	ImportedNodes     []ImportedNode `json:"imported_nodes,omitempty"`
+	SchemaVersion     int            `json:"schema_version"`
+	Settings          Settings       `json:"settings"`
+	Inbounds          []Inbound      `json:"inbounds"`
+	Live              []Inbound      `json:"live"`
+	PendingSubToken   string         `json:"pending_sub_token,omitempty"`
 }
 
 // PanelAuth is stored in panel.json (0600).
@@ -99,8 +110,9 @@ type PanelAuth struct {
 
 // Session represents one signed-in browser session persisted in sessions.json.
 type Session struct {
-	CSRF string `json:"csrf"`
-	Exp  int64  `json:"exp"`
+	CSRF       string `json:"csrf"`
+	Exp        int64  `json:"exp"`
+	PeerOrigin string `json:"peer_origin,omitempty"`
 }
 
 // NodeTraffic holds accumulated traffic for a single inbound tag.
