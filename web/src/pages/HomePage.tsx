@@ -102,7 +102,7 @@ export function HomePage({
               </button>
               <button
                 type="button"
-                disabled={busyKey === '/api/reset-sub'}
+                disabled={state.custom_active || busyKey === '/api/reset-sub'}
                 onClick={onRotateSub}
                 className="sg-btn-secondary sg-btn-sm"
               >

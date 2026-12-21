@@ -201,6 +201,7 @@ func (s *Server) registerRoutes() {
 
 	// Authenticated routes
 	s.mux.HandleFunc("GET /api/state", s.requireAuth(false, s.handleGetState))
+	s.mux.HandleFunc("POST /api/custom", s.requireAuth(true, s.handleCustom))
 	s.mux.HandleFunc("GET /config/server.json", s.requireAuth(false, s.handleServerConfig))
 	s.mux.HandleFunc("POST /api/logout", s.requireAuth(true, s.handleLogout))
 	s.mux.HandleFunc("POST /api/convert", s.requireAuth(true, s.handleExits))

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   Network,
   Route,
+  Braces,
   FileJson,
   Activity,
   ArrowDown,
@@ -44,6 +45,7 @@ import { Toast, type ToastState } from './components/Toast'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
+import { CustomPage } from './pages/CustomPage'
 import { RoutingPage } from './pages/RoutingPage'
 import { ExitsPage } from './pages/ExitsPage'
 import { NodesPage } from './pages/NodesPage'
@@ -54,6 +56,7 @@ const TAB_PATHS: Record<TabKey, string> = {
   nodes: '/nodes',
   outbounds: '/outbounds',
   routing: '/routing',
+  advanced: '/advanced',
   readable: '/readable',
   certs: '/certs',
   settings: '/settings',
@@ -62,6 +65,7 @@ const TAB_PATHS: Record<TabKey, string> = {
 
 function tabFromPath(pathname: string): TabKey {
   if (pathname === '/outbounds') return 'outbounds'
+  if (pathname === '/advanced') return 'advanced'
   if (pathname === '/routing') return 'routing'
   if (pathname === '/readable') return 'readable'
   if (pathname === '/nodes') return 'nodes'
@@ -83,7 +87,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.05')
+  const [metaVersion, setMetaVersion] = useState('0.06')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -195,7 +199,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.05')
+        setMetaVersion(sess.version || '0.06')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -703,6 +707,7 @@ export function App() {
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
     { tab: 'outbounds', label: t('服务端出站'), icon: Network },
+    { tab: 'advanced', label: t('自定义服务端'), icon: Braces },
     { tab: 'routing', label: t('分流'), icon: Route },
     { tab: 'readable', label: t('节点转换'), icon: FileJson },
     { tab: 'certs', label: t('HTTPS 证书'), icon: Shield },
@@ -941,7 +946,7 @@ export function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={busyKey === '/api/apply'}
+              disabled={state.custom_active || busyKey === '/api/apply'}
               onClick={handleApply}
               className={state.pending_count > 0 ? 'sg-btn-primary sg-btn-sm' : 'sg-btn-secondary sg-btn-sm'}
               style={
@@ -1247,6 +1252,12 @@ export function App() {
             )}
           </AnimatePresence>
 
+          {state.custom_active && activeTab !== 'advanced' && (
+            <section className="sg-card p-4 flex flex-wrap gap-3 justify-between items-center text-sm">
+              <span>{t('自定义模式已启用，默认配置已锁定。')}</span>
+              <button className="sg-btn-secondary" onClick={() => selectTab('advanced')}>{t('管理自定义配置')}</button>
+            </section>
+          )}
           {/* Active Page */}
           <AnimatePresence mode="wait">
             <motion.div
@@ -1275,12 +1286,13 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
-              {(activeTab === 'readable' || activeTab === 'outbounds') && (
+              {activeTab === 'advanced' && <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />}
+              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
+              {(activeTab === 'readable' || (!state.custom_active && activeTab === 'outbounds')) && (
                 <ExitsPage key={activeTab} converter={activeTab === 'readable'} t={t}
                   state={state} ingest={ingestState} copy={handleCopy} copied={copiedKey === 'converted'} />
               )}
-              {activeTab === 'nodes' && (
+              {!state.custom_active && activeTab === 'nodes' && (
                 <NodesPage
                   state={state}
                   busyKey={busyKey}
@@ -1302,7 +1314,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'certs' && (
+              {!state.custom_active && activeTab === 'certs' && (
                 <CertsPage
                   state={state}
                   csrf={state.csrf}

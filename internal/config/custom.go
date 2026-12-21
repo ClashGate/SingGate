@@ -213,6 +213,26 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 	}
 	masked, _ := customObject(base)
 	maskDocument(masked)
+	// Only the preferred member of an existing selector is editable.
+	submitted, _ := input["outbounds"].([]any)
+	original, _ := masked["outbounds"].([]any)
+	if len(submitted) != len(exits) {
+		return nil, ErrCustom
+	}
+	for i, out := range exits {
+		obj, _ := out.(map[string]any)
+		if obj["type"] != "selector" {
+			continue
+		}
+		entry, _ := submitted[i].(map[string]any)
+		preferred, ok := entry["default"].(string)
+		members, _ := obj["outbounds"].([]any)
+		if !ok || !slices.Contains(members, any(preferred)) {
+			return nil, ErrCustom
+		}
+		obj["default"] = preferred
+		original[i].(map[string]any)["default"] = preferred
+	}
 	for _, k := range []string{"log", "route"} {
 		delete(masked, k)
 		delete(input, k)

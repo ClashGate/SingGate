@@ -2,7 +2,9 @@ package panel
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -24,6 +26,8 @@ func customFixture(t *testing.T) (*Server, config.Paths, customView, []byte) {
 	st.Inbounds = nil
 	st.LiveSources = []config.Source{{Name: "sample", ID: "one", Nodes: []config.Exit{{Type: "socks", Tag: "sample", Server: "192.0.2.17", Port: 1080, Username: config.TokenHex(4), Password: config.TokenHex(16)}}}}
 	st.Sources = st.LiveSources
+	st.LiveRouting = config.Routing{Groups: []config.RouteGroup{{Name: "office", Members: []string{"direct", "sample"}, Matches: []string{"example.org", "=one.example.org", "192.0.2.0/24"}}}}
+	st.Routing = st.LiveRouting.Clone()
 	if e = config.SaveState(p, st); e != nil {
 		t.Fatal(e)
 	}
@@ -44,7 +48,7 @@ func customFixture(t *testing.T) (*Server, config.Paths, customView, []byte) {
 
 func TestCustomTransaction(t *testing.T) {
 	s, p, v, original := customFixture(t)
-	edit := []byte(strings.Replace(v.Document, `"final": "direct"`, `"final": "sample"`, 1))
+	edit := []byte(strings.Replace(strings.Replace(v.Document, `"default": "direct"`, `"default": "sample"`, 1), `"final": "direct"`, `"final": "sample"`, 1))
 	verify := func(want []byte, active bool) customView {
 		t.Helper()
 		st, e := config.LoadState(p)
@@ -74,7 +78,7 @@ func TestCustomTransaction(t *testing.T) {
 		t.Fatal(e)
 	}
 	live, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Contains(live, []byte(`"final": "sample"`)) {
+	if e != nil || !bytes.Contains(live, []byte(`"default": "sample"`)) || !bytes.Contains(live, []byte(`"final": "sample"`)) {
 		t.Fatal("custom not applied")
 	}
 	active := verify(live, true)
@@ -100,7 +104,7 @@ func TestCustomRestrictions(t *testing.T) {
 		{`"level": "warn"`, `"level":"debug"`}, {`"level": "warn"`, `"output":"file"`}, {`"level": "warn"`, `"level":"warn","level":"warn"`},
 		{`"type": "local"`, `"type":"https"`}, {`"server_port": 1080`, `"server_port":1081`},
 		{`"final": "direct"`, `"final":"unknown"`}, {`"final": "direct"`, `"final":"direct","rule_set":[{"type":"remote","tag":"test"}]`},
-		{`"inbounds": []`, `"inbounds":[{"type":"tun"}]`}, {"127.0.0.1", "0.0.0.0"},
+		{`"inbounds": []`, `"inbounds":[{"type":"tun"}]`}, {"127.0.0.1", "0.0.0.0"}, {`"default": "direct"`, `"default": "missing"`},
 	} {
 		edit := strings.Replace(v.Document, test[0], test[1], 1)
 		if edit == v.Document {
@@ -110,4 +114,58 @@ func TestCustomRestrictions(t *testing.T) {
 			t.Fatalf("accepted change to %s", test[0])
 		}
 	}
+}
+
+func TestCustomHTTP(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	st, _ := config.LoadState(p)
+	raw, e := config.CompileRoutedServer(p, st.Settings, st.Live, nil, st.LiveRouting)
+	if e != nil || config.AtomicWrite(p.ConfigJSON, raw, 0640) != nil {
+		t.Fatal("fixture")
+	}
+	c, csrf := loginTestUser(t, s, pw)
+	post := func(path string, body any, want int) []byte {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		r := httptest.NewRequest("POST", path, bytes.NewReader(b))
+		if want != 401 {
+			r.AddCookie(c)
+		}
+		if want != 403 {
+			r.Header.Set("X-CSRF-Token", csrf)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: %d wanted %d", path, w.Code, want)
+		}
+		return w.Body.Bytes()
+	}
+	const endpoint = "/api/custom"
+	read := map[string]string{"action": "read"}
+	post(endpoint, read, 401)
+	post(endpoint, read, 403)
+	view := func() customView {
+		b := post(endpoint, read, 200)
+		var result struct{ Custom customView }
+		if json.Unmarshal(b, &result) != nil || bytes.Contains(b, []byte(st.Live[0].Password)) {
+			t.Fatal("unmasked editor")
+		}
+		return result.Custom
+	}
+	v := view()
+	edit := map[string]string{"action": "apply", "revision": v.Revision, "document": strings.Replace(v.Document, `"warn"`, `"error"`, 1)}
+	post("/api/routing", map[string]string{"final": "direct"}, 200)
+	post(endpoint, edit, 400)
+	post("/api/discard", nil, 200)
+	post(endpoint, edit, 200)
+	for _, path := range []string{"/api/routing", "/api/client-routing", "/api/inbounds", "/api/outbounds", "/api/apply", "/api/discard", "/api/cert/domain", "/api/reset-sub"} {
+		post(path, nil, 409)
+	}
+	active := view()
+	if !active.Active {
+		t.Fatal("mode not active")
+	}
+	post(endpoint, map[string]string{"action": "restore", "revision": active.Revision}, 200)
+	post("/api/routing", map[string]string{"final": "direct"}, 200)
 }

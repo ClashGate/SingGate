@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.05-111318)
+![Version](https://img.shields.io/badge/version-v0.06-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -13,8 +13,9 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## Features (v0.05)
+## Features (v0.06)
 
+- **Custom server mode** — Open /advanced to edit a redacted config.json. Change logging, selector defaults and routing while keeping managed sections intact. Apply checks and reloads the core. Exit restores the original file. Resolve existing drafts before switching.
 - **Routing** — Build ordered server and subscription groups from domain suffixes, exact domains and IP prefixes. Choose preferred outbounds and a fallback, then save and apply. Client-only edits take effect on subscription refresh without a server reload.
 - **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Server routing defaults to direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).
 - **HTTPS certificate management**: powered by sing-box native ACME (`certificate_providers`), supporting IP certificates (default), port HTTP-01, Cloudflare DNS-01, and manual certificates; switch modes, change domains/IPs, update Cloudflare API Tokens without re-issuance, and inspect failure reasons directly in the panel.

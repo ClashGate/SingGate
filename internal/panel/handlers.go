@@ -16,6 +16,7 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
+	CustomActive     bool                 `json:"custom_active"`
 	ClientRouting    config.ClientRouting `json:"client_routing"`
 	Routing          config.Routing       `json:"routing"`
 	Targets          []string             `json:"route_targets"`
@@ -212,6 +213,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	return ClientState{
+		CustomActive:  st.CustomActive(),
 		ClientRouting: st.ClientRouting,
 		Routing:       st.Routing, Targets: config.ServerTargets(st.Sources),
 		Version:     version.Version,
@@ -395,29 +397,12 @@ func (s *Server) handleGetState(w http.ResponseWriter, r *http.Request, _ string
 }
 
 func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
-	raw, err := os.ReadFile(s.paths.ConfigJSON)
+	view, err := s.readCustom()
 	if err != nil {
-		st, lerr := config.LoadState(s.paths)
-		if lerr != nil {
-			http.NotFound(w, r)
-			return
-		}
-		raw, err = config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
-		if err != nil {
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
+		http.NotFound(w, r)
+		return
 	}
-	// Redact Cloudflare API token & Clash API secret before serving to browser.
-	text := string(raw)
-	if st, err := config.LoadState(s.paths); err == nil {
-		if st.Settings.CFToken != "" {
-			text = strings.ReplaceAll(text, st.Settings.CFToken, "***REDACTED***")
-		}
-		if st.Settings.ClashAPISecret != "" {
-			text = strings.ReplaceAll(text, st.Settings.ClashAPISecret, "***REDACTED***")
-		}
-	}
+	text := view.Document
 	w.Header().Set("Content-Disposition", `inline; filename="config.json"`)
 	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", []byte(text), "no-store")
 }

@@ -2,7 +2,9 @@ package panel
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 
@@ -126,4 +128,48 @@ func (s *Server) requireManaged(next authedHandler) http.HandlerFunc {
 		}
 		next(w, r, tok, sess)
 	})
+}
+
+func (s *Server) readCustom() (customView, error) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, e := config.LoadState(s.paths)
+	if e != nil {
+		return customView{}, e
+	}
+	v, _, e := s.customView(st)
+	return v, e
+}
+
+func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	var req struct{ Action, Revision, Document string }
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*config.MaxCustom))
+	d.DisallowUnknownFields()
+	reject := func(code string) { s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": code}) }
+	if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF {
+		reject(CodeCustomInvalid)
+		return
+	}
+	switch req.Action {
+	case "read":
+		view, e := s.readCustom()
+		if e != nil {
+			reject(CodeCustomInvalid)
+			return
+		}
+		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
+	case "apply", "restore":
+		e := s.switchCustom(req.Revision, req.Action == "restore", []byte(req.Document))
+		if e == errRestore {
+			reject(CodeCustomRestore)
+			return
+		}
+		if e != nil {
+			reject(CodeCustomInvalid)
+			return
+		}
+		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
+	default:
+		reject(CodeCustomInvalid)
+	}
 }

@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.06',
+    zh: '新增自定义服务端模式，支持脱敏 JSON 编辑、校验、配置隔离及恢复默认配置。',
+    en: 'Custom server mode with a redacted JSON editor, validation, isolated changes and restoration of the original configuration.',
+  },
+  {
     v: '0.05',
     zh: '新增服务端与客户端分流草稿，支持策略组排序、域名与 IP 规则、内联规则集及默认出站。',
     en: 'Server and client routing drafts with ordered groups, domain and IP matches, inline rule sets and fallback selection.',

@@ -8,7 +8,7 @@ export type ProtocolKind =
   | 'shadowtls'
   | 'vmess-ws'
   | 'mixed'
-export type TabKey = 'home' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
+export type TabKey = 'home' | 'advanced' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
@@ -114,6 +114,7 @@ export interface PendingItem {
 export interface RouteGroup { name: string; members: string[]; matches: string[] }
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
+  custom_active: boolean
   routing: Routing
   client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]
@@ -171,6 +172,7 @@ export interface SessionResponse {
 }
 
 export interface ApiResult {
+  custom?: { active: boolean; revision: string; document: string }
   nodes?: unknown[]
   ok: boolean
   running?: boolean
