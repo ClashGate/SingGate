@@ -56,6 +56,8 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 29 | **Protocol refinement (2026-12-21):** replace `vmess-ws` with `vmess-httpupgrade` (VMess + TLS + HTTPUpgrade for Cloudflare/CDN) and add classic `shadowsocks` (`aes-256-gcm`, not SS-2022) for relay/landing compatibility. |
 | 30 | Use only the existing **Add an existing panel** UI for cross-project enrollment. Enter an address and password once; build native memberships, reciprocal encrypted exits and SSO. Do not ask the owner to configure a separate bridge key. Mixed links never sync server configuration. |
 
+| 31 | Both READMEs must always retain a copy-paste one-click command for the latest published stable Release. Resolve GitHub's `releases/latest` tag and run the installer from that tag; do not point the default command at `main` or hardcode a version. Keep routine tests limited to affected behavior, and verify the build and critical path for Releases. |
+
 Answered by the planning conversation and accepted by the owner:
 
 - Backend language Go was the assistant's recommendation, accepted (reasons: one binary with the React build embedded via `embed`, same ecosystem as sing-box, no Python version issues).

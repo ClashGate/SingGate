@@ -29,7 +29,15 @@
 
 ## Install
 
-Download the archive for your architecture and the checksum file from the [latest GitHub Release](https://github.com/ClashGate/SingGate/releases/latest). See [INSTALL.md](INSTALL.md) for installation.
+Run as root in Bash on your Linux VPS. This resolves the latest stable Release and runs the installer at that tag, not at the development branch.
+
+```bash
+url="$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/ClashGate/SingGate/releases/latest)" &&
+[[ "$url" =~ ^https://github\.com/ClashGate/SingGate/releases/tag/v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] &&
+(set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/ClashGate/SingGate/${url##*/}/install.sh" | bash)
+```
+
+For manual installation, download the archive and checksums from the [latest Release](https://github.com/ClashGate/SingGate/releases/latest) and follow [INSTALL.md](INSTALL.md).
 
 ## Commands
 

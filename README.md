@@ -29,7 +29,15 @@
 
 ## 一键安装
 
-从 [最新 GitHub Release](https://github.com/ClashGate/SingGate/releases/latest) 下载匹配架构的安装包和校验文件。安装步骤见 [INSTALL.md](INSTALL.md)。
+在 Linux VPS 的 Bash 中以 root 身份运行。命令先查找最新正式 Release，再运行该版本的安装脚本，不会使用 `main` 上的未发布代码。
+
+```bash
+url="$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/ClashGate/SingGate/releases/latest)" &&
+[[ "$url" =~ ^https://github\.com/ClashGate/SingGate/releases/tag/v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] &&
+(set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/ClashGate/SingGate/${url##*/}/install.sh" | bash)
+```
+
+手动安装可从 [最新 Release](https://github.com/ClashGate/SingGate/releases/latest) 下载安装包和校验文件，详见 [INSTALL.md](INSTALL.md)。
 
 ## 常用命令
 

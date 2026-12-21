@@ -2,7 +2,7 @@
 
 ## One-click install
 
-Use the installation archive and bundled installer from the same [GitHub Release](https://github.com/ClashGate/SingGate/releases/latest), not the script on a development branch.
+Use the [one-click command in the README](README.md#一键安装) to install the latest stable Release. It resolves the release tag before running the installer. To verify archives manually, follow the steps below.
 
 ## Manual archive verification
 
