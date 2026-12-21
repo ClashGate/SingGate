@@ -68,6 +68,7 @@ func CloneInbounds(src []Inbound) []Inbound {
 
 // CloneState returns a deep copy of State.
 func CloneState(s State) State {
+	s.DefaultConfig = append([]byte(nil), s.DefaultConfig...)
 	s.Inbounds = CloneInbounds(s.Inbounds)
 	s.Live = CloneInbounds(s.Live)
 	s.ClientRouting = s.ClientRouting.Clone()

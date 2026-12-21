@@ -75,6 +75,7 @@ type Inbound struct {
 // State is the authoritative state stored in state.json.
 // Inbounds is the draft; Live is the currently running baseline served to clients.
 type State struct {
+	DefaultConfig     []byte        `json:"default_config,omitempty"` // Nonempty only while custom mode is live.
 	ClientRouting     ClientRouting `json:"client_routing"`
 	LiveClientRouting ClientRouting `json:"live_client_routing"`
 	Routing           Routing       `json:"routing"`

@@ -108,6 +108,7 @@ type Server struct {
 	httpsMode   bool
 
 	stateMu     sync.Mutex
+	modeMu      sync.RWMutex // serialize mode transitions against managed mutations
 	recentAdds  map[string]recentAddEntry
 	certTaskMu  sync.Mutex
 	certTask    certTaskState
@@ -202,22 +203,23 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/state", s.requireAuth(false, s.handleGetState))
 	s.mux.HandleFunc("GET /config/server.json", s.requireAuth(false, s.handleServerConfig))
 	s.mux.HandleFunc("POST /api/logout", s.requireAuth(true, s.handleLogout))
-	for _, path := range []string{"POST /api/convert", "POST /api/outbounds", "POST /api/outbounds/{id}/{action}"} {
-		s.mux.HandleFunc(path, s.requireAuth(true, s.handleExits))
+	s.mux.HandleFunc("POST /api/convert", s.requireAuth(true, s.handleExits))
+	for _, path := range []string{"POST /api/outbounds", "POST /api/outbounds/{id}/{action}"} {
+		s.mux.HandleFunc(path, s.requireManaged(s.handleExits))
 	}
-	s.mux.HandleFunc("POST /api/inbounds", s.requireAuth(true, s.handleAddInbound))
-	s.mux.HandleFunc("POST /api/inbounds/{id}/delete", s.requireAuth(true, s.handleDeleteInbound))
-	s.mux.HandleFunc("POST /api/inbounds/{id}/reset", s.requireAuth(true, s.handleResetInbound))
-	s.mux.HandleFunc("POST /api/client-routing", s.requireAuth(true, s.handleRouting))
-	s.mux.HandleFunc("POST /api/routing", s.requireAuth(true, s.handleRouting))
-	s.mux.HandleFunc("POST /api/apply", s.requireAuth(true, s.handleApply))
-	s.mux.HandleFunc("POST /api/discard", s.requireAuth(true, s.handleDiscard))
+	s.mux.HandleFunc("POST /api/inbounds", s.requireManaged(s.handleAddInbound))
+	s.mux.HandleFunc("POST /api/inbounds/{id}/delete", s.requireManaged(s.handleDeleteInbound))
+	s.mux.HandleFunc("POST /api/inbounds/{id}/reset", s.requireManaged(s.handleResetInbound))
+	s.mux.HandleFunc("POST /api/client-routing", s.requireManaged(s.handleRouting))
+	s.mux.HandleFunc("POST /api/routing", s.requireManaged(s.handleRouting))
+	s.mux.HandleFunc("POST /api/apply", s.requireManaged(s.handleApply))
+	s.mux.HandleFunc("POST /api/discard", s.requireManaged(s.handleDiscard))
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(true, s.handleChangePassword))
-	s.mux.HandleFunc("POST /api/reset-sub", s.requireAuth(true, s.handleResetSub))
+	s.mux.HandleFunc("POST /api/reset-sub", s.requireManaged(s.handleResetSub))
 	s.mux.HandleFunc("GET /api/cert/task", s.requireAuth(false, s.handleCertTask))
-	s.mux.HandleFunc("POST /api/cert/mode", s.requireAuth(true, s.handleCertMode))
-	s.mux.HandleFunc("POST /api/cert/token", s.requireAuth(true, s.handleCertToken))
-	s.mux.HandleFunc("POST /api/cert/domain", s.requireAuth(true, s.handleCertDomain))
+	s.mux.HandleFunc("POST /api/cert/mode", s.requireManaged(s.handleCertMode))
+	s.mux.HandleFunc("POST /api/cert/token", s.requireManaged(s.handleCertToken))
+	s.mux.HandleFunc("POST /api/cert/domain", s.requireManaged(s.handleCertDomain))
 	s.mux.HandleFunc("POST /api/settings", s.requireAuth(true, s.handleSettings))
 	s.mux.HandleFunc("POST /api/check-update", s.requireAuth(true, s.handleCheckUpdate))
 	s.mux.HandleFunc("POST /api/upgrade", s.requireAuth(true, s.handleUpgrade))

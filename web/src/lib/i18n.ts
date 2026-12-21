@@ -399,6 +399,7 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
   password_too_short: { zh: '新密码长度至少 8 位', en: 'New password must be at least 8 characters' },
   password_mismatch: { zh: '两次输入的新密码不一致', en: 'The two new passwords do not match' },
   password_changed: { zh: '面板密码已修改，其他登录会话已退出', en: 'Password updated; other sessions have been signed out.' },
+  custom_locked: { zh: '请先退出自定义服务端模式', en: 'Exit custom server mode first.' },
   invalid_routing: { zh: '分流配置无效', en: 'Invalid routing policy' },
   invalid_import: { zh: '导入失败', en: 'Import failed' },
   internal_error: { zh: '服务器内部错误，请查看服务日志', en: 'Internal server error; check service logs.' },

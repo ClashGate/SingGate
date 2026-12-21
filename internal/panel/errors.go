@@ -34,6 +34,7 @@ const (
 	CodePasswordTooShort   = "password_too_short"
 	CodePasswordMismatch   = "password_mismatch"
 	CodePasswordChanged    = "password_changed"
+	CodeCustomLocked       = "custom_locked"
 	CodeInvalidRouting     = "invalid_routing"
 	CodeInvalidImport      = "invalid_import"
 	CodeInternalError      = "internal_error"
@@ -123,6 +124,7 @@ var AllMessageCodes = []string{
 	CodePasswordTooShort,
 	CodePasswordMismatch,
 	CodePasswordChanged,
+	CodeCustomLocked,
 	CodeInvalidRouting,
 	CodeInvalidImport,
 	CodeInternalError,

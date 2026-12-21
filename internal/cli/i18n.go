@@ -8,6 +8,8 @@ import (
 
 // CLILang holds zh or en translations for CLI messages.
 var cliEN = map[string]string{
+	"请先退出自定义服务端模式": "Exit custom server mode first",
+
 	"尚未安装，请先运行一键安装命令":                 "Not installed yet. Run the one-click install command first.",
 	"运行状态（SingGate v%s）":           "Status (SingGate v%s)",
 	"  统一目录：%s":                       "  Install dir: %s",

@@ -227,6 +227,11 @@ func cmdLang(paths config.Paths, pr printer, arg string) error {
 		return errors.New(pr.t("不支持的语言（仅支持 zh 或 en）"))
 	}
 	if config.IsInstalled(paths) {
+		unlock, lockErr := update.AcquireLock(paths)
+		if lockErr != nil {
+			return lockErr
+		}
+		defer unlock()
 		st, err := config.LoadState(paths)
 		if err == nil {
 			st.Settings.Lang = target
@@ -345,7 +350,7 @@ func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
 func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool) error {
 	// Recompile the live config only when there are no unapplied panel drafts (ClashGate 1.35).
 	cfgChanged := false
-	if st, err := config.LoadState(paths); err == nil {
+	if st, err := config.LoadState(paths); err == nil && !st.CustomActive() {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
 		} else if compiled, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting); err == nil {
@@ -584,9 +589,17 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if !config.IsInstalled(paths) {
 		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
 	}
+	unlock, lockErr := update.AcquireLock(paths)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	st, err := config.LoadState(paths)
 	if err != nil {
 		return err
+	}
+	if st.CustomActive() {
+		return errors.New(pr.t("请先退出自定义服务端模式"))
 	}
 	if len(config.ComputePending(st)) > 0 {
 		return errors.New(pr.t("面板存在未应用的草稿，请先在面板应用或丢弃后再更换证书"))
