@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
+import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind } from '../lib/types'
@@ -105,7 +106,7 @@ function Field({
       <label htmlFor={id} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
         {label}
       </label>
-      <input
+      <SgInput
         id={id}
         dir="ltr"
         type="text"
@@ -116,7 +117,9 @@ function Field({
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        className={`sg-input w-full h-10 px-3 text-sm ${mono ? 'font-mono' : ''} ${readOnly ? 'opacity-70' : ''}`}
+        clearable={false}
+        className="w-full"
+        inputClassName={`${mono ? 'font-mono' : ''} ${readOnly ? 'opacity-70' : ''}`}
       />
       {help && <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{help}</p>}
     </div>
@@ -241,21 +244,16 @@ export function AddNodeModal({
           </div>
         ) : (
           <div>
-            <label htmlFor="node-kind" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              {t('协议类型')}
-            </label>
-            <select
+            <SgSelect
               id="node-kind"
+              label={t('协议类型')}
               value={kind}
-              onChange={(event) => selectKind(event.target.value as ProtocolKind)}
-              className="sg-input w-full h-10 px-3 text-sm"
-            >
-              {ADD_PROTOCOLS.map((protocol) => (
-                <option key={protocol.kind} value={protocol.kind}>
-                  {protocol.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(value) => selectKind(value as ProtocolKind)}
+              options={ADD_PROTOCOLS.map((protocol) => ({
+                value: protocol.kind,
+                label: protocol.label,
+              }))}
+            />
             <p className="mt-2 text-xs font-medium leading-relaxed text-slate-600 flex items-start gap-1.5">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--sg-live)] shrink-0 mt-1.5" />
               <span><bdi>{current.label}</bdi>：{currentDesc}</span>
@@ -305,20 +303,16 @@ export function AddNodeModal({
                 onChange={(value) => setCredential('primaryPassword', value)}
                 placeholder={secretHelp(node, t, 'password')}
               />
-              <div>
-                <label htmlFor="hy2-obfs" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('UDP 混淆')}
-                </label>
-                <select
-                  id="hy2-obfs"
-                  value={credentials.obfs}
-                  onChange={(event) => setCredential('obfs', event.target.value)}
-                  className="sg-input w-full h-10 px-3 text-sm"
-                >
-                  <option value="off">{t('关闭')}</option>
-                  <option value="salamander">Salamander</option>
-                </select>
-              </div>
+              <SgSelect
+                id="hy2-obfs"
+                label={t('UDP 混淆')}
+                value={credentials.obfs}
+                onValueChange={(value) => setCredential('obfs', value)}
+                options={[
+                  { value: 'off', label: t('关闭') },
+                  { value: 'salamander', label: 'Salamander' },
+                ]}
+              />
               {credentials.obfs === 'salamander' && (
                 <Field
                   id="hy2-obfs-password"
@@ -335,31 +329,33 @@ export function AddNodeModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
               <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
-              <div>
-                <label htmlFor="tuic-cc" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('拥塞控制')}
-                </label>
-                <select id="tuic-cc" value={tuicCC} onChange={(event) => setTuicCC(event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
-                  <option value="bbr">{t('bbr（默认）')}</option>
-                  <option value="cubic">cubic</option>
-                  <option value="new_reno">new_reno</option>
-                </select>
-              </div>
+              <SgSelect
+                id="tuic-cc"
+                label={t('拥塞控制')}
+                value={tuicCC}
+                onValueChange={setTuicCC}
+                options={[
+                  { value: 'bbr', label: t('bbr（默认）') },
+                  { value: 'cubic', label: 'cubic' },
+                  { value: 'new_reno', label: 'new_reno' },
+                ]}
+              />
             </div>
           )}
 
           {kind === 'anytls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
-              <div>
-                <label htmlFor="anytls-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('客户端 TLS 指纹')}
-                </label>
-                <select id="anytls-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
-                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
-                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
-                </select>
-              </div>
+              <SgSelect
+                id="anytls-fingerprint"
+                label={t('客户端 TLS 指纹')}
+                value={credentials.fingerprint}
+                onValueChange={(value) => setCredential('fingerprint', value)}
+                options={[
+                  { value: '', label: node ? t('留空自动重新选择') : t('留空自动选择') },
+                  ...FINGERPRINTS.map((fingerprint) => ({ value: fingerprint, label: fingerprint })),
+                ]}
+              />
             </div>
           )}
 
@@ -379,15 +375,16 @@ export function AddNodeModal({
               <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
               <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} help={secretHelp(node, t, 'password')} />
               <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')} />
-              <div>
-                <label htmlFor="st-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('客户端 TLS 指纹')}
-                </label>
-                <select id="st-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
-                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
-                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
-                </select>
-              </div>
+              <SgSelect
+                id="st-fingerprint"
+                label={t('客户端 TLS 指纹')}
+                value={credentials.fingerprint}
+                onValueChange={(value) => setCredential('fingerprint', value)}
+                options={[
+                  { value: '', label: node ? t('留空自动重新选择') : t('留空自动选择') },
+                  ...FINGERPRINTS.map((fingerprint) => ({ value: fingerprint, label: fingerprint })),
+                ]}
+              />
             </div>
           )}
 
@@ -396,15 +393,16 @@ export function AddNodeModal({
               <Field id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
               <Field id="ws-host" label={t('CDN / Host（可选）')} value={wsHost} onChange={setWsHost} placeholder={t('留空默认使用面板域名')} />
               <Field id="ws-path" label={kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')} value={wsPath} onChange={setWsPath} placeholder={node?.ws_path || t('留空自动生成随机路径')} />
-              <div>
-                <label htmlFor="vmess-fingerprint" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('客户端 TLS 指纹')}
-                </label>
-                <select id="vmess-fingerprint" value={credentials.fingerprint} onChange={(event) => setCredential('fingerprint', event.target.value)} className="sg-input w-full h-10 px-3 text-sm">
-                  <option value="">{node ? t('留空自动重新选择') : t('留空自动选择')}</option>
-                  {FINGERPRINTS.map((fingerprint) => <option key={fingerprint} value={fingerprint}>{fingerprint}</option>)}
-                </select>
-              </div>
+              <SgSelect
+                id="vmess-fingerprint"
+                label={t('客户端 TLS 指纹')}
+                value={credentials.fingerprint}
+                onValueChange={(value) => setCredential('fingerprint', value)}
+                options={[
+                  { value: '', label: node ? t('留空自动重新选择') : t('留空自动选择') },
+                  ...FINGERPRINTS.map((fingerprint) => ({ value: fingerprint, label: fingerprint })),
+                ]}
+              />
             </div>
           )}
 
@@ -424,13 +422,18 @@ export function AddNodeModal({
         </section>
 
         <div className="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-md">
+          <SgButton tone="secondary" size="md" onClick={handleClose}>
             {t('取消')}
-          </button>
-          <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-md">
-            {busy && <Spinner size={14} />}
+          </SgButton>
+          <SgButton
+            type="submit"
+            tone="primary"
+            size="md"
+            disabled={busy}
+            icon={busy ? <Spinner size={14} /> : undefined}
+          >
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}
-          </button>
+          </SgButton>
         </div>
       </form>
     </Modal>

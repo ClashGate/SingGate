@@ -6,7 +6,7 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
-    v: '0.26',
+    v: '0.27',
     zh: '节点新增与编辑支持按协议配置用户名、密码、UUID、PSK、混淆和 TLS 指纹；节点卡片恢复「复制配置」。服务端分流改用 GitHub 上游 .srs，客户端订阅继续完全由 SingGate 本地托管。',
     en: 'Added protocol-specific username, password, UUID, PSK, obfuscation and TLS fingerprint editing for nodes, restored Copy config on node cards, and separated GitHub-upstream server rule sets from fully local client subscriptions.',
   },

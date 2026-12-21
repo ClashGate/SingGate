@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { SgButton, SgInput } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 
@@ -47,7 +48,7 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
           <label htmlFor="pw-cur" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
             {t('当前密码')}
           </label>
-          <input
+          <SgInput
             id="pw-cur"
             data-autofocus
             type="password"
@@ -56,14 +57,14 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
             onChange={(e) => setCur(e.target.value)}
             placeholder={t('请输入当前密码')}
             required
-            className="sg-input w-full h-10 px-3.5 text-sm"
+            className="w-full"
           />
         </div>
         <div>
           <label htmlFor="pw-new" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
             {t('新密码')}
           </label>
-          <input
+          <SgInput
             id="pw-new"
             type="password"
             autoComplete="new-password"
@@ -72,14 +73,14 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
             placeholder={t('请输入新密码（至少 8 位）')}
             minLength={8}
             required
-            className="sg-input w-full h-10 px-3.5 text-sm"
+            className="w-full"
           />
         </div>
         <div>
           <label htmlFor="pw-confirm" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
             {t('确认新密码')}
           </label>
-          <input
+          <SgInput
             id="pw-confirm"
             type="password"
             autoComplete="new-password"
@@ -88,17 +89,22 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
             placeholder={t('请再次输入新密码')}
             minLength={8}
             required
-            className="sg-input w-full h-10 px-3.5 text-sm"
+            className="w-full"
           />
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-sm">
+          <SgButton tone="secondary" size="sm" onClick={handleClose}>
             {t('取消')}
-          </button>
-          <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-sm">
-            {busy && <Spinner size={13} />}
+          </SgButton>
+          <SgButton
+            type="submit"
+            tone="primary"
+            size="sm"
+            disabled={busy}
+            icon={busy ? <Spinner size={13} /> : undefined}
+          >
             {busy ? t('保存中…') : t('确认修改')}
-          </button>
+          </SgButton>
         </div>
       </form>
     </Modal>

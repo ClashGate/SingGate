@@ -10,6 +10,7 @@ import {
 import { ApiError, fetchCertTask, postApi } from '../lib/api'
 import type { CertMode, CertTaskStatus, ClientState } from '../lib/types'
 import type { ConfirmState } from '../components/ConfirmDialog'
+import { SgButton, SgInput, SgLinkButton, SgSelect } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface CertsPageProps {
@@ -319,14 +320,15 @@ export function CertsPage({
                 {failureTimeText && <div className="font-mono tabular-nums opacity-75">{failureTimeText}</div>}
               </div>
               {failure.detail && (
-                <button
-                  type="button"
+                <SgButton
+                  tone="secondary"
+                  size="sm"
                   onClick={() => setFailDetailOpen((value) => !value)}
-                  className="sg-btn-secondary sg-btn-sm shrink-0"
+                  className="shrink-0"
+                  icon={failDetailOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 >
-                  {failDetailOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   {failDetailOpen ? t('收起') : t('详情')}
-                </button>
+                </SgButton>
               )}
             </div>
             {failDetailOpen && failure.detail && (
@@ -358,15 +360,18 @@ export function CertsPage({
                 {newPanelUrl}
               </div>
             </div>
-            <a
+            <SgLinkButton
               href={newPanelUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="sg-btn-primary sg-btn-sm shrink-0"
+              tone="primary"
+              size="sm"
+              className="shrink-0"
+              icon={<ExternalLink size={13} />}
+              iconPosition="end"
             >
               {t('打开新面板地址')}
-              <ExternalLink size={13} />
-            </a>
+            </SgLinkButton>
           </div>
         )}
 
@@ -449,36 +454,30 @@ export function CertsPage({
           </div>
 
           <div>
-            <label htmlFor="cert-mode-select" className="block text-xs font-semibold mb-1.5">
-              {t('目标续证模式')}
-            </label>
-            <select
+            <SgSelect
               id="cert-mode-select"
               name="cert_mode"
+              label={t('目标续证模式')}
               value={selectedMode}
               disabled={taskRunning}
-              onChange={(event) => selectMode(event.target.value as CertMode)}
-              className="sg-input w-full h-10 px-3 text-sm"
-            >
-              {MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {modeName(mode)}
-                  {mode === settings.cert_mode ? ` · ${t('当前')}` : ''}
-                </option>
-              ))}
-            </select>
+              onValueChange={(value) => selectMode(value as CertMode)}
+              options={MODES.map((mode) => ({
+                value: mode,
+                label: `${modeName(mode)}${mode === settings.cert_mode ? ` · ${t('当前')}` : ''}`,
+              }))}
+            />
           </div>
 
           {!modeHostMismatch && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold transition-colors"
-              style={{ color: 'var(--sg-accent)' }}
+            <SgButton
+              tone="quiet"
+              size="sm"
               onClick={toggleHostChange}
+              icon={changeHost ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              iconPosition="end"
             >
               {changeHost ? t('收起更换目标地址') : t('更换目标地址')}
-              {changeHost ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </button>
+            </SgButton>
           )}
 
           {showHostInput && (
@@ -505,7 +504,7 @@ export function CertsPage({
                       ? t('目标域名或公网 IP')
                       : t('目标域名')}
                 </label>
-                <input
+                <SgInput
                   id="cert-new-host"
                   dir="ltr"
                   type="text"
@@ -519,7 +518,8 @@ export function CertsPage({
                         ? t('例如 node.example.com 或 *.example.com')
                         : t('例如 node.example.com')
                   }
-                  className="sg-input w-full h-10 px-3.5 text-sm font-mono"
+                  className="w-full"
+                  inputClassName="font-mono"
                 />
               </div>
               <p
@@ -542,8 +542,8 @@ export function CertsPage({
               >
                 {t('Cloudflare API Token')}
               </label>
-              <div dir="ltr" className="relative">
-                <input
+              <div dir="ltr">
+                <SgInput
                   id="cert-cf-token"
                   type={showCfToken ? 'text' : 'password'}
                   value={cfToken}
@@ -554,17 +554,19 @@ export function CertsPage({
                       ? t('留空复用已保存的 Token')
                       : t('输入具有 Zone DNS Edit 权限的 API Token')
                   }
-                  className="sg-input w-full h-10 pl-3.5 pr-10 text-sm font-mono"
+                  className="w-full"
+                  inputClassName="font-mono"
+                  end={
+                    <button
+                      type="button"
+                      onClick={() => setShowCfToken((value) => !value)}
+                      aria-label={showCfToken ? t('隐藏密码') : t('显示密码')}
+                      className="flex size-8 items-center justify-center rounded-full"
+                    >
+                      {showCfToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  }
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowCfToken((value) => !value)}
-                  aria-label={showCfToken ? t('隐藏密码') : t('显示密码')}
-                  className="absolute inset-y-0 right-0 w-10 flex items-center justify-center rounded-r-xl"
-                  style={{ color: 'var(--sg-text-muted)' }}
-                >
-                  {showCfToken ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
               </div>
               {settings.cert_mode === 'dns' && !showHostInput && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
@@ -582,13 +584,14 @@ export function CertsPage({
             </p>
           )}
 
-          <button
-            type="button"
+          <SgButton
+            tone="primary"
+            size="md"
+            className="w-full"
             disabled={!canSubmit}
             onClick={handleSubmit}
-            className="sg-btn-primary w-full h-10"
+            icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
           >
-            {busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             {busy || taskRunning
               ? t('处理中…')
               : isTokenOnlyUpdate
@@ -600,7 +603,7 @@ export function CertsPage({
                   : showHostInput
                     ? t('切换并签发证书')
                     : t('切换模式并签发证书')}
-          </button>
+          </SgButton>
         </section>
 
         <section

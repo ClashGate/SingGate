@@ -3,8 +3,8 @@
 (function () {
   try {
     var theme = localStorage.getItem('singgate_theme');
-    if (theme === 'dark') {
-      document.documentElement.dataset.theme = 'dark';
+    if (theme === 'dark' || theme === 'liquid') {
+      document.documentElement.dataset.theme = theme;
     }
     var lang = localStorage.getItem('singgate_lang');
     if (lang === 'en') {

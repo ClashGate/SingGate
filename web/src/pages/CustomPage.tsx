@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FileUp, RotateCcw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ApiResult, ClientState } from '../lib/types'
+import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -86,15 +87,16 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
             </p>
           </div>
           {view?.active && (
-            <button
-              type="button"
+            <SgButton
+              tone="danger"
+              size="sm"
               disabled={busy}
-              className="sg-btn-danger sg-btn-sm shrink-0"
+              className="shrink-0"
               onClick={() => setConfirm('restore')}
+              icon={busy ? <Spinner size={13} /> : <RotateCcw size={13} />}
             >
-              {busy ? <Spinner size={13} /> : <RotateCcw size={13} />}
               {busy ? t('正在恢复默认服务端模板…') : t('恢复默认服务端模板')}
-            </button>
+            </SgButton>
           )}
         </div>
 
@@ -142,23 +144,29 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
                 ? t('恢复默认服务端模板会重载内核并中断现有连接。确认继续？')
                 : t('自定义配置会在确认后重载内核，现有连接将短暂中断。')}
             </p>
-            <button disabled={busy} className="sg-btn-primary sg-btn-sm" onClick={() => void commit()}>
-              {busy ? <Spinner size={13} /> : null}
+            <SgButton
+              tone="primary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void commit()}
+              icon={busy ? <Spinner size={13} /> : undefined}
+            >
               {busy ? t('应用中…') : confirm === 'restore' ? t('确认恢复默认配置') : t('确认应用自定义配置')}
-            </button>
-            <button disabled={busy} className="sg-btn-secondary sg-btn-sm" onClick={() => setConfirm(null)}>
+            </SgButton>
+            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setConfirm(null)}>
               {t('取消')}
-            </button>
+            </SgButton>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
+            <SgButton
+              tone="primary"
+              size="sm"
               disabled={!view || busy || state.pending_count > 0 || !text.trim()}
-              className="sg-btn-primary sg-btn-sm"
               onClick={() => setConfirm('apply')}
             >
               {t('校验并应用自定义配置')}
-            </button>
+            </SgButton>
             <input
               ref={fileRef}
               type="file"
@@ -166,13 +174,18 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
               className="hidden"
               onChange={(e) => void loadFile(e.target.files?.[0])}
             />
-            <button type="button" disabled={busy} className="sg-btn-secondary sg-btn-sm" onClick={() => fileRef.current?.click()}>
-              <FileUp size={13} />
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              icon={<FileUp size={13} />}
+            >
               {t('从本地文件载入')}
-            </button>
-            <button type="button" disabled={busy} className="sg-btn-secondary sg-btn-sm" onClick={() => setReload((n) => n + 1)}>
+            </SgButton>
+            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setReload((n) => n + 1)}>
               {t('重新载入线上配置')}
-            </button>
+            </SgButton>
           </div>
         )}
       </section>

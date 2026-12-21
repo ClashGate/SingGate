@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { SgButton } from './AdaptiveControls'
 import { Modal } from './Modal'
 
 interface QrModalProps {
@@ -48,9 +49,9 @@ export function QrModal({ open, title, caption, value, closeLabel, onClose }: Qr
         </p>
       </div>
       <div className="flex justify-end pt-3">
-        <button type="button" onClick={onClose} className="sg-btn-secondary sg-btn-sm">
+        <SgButton tone="secondary" size="sm" onClick={onClose}>
           {closeLabel}
-        </button>
+        </SgButton>
       </div>
     </Modal>
   )

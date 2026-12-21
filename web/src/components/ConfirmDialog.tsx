@@ -1,4 +1,5 @@
 import { Modal } from './Modal'
+import { SgButton } from './AdaptiveControls'
 
 export interface ConfirmState {
   open: boolean
@@ -28,18 +29,14 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
         {dialog.message}
       </p>
       <div className="flex items-center justify-end gap-2.5 mt-6">
-        <button type="button" onClick={onClose} className="sg-btn-secondary sg-btn-sm">
+        <SgButton tone="secondary" size="sm" onClick={onClose}>
           {t('取消')}
-        </button>
-        <button
-          type="button"
+        </SgButton>
+        <SgButton
           data-autofocus
+          tone={dialog.tone === 'danger' ? 'danger' : 'primary'}
+          size="sm"
           onClick={handleConfirm}
-          className={
-            dialog.tone === 'danger'
-              ? 'sg-btn-danger sg-btn-sm'
-              : 'sg-btn-primary sg-btn-sm'
-          }
           style={
             dialog.tone === 'warn'
               ? { background: 'var(--sg-warn)', color: '#ffffff' }
@@ -47,7 +44,7 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
           }
         >
           {dialog.confirmText || t('确认')}
-        </button>
+        </SgButton>
       </div>
     </Modal>
   )

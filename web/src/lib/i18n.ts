@@ -212,10 +212,15 @@ export const EN_UI: Record<string, string> = {
   '隐藏密码': 'Hide password',
   '登 录': 'Sign in',
   '登录中…': 'Signing in…',
+  '登录': 'Sign in',
+  '登录成功': 'Signed in',
+  '登录失败，请重试': 'Sign-in failed. Try again.',
 
   // Topbar & Drafts
   '应用配置': 'Apply config',
   '应用中…': 'Applying…',
+  '已应用': 'Applied',
+  '应用失败': 'Apply failed',
   '丢弃草稿': 'Discard draft',
   '丢弃中…': 'Discarding…',
   '待生效变更明细': 'Pending changes',
@@ -438,6 +443,7 @@ export const EN_UI: Record<string, string> = {
   '仅改变面板外观，保存在当前浏览器': 'Changes only how the panel looks; saved in this browser',
   '默认': 'Default',
   '深色': 'Dark',
+  '液态玻璃': 'Liquid Glass',
 
   // Settings & maintenance (v0.03)
   '面向新手的一键 sing-box 代理服务端': 'One-click sing-box proxy server for beginners',
@@ -483,6 +489,7 @@ export const EN_UI: Record<string, string> = {
   '关闭': 'Close',
   '详情': 'Details',
   '收起': 'Hide',
+  '清空': 'Clear',
   '上一个操作还在进行，请稍候': 'Another operation is still running; please wait.',
   '网络请求失败，请检查面板连接状态': 'Network request failed; check panel connectivity.',
   '请求超时，请稍后刷新查看状态': 'Request timed out; refresh to check the latest status.',

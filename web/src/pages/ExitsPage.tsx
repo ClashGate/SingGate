@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   Check,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState } from '../lib/types'
+import { SgButton, SgInput } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -33,6 +34,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
   const [busyKey, setBusyKey] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const manualFileRef = useRef<HTMLInputElement>(null)
 
   const manualSources = state.sources.filter((source) => !source.remote)
   const remoteSources = state.sources.filter((source) => source.remote)
@@ -170,14 +172,14 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                   {node.endpoint}
                 </code>
                 {node.share_uri && onCopy && (
-                  <button
-                    type="button"
+                  <SgButton
+                    tone="secondary"
+                    size="sm"
                     onClick={() => onCopy(node.share_uri || '', `exit-link-${source.id}-${node.tag}`)}
-                    className="sg-btn-secondary sg-btn-sm"
+                    icon={copiedKey === `exit-link-${source.id}-${node.tag}` ? <Check size={13} /> : <Copy size={13} />}
                   >
-                    {copiedKey === `exit-link-${source.id}-${node.tag}` ? <Check size={13} /> : <Copy size={13} />}
                     {copiedKey === `exit-link-${source.id}-${node.tag}` ? t('已复制') : t('复制链接')}
-                  </button>
+                  </SgButton>
                 )}
               </div>
             ))}
@@ -185,25 +187,25 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {source.remote && (
-            <button
-              type="button"
+            <SgButton
+              tone="secondary"
+              size="sm"
               disabled={!!busyKey}
               onClick={() => void sourceAction(source, 'refresh')}
-              className="sg-btn-secondary sg-btn-sm"
+              icon={refreshing ? <Spinner size={13} /> : <RefreshCw size={13} />}
             >
-              {refreshing ? <Spinner size={13} /> : <RefreshCw size={13} />}
               {t('刷新订阅')}
-            </button>
+            </SgButton>
           )}
-          <button
-            type="button"
+          <SgButton
+            tone="danger"
+            size="sm"
             disabled={!!busyKey}
             onClick={() => void sourceAction(source, 'delete')}
-            className="sg-btn-danger sg-btn-sm"
+            icon={deleting ? <Spinner size={13} /> : <Trash2 size={13} />}
           >
-            {deleting ? <Spinner size={13} /> : <Trash2 size={13} />}
             {deleting ? t('删除中…') : t('移除来源')}
-          </button>
+          </SgButton>
         </div>
       </div>
     )
@@ -304,14 +306,16 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               <label htmlFor="manual-source-name" className="block text-xs font-semibold mb-1.5">
                 {t('来源名称')}
               </label>
-              <input
+              <SgInput
                 id="manual-source-name"
                 type="text"
                 maxLength={128}
                 value={manualName}
                 onChange={(event) => setManualName(event.target.value)}
                 placeholder={t('来源名称')}
-                className="sg-input w-full h-10 px-3 text-sm"
+                className="w-full"
+                clearable
+                clearLabel={t('清空')}
               />
             </div>
             <div>
@@ -333,27 +337,35 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <SgButton
                 type="submit"
+                tone="primary"
+                size="sm"
                 disabled={!!busyKey || !manualName.trim() || !manualRaw.trim()}
-                className="sg-btn-primary sg-btn-sm"
+                icon={
+                  busyKey === 'add-manual' ? <Spinner size={13} /> : <Plus size={13} />
+                }
               >
-                {busyKey === 'add-manual' ? <Spinner size={13} /> : <Plus size={13} />}
                 {busyKey === 'add-manual' ? t('正在添加…') : t('添加到草稿')}
-              </button>
-              <label className="sg-btn-secondary sg-btn-sm cursor-pointer">
-                <Upload size={13} />
+              </SgButton>
+              <SgButton
+                tone="secondary"
+                size="sm"
+                onClick={() => manualFileRef.current?.click()}
+                icon={<Upload size={13} />}
+              >
                 {t('读取文件')}
-                <input
-                  type="file"
-                  accept=".json,.txt"
-                  className="sr-only"
-                  onChange={(event) => {
-                    void loadFile(event.target.files?.[0])
-                    event.target.value = ''
-                  }}
-                />
-              </label>
+              </SgButton>
+              <input
+                ref={manualFileRef}
+                type="file"
+                accept=".json,.txt"
+                className="sr-only"
+                onChange={(event) => {
+                  void loadFile(event.target.files?.[0])
+                  event.target.value = ''
+                }}
+              />
             </div>
           </form>
 
@@ -383,14 +395,15 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                           {node.share_uri}
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <SgButton
+                        tone="secondary"
+                        size="sm"
+                        className="shrink-0"
                         onClick={() => onCopy?.(node.share_uri, key)}
-                        className="sg-btn-secondary sg-btn-sm shrink-0"
+                        icon={copiedKey === key ? <Check size={13} /> : <Copy size={13} />}
                       >
-                        {copiedKey === key ? <Check size={13} /> : <Copy size={13} />}
                         {copiedKey === key ? t('已复制') : t('复制链接')}
-                      </button>
+                      </SgButton>
                     </div>
                   )
                 })}
@@ -439,7 +452,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               <label htmlFor="remote-source-url" className="block text-xs font-semibold mb-1.5">
                 {t('订阅链接 (HTTP / HTTPS)')}
               </label>
-              <input
+              <SgInput
                 id="remote-source-url"
                 dir="ltr"
                 type="url"
@@ -447,31 +460,34 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                 value={remoteUrl}
                 onChange={(event) => setRemoteUrl(event.target.value)}
                 placeholder="https://example.com/subscription.json"
-                className="sg-input w-full h-10 px-3 text-sm font-mono"
+                className="w-full"
+                inputClassName="font-mono"
               />
             </div>
             <div className="flex-[1_1_9rem] min-w-0">
               <label htmlFor="remote-source-name" className="block text-xs font-semibold mb-1.5">
                 {t('来源名称')}
               </label>
-              <input
+              <SgInput
                 id="remote-source-name"
                 type="text"
                 maxLength={128}
                 value={remoteName}
                 onChange={(event) => setRemoteName(event.target.value)}
                 placeholder={t('来源名称')}
-                className="sg-input w-full h-10 px-3 text-sm"
+                className="w-full"
               />
             </div>
-            <button
+            <SgButton
               type="submit"
+              tone="primary"
+              size="md"
+              className="shrink-0"
               disabled={!!busyKey || !remoteName.trim() || !remoteUrl.trim()}
-              className="sg-btn-primary sg-btn-md shrink-0"
+              icon={busyKey === 'add-remote' ? <Spinner size={13} /> : <Plus size={13} />}
             >
-              {busyKey === 'add-remote' ? <Spinner size={13} /> : <Plus size={13} />}
               {busyKey === 'add-remote' ? t('导入中…') : t('导入订阅')}
-            </button>
+            </SgButton>
           </form>
         </section>
       </div>

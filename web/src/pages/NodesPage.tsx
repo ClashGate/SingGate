@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
 
@@ -70,14 +71,14 @@ export function NodesPage({
             </div>
           </div>
 
-          <button
+          <SgButton
             id="add-node-btn"
-            type="button"
+            tone="primary"
+            size="sm"
             onClick={onOpenAddModal}
-            className="sg-btn-primary sg-btn-sm"
           >
             {t('添加节点')}
-          </button>
+          </SgButton>
         </div>
 
         {state.inbounds.length === 0 ? (
@@ -139,33 +140,33 @@ export function NodesPage({
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
-                      <button
-                        type="button"
+                      <SgButton
+                        tone="secondary"
+                        size="sm"
                         disabled={!item.outbound_json}
                         title={item.outbound_json ? t('复制 sing-box 出站配置') : t('应用配置后可复制')}
                         onClick={() => onCopy(item.outbound_json, copyKey)}
-                        className="sg-btn-secondary sg-btn-sm"
+                        icon={copied ? <Check size={14} /> : <Copy size={14} />}
                       >
-                        {copied ? <Check size={14} /> : <Copy size={14} />}
                         {copied ? t('已复制') : t('复制配置')}
-                      </button>
-                      <button
-                        type="button"
+                      </SgButton>
+                      <SgButton
+                        tone="secondary"
+                        size="sm"
                         disabled={!!busyKey}
                         onClick={() => onOpenEditModal(item)}
-                        className="sg-btn-secondary sg-btn-sm"
                       >
                         {t('编辑节点')}
-                      </button>
-                      <button
-                        type="button"
+                      </SgButton>
+                      <SgButton
+                        tone="danger"
+                        size="sm"
                         disabled={deleting}
                         onClick={() => onDeleteInbound(item)}
-                        className="sg-btn-danger sg-btn-sm"
+                        icon={deleting ? <Spinner size={13} /> : undefined}
                       >
-                        {deleting && <Spinner size={13} />}
                         {deleting ? t('删除中…') : t('删除')}
-                      </button>
+                      </SgButton>
                     </div>
                   )}
                 </div>

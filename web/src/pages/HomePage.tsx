@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, EyeOff, Server } from 'lucide-react'
+import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState } from '../lib/types'
 
@@ -101,39 +102,40 @@ export function HomePage({
             </div>
             {state.sub_url && (
               <div className="sg-btn-row">
-                <button
-                  type="button"
+                <SgButton
+                  tone="primary"
+                  size="sm"
                   onClick={() => onCopy(state.sub_url, 'sub-url')}
-                  className="sg-btn-primary sg-btn-sm"
+                  icon={copiedKey === 'sub-url' ? <Check size={13} /> : undefined}
                 >
-                  {copiedKey === 'sub-url' && <Check size={13} />}
                   {copiedKey === 'sub-url' ? t('已复制') : t('复制链接')}
-                </button>
-                <button
+                </SgButton>
+                <SgButton
                   id="sub-qr-btn"
-                  type="button"
+                  tone="secondary"
+                  size="sm"
                   onClick={onOpenSubQr}
-                  className="sg-btn-secondary sg-btn-sm"
                 >
                   {t('二维码')}
-                </button>
-                <button
-                  type="button"
+                </SgButton>
+                <SgButton
+                  tone="secondary"
+                  size="sm"
                   disabled={state.custom_active || busyKey === '/api/reset-sub'}
                   onClick={onRotateSub}
-                  className="sg-btn-secondary sg-btn-sm"
+                  icon={busyKey === '/api/reset-sub' ? <Spinner size={13} /> : undefined}
                 >
-                  {busyKey === '/api/reset-sub' && <Spinner size={13} />}
                   {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
-                </button>
-                <a
+                </SgButton>
+                <SgLinkButton
                   href={state.sub_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sg-btn-secondary sg-btn-sm"
+                  tone="secondary"
+                  size="sm"
                 >
                   {t('查看配置')}
-                </a>
+                </SgLinkButton>
               </div>
             )}
           </div>
@@ -210,33 +212,35 @@ export function HomePage({
             </div>
             <div className="sg-btn-row">
               {state.zb_url && (
-                <a
+                <SgLinkButton
                   href={state.zb_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sg-btn-primary sg-btn-sm"
+                  tone="primary"
+                  size="sm"
                 >
                   {t('打开 sing-box-dashboard')}
-                </a>
+                </SgLinkButton>
               )}
               {state.zb_url && (
-                <button
-                  type="button"
+                <SgButton
+                  tone="secondary"
+                  size="sm"
                   onClick={() => onCopy(state.zb_url!, 'zb-url')}
-                  className="sg-btn-secondary sg-btn-sm"
+                  icon={copiedKey === 'zb-url' ? <Check size={13} /> : undefined}
                 >
-                  {copiedKey === 'zb-url' && <Check size={13} />}
                   {copiedKey === 'zb-url' ? t('已复制') : t('复制地址')}
-                </button>
+                </SgButton>
               )}
-              <a
+              <SgLinkButton
                 href="/config/server.json"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="sg-btn-secondary sg-btn-sm"
+                tone="secondary"
+                size="sm"
               >
                 {t('服务端配置')}
-              </a>
+              </SgLinkButton>
             </div>
           </div>
 
@@ -303,14 +307,14 @@ export function HomePage({
             </div>
             {state.clash_api_secret && (
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
+                <SgButton
+                  tone="secondary"
+                  size="sm"
                   onClick={() => onCopy(state.clash_api_secret!, 'clash-secret')}
-                  className="sg-btn-secondary sg-btn-sm"
+                  icon={copiedKey === 'clash-secret' ? <Check size={13} /> : undefined}
                 >
-                  {copiedKey === 'clash-secret' && <Check size={13} />}
                   {copiedKey === 'clash-secret' ? t('已复制') : t('复制密钥')}
-                </button>
+                </SgButton>
               </div>
             )}
           </div>

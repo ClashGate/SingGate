@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
+import { SgButton, SgInput, SgLinkButton, SgSelect, SgTabs } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 type Action =
@@ -288,9 +289,9 @@ export function ClusterPage({
           }}
         >
           <span>{error || t('操作失败，请检查双方 HTTPS、版本和面板地址。')}</span>
-          <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('status')}>
+          <SgButton tone="secondary" size="sm" onClick={() => run('status')}>
             {t('刷新配对状态')}
-          </button>
+          </SgButton>
         </div>
       )}
 
@@ -308,37 +309,21 @@ export function ClusterPage({
             </div>
           </div>
 
-          <div
-            className="sg-segmented w-full"
-            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}
-            role="radiogroup"
-            aria-label={t('添加方式')}
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={addMode === 'deploy'}
-              className={addMode === 'deploy' ? 'is-active' : ''}
-              onClick={() => setAddMode('deploy')}
-            >
-              {t('部署新服务器')}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={addMode === 'existing'}
-              className={addMode === 'existing' ? 'is-active' : ''}
-              onClick={() => setAddMode('existing')}
-            >
-              {t('添加已有面板')}
-            </button>
-          </div>
+          <SgTabs
+            ariaLabel={t('添加方式')}
+            value={addMode}
+            onValueChange={(value) => setAddMode(value as 'deploy' | 'existing')}
+            options={[
+              { value: 'deploy', label: t('部署新服务器') },
+              { value: 'existing', label: t('添加已有面板') },
+            ]}
+          />
 
           <form className="space-y-3.5" onSubmit={event => { event.preventDefault(); void run('add') }}>
             <label className="block text-xs font-semibold">
               <span className="block mb-1.5">{t('对方面板地址')}</span>
-              <input
-                className="sg-input w-full h-10 px-3 text-sm"
+              <SgInput
+                className="w-full"
                 type="url"
                 autoComplete="off"
                 placeholder="https://panel.example.org:8443"
@@ -349,8 +334,8 @@ export function ClusterPage({
             </label>
             <label className="block text-xs font-semibold">
               <span className="block mb-1.5">{t('对方面板密码')}</span>
-              <input
-                className="sg-input w-full h-10 px-3 text-sm"
+              <SgInput
+                className="w-full"
                 type="password"
                 autoComplete="off"
                 required
@@ -359,9 +344,14 @@ export function ClusterPage({
               />
             </label>
             <div className="flex gap-2 flex-wrap">
-              <button type="submit" className="sg-btn-primary sg-btn-md" disabled={!origin.trim() || !code}>
+              <SgButton
+                type="submit"
+                tone="primary"
+                size="md"
+                disabled={!origin.trim() || !code}
+              >
                 {t('添加到集群')}
-              </button>
+              </SgButton>
             </div>
           </form>
         </section>
@@ -376,66 +366,54 @@ export function ClusterPage({
               {t('通过 SSH 在新 Linux VPS 上运行 SingGate 安装脚本（TOFU 主机密钥校验，密码不进入命令行）。')}
             </p>
           </div>
-          <div
-            className="sg-segmented w-full"
-            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}
-            role="radiogroup"
-            aria-label={t('添加方式')}
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={addMode === 'deploy'}
-              className={addMode === 'deploy' ? 'is-active' : ''}
-              onClick={() => setAddMode('deploy')}
-            >
-              {t('部署新服务器')}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={addMode === 'existing'}
-              className={addMode === 'existing' ? 'is-active' : ''}
-              onClick={() => setAddMode('existing')}
-            >
-              {t('添加已有面板')}
-            </button>
-          </div>
+          <SgTabs
+            ariaLabel={t('添加方式')}
+            value={addMode}
+            onValueChange={(value) => setAddMode(value as 'deploy' | 'existing')}
+            options={[
+              { value: 'deploy', label: t('部署新服务器') },
+              { value: 'existing', label: t('添加已有面板') },
+            ]}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block text-xs font-semibold min-w-0">
               <span className="block mb-1.5">{t('服务器地址')}</span>
-              <input className="sg-input w-full h-10 px-3 text-sm" placeholder="203.0.113.10" value={sshHost} onChange={event => setSshHost(event.target.value)} />
+              <SgInput className="w-full" placeholder="203.0.113.10" value={sshHost} onChange={event => setSshHost(event.target.value)} />
             </label>
             <label className="block text-xs font-semibold min-w-0">
               <span className="block mb-1.5">{t('SSH 端口')}</span>
-              <input className="sg-input w-full h-10 px-3 text-sm tabular-nums" value={sshPort} onChange={event => setSshPort(event.target.value)} />
+              <SgInput className="w-full tabular-nums" value={sshPort} onChange={event => setSshPort(event.target.value)} />
             </label>
             <label className="block text-xs font-semibold min-w-0">
               <span className="block mb-1.5">{t('SSH 用户名')}</span>
-              <input className="sg-input w-full h-10 px-3 text-sm" value={sshUser} onChange={event => setSshUser(event.target.value)} />
+              <SgInput className="w-full" value={sshUser} onChange={event => setSshUser(event.target.value)} />
             </label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block text-xs font-semibold min-w-0">
-              <span className="block mb-1.5">{t('认证方式')}</span>
-              <select className="sg-input w-full h-10 px-3 text-sm" value={sshAuth} onChange={event => setSshAuth(event.target.value as 'password' | 'key')}>
-                <option value="password">{t('密码')}</option>
-                <option value="key">{t('私钥')}</option>
-              </select>
-            </label>
-            <label className="block text-xs font-semibold min-w-0">
-              <span className="block mb-1.5">{t('证书模式')}</span>
-              <select className="sg-input w-full h-10 px-3 text-sm" value={sshCertMode} onChange={event => setSshCertMode(event.target.value as 'ip' | 'port' | 'dns')}>
-                <option value="ip">IP</option>
-                <option value="port">Port (HTTP-01)</option>
-                <option value="dns">Cloudflare DNS</option>
-              </select>
-            </label>
+            <SgSelect
+              label={t('认证方式')}
+              value={sshAuth}
+              onValueChange={(value) => setSshAuth(value as 'password' | 'key')}
+              options={[
+                { value: 'password', label: t('密码') },
+                { value: 'key', label: t('私钥') },
+              ]}
+            />
+            <SgSelect
+              label={t('证书模式')}
+              value={sshCertMode}
+              onValueChange={(value) => setSshCertMode(value as 'ip' | 'port' | 'dns')}
+              options={[
+                { value: 'ip', label: 'IP' },
+                { value: 'port', label: 'Port (HTTP-01)' },
+                { value: 'dns', label: 'Cloudflare DNS' },
+              ]}
+            />
           </div>
           {sshAuth === 'password' ? (
             <label className="block text-xs font-semibold">
               <span className="block mb-1.5">{t('SSH 密码')}</span>
-              <input className="sg-input w-full h-10 px-3 text-sm" type="password" autoComplete="off" value={sshPass} onChange={event => setSshPass(event.target.value)} />
+              <SgInput className="w-full" type="password" autoComplete="off" value={sshPass} onChange={event => setSshPass(event.target.value)} />
             </label>
           ) : (
             <label className="block text-xs font-semibold">
@@ -446,23 +424,24 @@ export function ClusterPage({
           {sshCertMode !== 'ip' && (
             <label className="block text-xs font-semibold">
               <span className="block mb-1.5">{t('域名（端口 / DNS 模式必填）')}</span>
-              <input className="sg-input w-full h-10 px-3 text-sm" placeholder="node.example.org" value={sshDomain} onChange={event => setSshDomain(event.target.value)} />
+              <SgInput className="w-full" placeholder="node.example.org" value={sshDomain} onChange={event => setSshDomain(event.target.value)} />
             </label>
           )}
           {sshCertMode === 'dns' && (
             <label className="block text-xs font-semibold">
               <span className="block mb-1.5">Cloudflare API Token</span>
-              <input className="sg-input w-full h-10 px-3 text-sm" type="password" autoComplete="off" value={sshCFToken} onChange={event => setSshCFToken(event.target.value)} />
+              <SgInput className="w-full" type="password" autoComplete="off" value={sshCFToken} onChange={event => setSshCFToken(event.target.value)} />
             </label>
           )}
-          <button
-            type="button"
-            className="sg-btn-primary sg-btn-sm"
+          <SgButton
+            tone="primary"
+            size="sm"
             disabled={!sshHost.trim() || deployStatus?.running || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
             onClick={() => void startSSHDeploy()}
+            icon={deployStatus?.running ? <Spinner size={13} /> : undefined}
           >
             {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
-          </button>
+          </SgButton>
           {deployStatus?.done && (
             <p
               role="status"
@@ -520,13 +499,14 @@ export function ClusterPage({
               {t('成员之间自动保持双向加密互联。')}
             </p>
           </div>
-          <button
-            type="button"
-            className="sg-btn-secondary sg-btn-sm shrink-0"
+          <SgButton
+            tone="secondary"
+            size="sm"
+            className="shrink-0"
             onClick={() => void run('mesh-sync')}
           >
             {t('检查')}
-          </button>
+          </SgButton>
         </div>
 
         {members.length === 0 && (
@@ -593,49 +573,50 @@ export function ClusterPage({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('open', member.origin)}>
+                      <SgButton tone="secondary" size="sm" onClick={() => run('open', member.origin)}>
                         {t('打开面板')}
-                      </button>
-                      <a
-                        className="sg-btn-secondary sg-btn-sm"
+                      </SgButton>
+                      <SgLinkButton
+                        tone="secondary"
+                        size="sm"
                         href={member.origin + '/login'}
                         target="_blank"
                         rel="noopener noreferrer"
                         referrerPolicy="no-referrer"
                       >
                         {t('打开对方登录页')}
-                      </a>
-                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('check', member.origin)}>
+                      </SgLinkButton>
+                      <SgButton tone="secondary" size="sm" onClick={() => run('check', member.origin)}>
                         {t('检查')}
-                      </button>
+                      </SgButton>
                       {member.product !== 'clashgate' && (
-                        <button
-                          type="button"
-                          className="sg-btn-secondary sg-btn-sm"
+                        <SgButton
+                          tone="secondary"
+                          size="sm"
                           onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
                         >
                           {t('更新')}
-                        </button>
+                        </SgButton>
                       )}
-                      <button
-                        type="button"
-                        className="sg-btn-danger sg-btn-sm"
+                      <SgButton
+                        tone="danger"
+                        size="sm"
                         onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
                       >
                         {member.product ? t('移除成员') : t('退出配对')}
-                      </button>
+                      </SgButton>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm"
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
                       aria-expanded={detailsOpen}
                       onClick={() => setOpenDetails(prev => ({ ...prev, [member.origin]: !prev[member.origin] }))}
                     >
                       {detailsOpen ? t('收起节点与更多操作') : t('查看节点与更多操作')}
-                    </button>
+                    </SgButton>
                     {nodes && nodes.length > 0 && (
                       <span className="sg-pill">{t('{n} 个节点', { n: nodes.length })}</span>
                     )}
@@ -657,21 +638,21 @@ export function ClusterPage({
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('inventory', member.origin)}>
+                          <SgButton tone="primary" size="sm" onClick={() => run('inventory', member.origin)}>
                             {t('刷新对方节点')}
-                          </button>
+                          </SgButton>
                           {member.sharing ? (
-                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('revoke-inventory', member.origin)}>
+                            <SgButton tone="secondary" size="sm" onClick={() => run('revoke-inventory', member.origin)}>
                               {t('撤销清单授权')}
-                            </button>
+                            </SgButton>
                           ) : (
-                            <button
-                              type="button"
-                              className="sg-btn-secondary sg-btn-sm"
+                            <SgButton
+                              tone="secondary"
+                              size="sm"
                               onClick={() => setConfirm({ action: 'grant-inventory', target: member.origin })}
                             >
                               {t('共享本机节点清单')}
-                            </button>
+                            </SgButton>
                           )}
                         </div>
                       </div>
@@ -716,27 +697,27 @@ export function ClusterPage({
                                   </div>
                                   <div className="flex flex-wrap gap-2">
                                     {node.share_uri && (
-                                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
+                                      <SgButton tone="secondary" size="sm" onClick={() => copyLink(node.share_uri!)}>
                                         {t('复制链接')}
-                                      </button>
+                                      </SgButton>
                                     )}
                                     {node.outbounds && node.outbounds.length > 0 && (
                                       isImported ? (
-                                        <button
-                                          type="button"
-                                          className="sg-btn-secondary sg-btn-sm"
+                                        <SgButton
+                                          tone="secondary"
+                                          size="sm"
                                           onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
                                         >
                                           {t('移出订阅')}
-                                        </button>
+                                        </SgButton>
                                       ) : (
-                                        <button
-                                          type="button"
-                                          className="sg-btn-primary sg-btn-sm"
+                                        <SgButton
+                                          tone="primary"
+                                          size="sm"
                                           onClick={() => run('import-node', member.origin, { node_name: node.name })}
                                         >
                                           {t('加入订阅')}
-                                        </button>
+                                        </SgButton>
                                       )
                                     )}
                                   </div>
@@ -747,18 +728,18 @@ export function ClusterPage({
                         )}
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t" style={{ borderColor: 'var(--sg-border)' }}>
                           {!member.product && (
-                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('sync-relay', member.origin)}>
+                            <SgButton tone="secondary" size="sm" onClick={() => run('sync-relay', member.origin)}>
                               {t('同步互联出站')}
-                            </button>
+                            </SgButton>
                           )}
                           {member.product !== 'clashgate' && (
-                            <button
-                              type="button"
-                              className="sg-btn-secondary sg-btn-sm"
+                            <SgButton
+                              tone="secondary"
+                              size="sm"
                               onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
                             >
                               {t('同步配置到此成员')}
-                            </button>
+                            </SgButton>
                           )}
                         </div>
                       </div>
@@ -786,9 +767,9 @@ export function ClusterPage({
                   {memberConfirm.action === 'sync-config' && (
                     <label className="block text-xs font-semibold">
                       <span className="block mb-1.5">{t('对方面板密码')}</span>
-                      <input
+                      <SgInput
                         type="password"
-                        className="sg-input w-full h-10 px-3 text-sm"
+                        className="w-full"
                         autoComplete="off"
                         value={syncPassword}
                         onChange={event => setSyncPassword(event.target.value)}
@@ -796,21 +777,21 @@ export function ClusterPage({
                     </label>
                   )}
                   <div className="flex gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      className="sg-btn-primary sg-btn-sm"
+                    <SgButton
+                      tone="primary"
+                      size="sm"
                       disabled={memberConfirm.action === 'sync-config' && !syncPassword}
                       onClick={() => run(memberConfirm.action, memberConfirm.target)}
                     >
                       {t('确认操作')}
-                    </button>
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm"
+                    </SgButton>
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
                       onClick={() => { setConfirm(undefined); setSyncPassword('') }}
                     >
                       {t('取消')}
-                    </button>
+                    </SgButton>
                   </div>
                 </div>
                   )}
@@ -832,25 +813,25 @@ export function ClusterPage({
               {t('退出集群并断开本机与所有成员的互联？')}
             </p>
             <div className="flex gap-2">
-              <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => setConfirm(undefined)}>
+              <SgButton tone="secondary" size="sm" onClick={() => setConfirm(undefined)}>
                 {t('取消')}
-              </button>
-              <button type="button" className="sg-btn-danger sg-btn-sm" onClick={() => void run('leave-all')}>
+              </SgButton>
+              <SgButton tone="danger" size="sm" onClick={() => void run('leave-all')}>
                 {t('确认操作')}
-              </button>
+              </SgButton>
             </div>
           </div>
         )}
 
         {members.length > 0 && (
           <div className="flex justify-end">
-            <button
-              type="button"
-              className="sg-btn-danger sg-btn-sm"
+            <SgButton
+              tone="danger"
+              size="sm"
               onClick={() => setConfirm({ action: 'leave-all', target: '' })}
             >
               {t('退出集群')}
-            </button>
+            </SgButton>
           </div>
         )}
       </section>
@@ -889,17 +870,17 @@ export function ClusterPage({
                 </div>
                 <div className="flex gap-2">
                   {item.share_uri && (
-                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(item.share_uri!)}>
+                    <SgButton tone="secondary" size="sm" onClick={() => copyLink(item.share_uri!)}>
                       {t('复制链接')}
-                    </button>
+                    </SgButton>
                   )}
-                  <button
-                    type="button"
-                    className="sg-btn-secondary sg-btn-sm"
+                  <SgButton
+                    tone="secondary"
+                    size="sm"
                     onClick={() => run('unimport-node', item.origin, { node_name: item.node_name })}
                   >
                     {t('移出订阅')}
-                  </button>
+                  </SgButton>
                 </div>
               </div>
             ))}
@@ -925,7 +906,7 @@ export function ClusterPage({
             }}
           >
             <div className="flex items-stretch gap-2" data-cg-row="node-name">
-              <input
+              <SgInput
                 id="node-name"
                 name="node_name"
                 dir="auto"
@@ -934,18 +915,20 @@ export function ClusterPage({
                 aria-label={t('本机名称')}
                 aria-invalid={nodeNameError ? 'true' : undefined}
                 aria-describedby={nodeNameError ? 'node-name-help' : undefined}
-                className="sg-input flex-1 min-w-0 h-10 px-3 text-sm"
+                className="min-w-0 flex-1"
                 value={nodeNameInput}
                 onChange={(event) => setNodeNameInput(event.target.value)}
               />
-              <button
+              <SgButton
                 type="submit"
+                tone="primary"
+                size="md"
                 disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
-                className="sg-btn-primary h-10 min-w-[5.5rem] px-5 shrink-0"
+                className="min-w-[5.5rem] shrink-0"
+                icon={nameBusy ? <Spinner size={13} /> : undefined}
               >
-                {nameBusy ? <Spinner size={13} /> : null}
                 {nameBusy ? t('保存中…') : t('保存')}
-              </button>
+              </SgButton>
             </div>
             {nodeNameError && (
               <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>

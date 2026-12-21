@@ -3,6 +3,10 @@ import { ChevronRight, Copy, RefreshCw, Upload } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Spinner } from '../components/Spinner'
+import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
+import { GlassTabs } from '@/components/liquid-glass'
+import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
+import { useLiquidTheme } from '@/lib/theme-context'
 
 interface SettingsPageProps {
   state: ClientState
@@ -30,6 +34,22 @@ function Switch({
   busy?: boolean
   onChange: (next: boolean) => void
 }) {
+  const liquid = useLiquidTheme()
+
+  if (liquid) {
+    return (
+      <span className="inline-flex [&_label]:sr-only">
+        <GlassSwitch
+          checked={checked}
+          onChange={onChange}
+          label={label}
+          disabled={busy}
+          color="#007aff"
+        />
+      </span>
+    )
+  }
+
   return (
     <button
       type="button"
@@ -59,6 +79,7 @@ export function SettingsPage({
   onStateChange,
   onNotify,
 }: SettingsPageProps) {
+  const liquid = useLiquidTheme()
   const autoUpdate = !!state.settings.auto_update
   const mcpEnabled = !!state.settings.mcp_enabled
   const customEnabled = !!(state.custom_active || state.custom_server_enabled || state.settings.custom_server_enabled)
@@ -186,15 +207,16 @@ export function SettingsPage({
               {t('更新时连接会短暂中断')}
             </p>
           </div>
-          <button
-            type="button"
+          <SgButton
+            tone={coreHasUpdate ? 'primary' : 'secondary'}
+            size="sm"
             disabled={coreBusy || upgrading}
             onClick={onUpdateCore}
-            className={coreHasUpdate ? 'sg-btn-primary sg-btn-sm shrink-0' : 'sg-btn-secondary sg-btn-sm shrink-0'}
+            className="shrink-0"
+            icon={coreBusy ? <Spinner size={13} /> : <RefreshCw size={13} />}
           >
-            {coreBusy ? <Spinner size={13} /> : <RefreshCw size={13} />}
             {coreBusy ? t('更新内核中…') : t('更新内核')}
-          </button>
+          </SgButton>
         </div>
       </section>
 
@@ -206,20 +228,33 @@ export function SettingsPage({
               {t('仅改变面板外观，保存在当前浏览器')}
             </p>
           </div>
-          <div role="radiogroup" aria-label={t('皮肤')} className="sg-segmented">
-            {(['default', 'dark'] as ThemeMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={theme === mode}
-                onClick={() => onChangeTheme(mode)}
-                className={theme === mode ? 'is-active' : ''}
-              >
-                {mode === 'dark' ? t('深色') : t('默认')}
-              </button>
-            ))}
-          </div>
+          {liquid ? (
+            <GlassTabs
+              aria-label={t('皮肤')}
+              value={theme}
+              onValueChange={onChangeTheme}
+              options={[
+                { value: 'default', label: t('默认') },
+                { value: 'dark', label: t('深色') },
+                { value: 'liquid', label: t('液态玻璃') },
+              ]}
+            />
+          ) : (
+            <div role="radiogroup" aria-label={t('皮肤')} className="sg-segmented">
+              {(['default', 'dark', 'liquid'] as ThemeMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === mode}
+                  onClick={() => onChangeTheme(mode)}
+                  className={theme === mode ? 'is-active' : ''}
+                >
+                  {mode === 'dark' ? t('深色') : mode === 'liquid' ? t('液态玻璃') : t('默认')}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -258,18 +293,23 @@ export function SettingsPage({
             <code dir="ltr" className="sg-code px-2.5 py-1 rounded-lg font-mono truncate max-w-full">
               {state.panel_url}/mcp
             </code>
-            <button
-              type="button"
-              className="sg-btn-secondary sg-btn-sm"
+            <SgButton
+              tone="secondary"
+              size="sm"
               onClick={() => copyText(state.settings.mcp_token!, t('已复制 MCP 令牌'))}
+              icon={<Copy size={12} />}
             >
-              <Copy size={12} />
               {t('复制令牌')}
-            </button>
-            <button type="button" disabled={mcpBusy} className="sg-btn-secondary sg-btn-sm" onClick={() => void resetMCPToken()}>
-              <RefreshCw size={12} />
+            </SgButton>
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={mcpBusy}
+              onClick={() => void resetMCPToken()}
+              icon={<RefreshCw size={12} />}
+            >
               {t('重置令牌')}
-            </button>
+            </SgButton>
           </div>
         )}
       </section>
@@ -283,9 +323,9 @@ export function SettingsPage({
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
-            <a href="/api/backup" download="singgate-backup.json.gz" className="sg-btn-secondary sg-btn-sm">
+            <SgLinkButton href="/api/backup" download="singgate-backup.json.gz" tone="secondary" size="sm">
               {t('导出备份')}
-            </a>
+            </SgLinkButton>
             <input
               ref={fileRef}
               type="file"
@@ -293,10 +333,15 @@ export function SettingsPage({
               className="hidden"
               onChange={(e) => void handleRestoreFile(e.target.files?.[0])}
             />
-            <button type="button" disabled={restoreBusy} onClick={() => fileRef.current?.click()} className="sg-btn-secondary sg-btn-sm">
-              {restoreBusy ? <Spinner size={13} /> : <Upload size={13} />}
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={restoreBusy}
+              onClick={() => fileRef.current?.click()}
+              icon={restoreBusy ? <Spinner size={13} /> : <Upload size={13} />}
+            >
               {restoreBusy ? t('恢复中…') : t('恢复备份')}
-            </button>
+            </SgButton>
           </div>
         </div>
       </section>

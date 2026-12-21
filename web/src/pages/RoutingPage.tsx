@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, LangCode, RouteGroup } from '../lib/types'
+import { SgButton, SgInput, SgSelect } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -193,10 +194,9 @@ function Editor({ state, t, lang, ingest }: Props) {
               {t('新建策略组后，可选择国内域名、国内 IP、广告拦截等常用规则集，也可单独填写域名和网段。')}
             </p>
           </div>
-          <button type="button" className="sg-btn-primary sg-btn-sm" onClick={addGroup}>
-            <Plus size={13} />
+          <SgButton tone="primary" size="sm" icon={<Plus size={13} />} onClick={addGroup}>
             {t('添加策略组')}
-          </button>
+          </SgButton>
         </section>
       ) : (
         <div className="space-y-3">
@@ -222,8 +222,10 @@ function Editor({ state, t, lang, ingest }: Props) {
                   >
                     {index + 1}
                   </span>
-                  <input
-                    className="sg-input h-9 px-3 text-sm font-semibold flex-[1_1_12rem] max-w-sm min-w-0"
+                  <SgInput
+                    size="sm"
+                    className="min-w-0 max-w-sm flex-[1_1_12rem]"
+                    inputClassName="font-semibold"
                     aria-label={t('策略组名称')}
                     placeholder={t('策略组名称')}
                     value={group.name}
@@ -237,44 +239,40 @@ function Editor({ state, t, lang, ingest }: Props) {
                     <span className="sg-pill">{t('{n} 条自定义规则', { n: group.matches.filter(Boolean).length })}</span>
                   </div>
                   <div className="ms-auto flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm !px-2.5"
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
+                      icon={open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                       aria-label={t('展开配置')}
                       title={open ? t('收起配置') : t('展开配置')}
                       aria-expanded={open}
                       onClick={() => setOpenIndex(open ? null : index)}
-                    >
-                      {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm !px-2.5"
+                    />
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
+                      icon={<ChevronUp size={14} />}
                       aria-label={t('上移策略组')}
                       title={t('上移策略组')}
                       disabled={!index}
                       onClick={() => move(index, -1)}
-                    >
-                      <ChevronUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm !px-2.5"
+                    />
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
+                      icon={<ChevronDown size={14} />}
                       aria-label={t('下移策略组')}
                       title={t('下移策略组')}
                       disabled={index === groups.length - 1}
                       onClick={() => move(index, 1)}
-                    >
-                      <ChevronDown size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="sg-btn-danger sg-btn-sm"
+                    />
+                    <SgButton
+                      tone="danger"
+                      size="sm"
+                      icon={<Trash2 size={13} />}
                       aria-label={t('删除策略组')}
                       onClick={() => remove(index)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    />
                   </div>
                 </div>
 
@@ -341,18 +339,15 @@ function Editor({ state, t, lang, ingest }: Props) {
                           </div>
                         </div>
                         {group.members.length > 0 && (
-                          <label className="block text-xs font-semibold">
-                            <span className="block mb-1.5">{t('默认出站')}</span>
-                            <select
-                              className="sg-input w-full h-9 px-3 text-sm min-w-0"
-                              value={primary}
-                              onChange={(event) => makePrimary(index, event.target.value)}
-                            >
-                              {group.members.map((member) => (
-                                <option key={member}>{member}</option>
-                              ))}
-                            </select>
-                          </label>
+                          <SgSelect
+                            label={t('默认出站')}
+                            value={primary}
+                            onValueChange={(value) => makePrimary(index, value)}
+                            options={group.members.map((member) => ({
+                              value: member,
+                              label: member,
+                            }))}
+                          />
                         )}
                       </div>
 
@@ -453,46 +448,54 @@ function Editor({ state, t, lang, ingest }: Props) {
             )
           })}
           <div>
-            <button type="button" className="sg-btn-secondary sg-btn-sm" disabled={groups.length >= 32} onClick={addGroup}>
-              <Plus size={13} />
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={groups.length >= 32}
+              onClick={addGroup}
+              icon={<Plus size={13} />}
+            >
               {t('添加策略组')}
-            </button>
+            </SgButton>
           </div>
         </div>
       )}
 
       <section className="sg-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <label className="block text-xs font-semibold min-w-0">
-            <span className="block mb-1.5">{t('未匹配流量的默认去向')}</span>
-            <select
-              className="sg-input h-9 min-w-44 px-3 text-sm font-normal"
-              value={fallback}
-              onChange={(event) => setFallback(event.target.value)}
-            >
-              <option value="">{t('默认直连')}</option>
-              {fallbackOptions.map((member, index) => (
-                <option key={`${member}-${index}`}>{member}</option>
-              ))}
-            </select>
-          </label>
+          <SgSelect
+            label={t('未匹配流量的默认去向')}
+            value={fallback}
+            onValueChange={setFallback}
+            options={[
+              { value: '', label: t('默认直连') },
+              ...Array.from(new Set(fallbackOptions)).map((member) => ({
+                value: member,
+                label: member,
+              })),
+            ]}
+          />
           <div className="ms-auto flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              className="sg-btn-secondary sg-btn-sm"
+            <SgButton
+              tone="secondary"
+              size="sm"
+              icon={<RotateCcw size={13} />}
               onClick={() => {
                 setGroups([])
                 setFallback('')
                 setOpenIndex(null)
               }}
             >
-              <RotateCcw size={13} />
               {t('恢复默认分流')}
-            </button>
-            <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => void save()}>
-              {busy ? <Spinner size={13} /> : <Save size={13} />}
+            </SgButton>
+            <SgButton
+              tone="primary"
+              size="sm"
+              onClick={() => void save()}
+              icon={busy ? <Spinner size={13} /> : <Save size={13} />}
+            >
               {busy ? t('保存中…') : t('保存分流草稿')}
-            </button>
+            </SgButton>
           </div>
         </div>
         {error && (
