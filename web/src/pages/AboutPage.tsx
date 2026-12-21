@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.19',
+    zh: '集群支持与 ClashGate 双向对接、免登录打开及兼容节点导入。',
+    en: 'Added two-way ClashGate connections, quick sign-in, and import of compatible nodes.',
+  },
+  {
     v: '0.18',
     zh: '开放受保护的自定义服务端编辑，并自动同步已导入的集群成员节点。',
     en: 'Enabled guarded custom server editing and automatic synchronization of imported cluster nodes.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.12',
     zh: '集群新增 SSO 免密快捷打开成员面板（退出/移除立即失效）、远程一键升级成员，以及成员节点分享链接复制与一键导入/移出本机客户端订阅。',
     en: 'Cluster SSO quick-open (revoked on leave/remove), remote member upgrade, share link copy, and one-click member node import/removal for local client subscriptions.',
-  },
-  {
-    v: '0.11',
-    zh: '集群支持手动配对多个成员面板（最多 32 个），支持按成员独立检查健康状态、刷新只读节点清单、开关共享授权与退出移除。',
-    en: 'Multi-member manual cluster pairing (up to 32 peers) with per-member health checks, read-only inventory refresh, sharing toggles, and removal/leave.',
   },
 ]
 

@@ -577,7 +577,11 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	return nil
 }
 
-func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	if strings.HasPrefix(sess.PeerOrigin, bridgePrefix) {
+		s.writeJSON(w, r, http.StatusForbidden, map[string]any{"ok": false, "code": CodePeerFailed})
+		return
+	}
 	fail := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodePeerFailed}) }
 	var req struct {
 		Action     string       `json:"action"`

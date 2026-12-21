@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BridgeMembers } from './BridgeMembers'
 import { postApi } from '../lib/api'
 import type { ClusterMemberView, ClusterNodeSummary, ClusterView } from '../lib/types'
 
@@ -188,6 +189,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
 
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
+      <BridgeMembers csrf={csrf} t={t} />
       <section className="sg-card p-5 space-y-4 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-bold text-lg">{t('集群管理')}</h2>

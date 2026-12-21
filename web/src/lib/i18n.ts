@@ -3,6 +3,20 @@ import type { LangCode } from './types'
 const STORAGE_KEY = 'singgate_lang'
 
 export const EN_UI: Record<string, string> = {
+  '添加发现的成员': 'Add discovered member',
+  '不兼容': 'Incompatible',
+  '导入订阅': 'Import into subscription',
+  '解除对接': 'Disconnect',
+  '确认解除对接和移除导入节点': 'Disconnect and remove imported nodes',
+  '刷新节点与成员': 'Refresh nodes and members',
+  '免登录打开': 'Open with single sign-on',
+  '对接失败，请确认两个面板均已保存地址和密钥。': 'Connection failed. Check the address and key on both panels.',
+  '操作已完成': 'Done',
+  '保存对接': 'Save connection',
+  '生成对接密钥': 'Generate connection key',
+  '对接密钥': 'Connection key',
+  '在两个面板分别填写对方 HTTPS 地址，并使用同一把对接密钥。每对面板使用不同密钥。': 'Enter the other panel’s HTTPS address on both panels and use the same connection key. Use a separate key for each pair.',
+  'ClashGate 对接': 'ClashGate connection',
   '请检查节点格式、标签是否重复或订阅地址是否可用': 'Check the input format, duplicate names or tags, and subscription availability.',
   '已更新出站草稿': 'Outbound draft updated',
   '请求失败，请刷新页面后重试': 'Request failed. Reload and try again.',
