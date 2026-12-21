@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/config"
 )
 
 type certTaskState struct {
@@ -153,7 +153,7 @@ func (s *Server) applyCFTokenOnly(tok string) (bool, string, string) {
 	candSettings := st.Settings
 	candSettings.CFToken = tok
 
-	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live)
+	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live, st.LiveSources...)
 	if err != nil {
 		return false, CodeInternalError, err.Error()
 	}
@@ -347,7 +347,7 @@ func (s *Server) applyManualModeSwitch() (bool, string, string) {
 	candSettings := st.Settings
 	candSettings.CertMode = config.CertModeManual
 
-	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live)
+	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live, st.LiveSources...)
 	if err != nil {
 		return false, CodeInternalError, err.Error()
 	}
@@ -409,7 +409,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		candSettings.CFToken = cfToken
 	}
 
-	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live)
+	compiled, err := config.CompileServerConfig(s.paths, candSettings, st.Live, st.LiveSources...)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
@@ -693,7 +693,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		candSettings.CFToken = cfToken
 	}
 
-	probeCfg, err := config.CompileServerConfig(s.paths, candSettings, st.Live)
+	probeCfg, err := config.CompileServerConfig(s.paths, candSettings, st.Live, st.LiveSources...)
 	if err != nil {
 		rollback()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
@@ -802,7 +802,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	cur.PendingSubToken = ""
 	auth.SubToken = config.TokenHex(24)
 
-	finalCfg, err := config.CompileServerConfig(s.paths, cur.Settings, cur.Live)
+	finalCfg, err := config.CompileServerConfig(s.paths, cur.Settings, cur.Live, cur.LiveSources...)
 	if err != nil {
 		s.stateMu.Unlock()
 		rollback()

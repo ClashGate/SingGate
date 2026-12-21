@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/update"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 func postJSON(t *testing.T, srv *Server, cookie *http.Cookie, csrf, url string, body any) (int, map[string]any) {

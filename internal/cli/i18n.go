@@ -9,7 +9,7 @@ import (
 // CLILang holds zh or en translations for CLI messages.
 var cliEN = map[string]string{
 	"尚未安装，请先运行一键安装命令":                 "Not installed yet. Run the one-click install command first.",
-	"运行状态（SingboxGate v%s）":           "Status (SingboxGate v%s)",
+	"运行状态（SingGate v%s）":           "Status (SingGate v%s)",
 	"  统一目录：%s":                       "  Install dir: %s",
 	"  sing-box 内核：%s  %s":            "  sing-box core: %s  %s",
 	"  管理面板：%s（%s，端口 %d）":             "  Panel: %s (%s, port %d)",
@@ -36,7 +36,7 @@ var cliEN = map[string]string{
 	"管理面板：%s（端口 %d，用户名 admin）":         "Panel: %s (port %d, username admin)",
 	"订阅链接：%s":                         "Subscription URL: %s",
 	"sing-box 订阅链接（链接即凭证，请勿外泄）：":     "sing-box subscription URL (treat as a secret):",
-	"未找到订阅 token，可执行 singboxgate reset-sub 生成": "No subscription token found; run `singboxgate reset-sub` to create one.",
+	"未找到订阅 token，可执行 singgate reset-sub 生成": "No subscription token found; run `singgate reset-sub` to create one.",
 	"新的订阅链接（旧链接已失效）：":                 "New subscription URL (old link is now invalid):",
 	"管理面板：%s\n用户名：admin\n新密码：%s":     "Panel: %s\nUsername: admin\nNew password: %s",
 	"正在校验配置并重启 sing-box 内核…":          "Validating config and restarting sing-box core...",
@@ -45,17 +45,17 @@ var cliEN = map[string]string{
 	"sing-box 内核已重启（状态：%s）":           "sing-box core restarted (status: %s)",
 	"已切换命令行语言为：%s":                    "CLI language switched to: %s",
 	"不支持的语言（仅支持 zh 或 en）":             "Unsupported language (use zh or en).",
-	"确定卸载 SingboxGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]：": "Uninstall SingboxGate? All configs and nodes will be removed (firewall rules are untouched) [y/N]: ",
+	"确定卸载 SingGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]：": "Uninstall SingGate? All configs and nodes will be removed (firewall rules are untouched) [y/N]: ",
 	"已取消":                              "Cancelled.",
-	"正在卸载 SingboxGate…":               "Uninstalling SingboxGate...",
-	"已卸载 SingboxGate。":                "SingboxGate has been uninstalled.",
+	"正在卸载 SingGate…":               "Uninstalling SingGate...",
+	"已卸载 SingGate。":                "SingGate has been uninstalled.",
 	"确定更换订阅链接？旧链接会立即失效 [y/N]：":       "Rotate subscription URL? The old link stops working immediately [y/N]: ",
 	"确定重置面板密码？当前登录会话将失效 [y/N]：":      "Reset panel password? All signed-in sessions will be logged out [y/N]: ",
-	"正在检查并更新 SingboxGate 与 sing-box…": "Checking and updating SingboxGate and sing-box...",
+	"正在检查并更新 SingGate 与 sing-box…": "Checking and updating SingGate and sing-box...",
 	"sing-box 已是最新版本：%s":              "sing-box is already up to date: %s",
 	"sing-box 已更新：%s -> %s":           "sing-box updated: %s -> %s",
 	"sing-box 更新失败（已跳过，继续更新面板）：%s":     "sing-box update failed (skipped, continuing panel update): %s",
-	"SingboxGate 面板已是最新版本：v%s":        "SingboxGate panel is already up to date: v%s",
+	"SingGate 面板已是最新版本：v%s":        "SingGate panel is already up to date: v%s",
 	"更新完成。":                           "Update complete.",
 	"面板存在未应用的草稿，已保留当前线上配置未覆盖":          "Unapplied panel drafts detected; live config kept unchanged.",
 	"请输入选项编号：":                       "Select an option: ",
@@ -93,8 +93,8 @@ var cliEN = map[string]string{
 	"新节点链接：%s":                        "New node share link: %s",
 	"当前无变更（域名与证书模式均未改变）":              "No changes (domain and certificate mode are unchanged).",
 	"另一个更新任务正在运行，请稍后再试":                 "Another update is already running; try again later.",
-	"SingboxGate 面板更新失败：%s":                "SingboxGate panel update failed: %s",
-	"SingboxGate 面板已更新：v%s -> v%s":          "SingboxGate panel updated: v%s -> v%s",
+	"SingGate 面板更新失败：%s":                "SingGate panel update failed: %s",
+	"SingGate 面板已更新：v%s -> v%s":          "SingGate panel updated: v%s -> v%s",
 	"新配置未通过校验（sing-box check），已保留当前配置：%s": "The new config failed sing-box check; kept the current config: %s",
 	"新内核启动失败，已恢复原内核":                     "The new core failed to start; restored the previous core.",
 }
@@ -104,7 +104,7 @@ type printer struct {
 }
 
 func detectLang(savedLang string) string {
-	for _, v := range []string{os.Getenv("SINGBOXGATE_LANG"), savedLang, os.Getenv("LC_ALL"), os.Getenv("LANG")} {
+	for _, v := range []string{os.Getenv("SINGGATE_LANG"), savedLang, os.Getenv("LC_ALL"), os.Getenv("LANG")} {
 		low := strings.ToLower(strings.TrimSpace(v))
 		if strings.HasPrefix(low, "en") {
 			return "en"

@@ -1,6 +1,6 @@
-# SingboxGate
+# SingGate
 
-![Version](https://img.shields.io/badge/version-v0.03-111318)
+![Version](https://img.shields.io/badge/version-v0.04-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -10,11 +10,12 @@
 ## 一键安装
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## 当前功能（v0.03）
+## 当前功能（v0.04）
 
+- **服务端出站与节点转换**：支持粘贴原生 JSON、基础分享链接、读取文件或添加公网 HTTPS 订阅。手动刷新后可检查草稿再应用，默认仍为直连。
 - **自动 HTTPS 证书与管理**：基于 sing-box 内置 ACME（`certificate_providers`），支持 IP 证书（默认）、端口模式、Cloudflare DNS API 及手动证书；面板支持在线切换证书模式、更换域名 / IP、仅更新 Cloudflare Token（不重签证书）并展示签发失败原因，管理面板每 30 秒自动热加载证书。
 - **入站协议**：Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + WS（支持 CDN）、Mixed（HTTP / SOCKS5）；首次安装默认生成 1 个 Hysteria2 节点。
 - **草稿 → 应用配置**：新增、删除或重置节点凭证先保存在草稿中，点击「应用配置」统一校验并原子重载，避免中途泄漏未生效凭证。
@@ -26,15 +27,15 @@ curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/instal
 
 | 命令 | 说明 |
 | --- | --- |
-| `singboxgate` | 打开交互管理菜单 |
-| `singboxgate status` | 查看运行状态、证书与端口 |
-| `singboxgate info` | 查看节点分享链接与面板地址 |
-| `singboxgate sub` | 查看订阅链接 |
-| `singboxgate reset-sub` | 更换订阅链接（旧链接立即失效） |
-| `singboxgate reset-password` | 随机重置面板密码 |
-| `singboxgate restart` | 校验配置并重启 sing-box |
-| `singboxgate log` | 查看最近服务日志 |
-| `singboxgate cert [domain]` | 切换证书模式或更换域名 / IP |
-| `singboxgate update` | 更新 sing-box 内核与面板 |
-| `singboxgate lang [zh\|en]` | 切换命令行语言 |
-| `singboxgate uninstall` | 卸载（不修改防火墙规则） |
+| `singgate` | 打开交互管理菜单 |
+| `singgate status` | 查看运行状态、证书与端口 |
+| `singgate info` | 查看节点分享链接与面板地址 |
+| `singgate sub` | 查看订阅链接 |
+| `singgate reset-sub` | 更换订阅链接（旧链接立即失效） |
+| `singgate reset-password` | 随机重置面板密码 |
+| `singgate restart` | 校验配置并重启 sing-box |
+| `singgate log` | 查看最近服务日志 |
+| `singgate cert [domain]` | 切换证书模式或更换域名 / IP |
+| `singgate update` | 更新 sing-box 内核与面板 |
+| `singgate lang [zh\|en]` | 切换命令行语言 |
+| `singgate uninstall` | 卸载（不修改防火墙规则） |

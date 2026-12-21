@@ -1,6 +1,6 @@
 import type { ThemeMode } from './types'
 
-const STORAGE_KEY = 'singboxgate_theme'
+const STORAGE_KEY = 'singgate_theme'
 
 export function loadSavedTheme(): ThemeMode {
   try {

@@ -675,11 +675,11 @@ export function CertsPage({
               <>
                 <p>
                   {t(
-                    '当前为手动证书模式，不会自动续期。替换 /etc/singboxgate/certs/ 下的 fullchain.pem 与 privkey.pem 后面板将自动加载。'
+                    '当前为手动证书模式，不会自动续期。替换 /etc/singgate/certs/ 下的 fullchain.pem 与 privkey.pem 后面板将自动加载。'
                   )}
                 </p>
                 <p>
-                  {t('请确保证书包含完整证书链、未过期，且与当前域名或 IP 匹配；更换新域名时可将新文件先放到 /etc/singboxgate/certs.new/。')}
+                  {t('请确保证书包含完整证书链、未过期，且与当前域名或 IP 匹配；更换新域名时可将新文件先放到 /etc/singgate/certs.new/。')}
                 </p>
               </>
             )}
@@ -710,7 +710,7 @@ export function CertsPage({
             }}
           >
             <Terminal size={12} />
-            singboxgate cert &lt;domain&gt;
+            singgate cert &lt;domain&gt;
           </span>
         </div>
 

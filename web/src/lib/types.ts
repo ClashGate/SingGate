@@ -8,7 +8,7 @@ export type ProtocolKind =
   | 'shadowtls'
   | 'vmess-ws'
   | 'mixed'
-export type TabKey = 'home' | 'nodes' | 'certs' | 'settings' | 'about'
+export type TabKey = 'home' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
@@ -112,6 +112,7 @@ export interface PendingItem {
 }
 
 export interface ClientState {
+  sources: Array<{ id: string; name: string; remote: boolean; tags: string[] }>
   version: string
   core_version: string
   csrf: string
@@ -165,6 +166,7 @@ export interface SessionResponse {
 }
 
 export interface ApiResult {
+  nodes?: unknown[]
   ok: boolean
   running?: boolean
   code: string

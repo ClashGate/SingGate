@@ -11,10 +11,10 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/panel"
-	"github.com/SingboxGate/SingboxGate/internal/update"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/panel"
+	"github.com/ClashGate/SingGate/internal/update"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 // Run dispatches CLI subcommands or opens the interactive menu when called with no arguments.
@@ -78,7 +78,7 @@ func Run(args []string, distFS fs.FS) error {
 		}
 		return cmdLang(paths, pr, arg)
 	case "version", "-v", "--version":
-		fmt.Printf("SingboxGate v%s\n", version.Version)
+		fmt.Printf("SingGate v%s\n", version.Version)
 		return nil
 	case "help", "-h", "--help":
 		printUsage(pr)
@@ -135,7 +135,7 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 	if listen == "" {
 		listen = "127.0.0.1:18443"
 	}
-	tmpRoot, err := os.MkdirTemp("", "singboxgate-preview-*")
+	tmpRoot, err := os.MkdirTemp("", "singgate-preview-*")
 	if err != nil {
 		return err
 	}
@@ -246,7 +246,7 @@ func runMenu(paths config.Paths, pr printer) error {
 	for {
 		fmt.Println()
 		if pr.lang == "en" {
-			fmt.Printf("SingboxGate v%s\n", version.Version)
+			fmt.Printf("SingGate v%s\n", version.Version)
 			fmt.Println("  1) Status")
 			fmt.Println("  2) Node info & links")
 			fmt.Println("  3) Show subscription URL")
@@ -260,7 +260,7 @@ func runMenu(paths config.Paths, pr printer) error {
 			fmt.Println("  u) Uninstall")
 			fmt.Println("  0) Exit")
 		} else {
-			fmt.Printf("SingboxGate v%s 管理菜单\n", version.Version)
+			fmt.Printf("SingGate v%s 管理菜单\n", version.Version)
 			fmt.Println("  1) 查看运行状态 (status)")
 			fmt.Println("  2) 查看节点配置 (info)")
 			fmt.Println("  3) 查看订阅链接 (sub)")
@@ -319,9 +319,9 @@ func runMenu(paths config.Paths, pr printer) error {
 
 func printUsage(pr printer) {
 	if pr.lang == "en" {
-		fmt.Printf(`SingboxGate (singboxgate) - sing-box proxy server manager (v%s)
+		fmt.Printf(`SingGate (singgate) - sing-box proxy server manager (v%s)
 
-Usage: singboxgate [subcommand]
+Usage: singgate [subcommand]
   (no argument)     open the interactive menu
   status            show status (services, ports, certificate)
   info              show live node links, panel address, and subscription URL
@@ -331,16 +331,16 @@ Usage: singboxgate [subcommand]
   restart           validate config and restart the sing-box core
   log               show recent service logs
   cert [domain]     switch certificate mode or change domain / IP
-  update            update sing-box core and SingboxGate panel
+  update            update sing-box core and SingGate panel
   lang [zh|en]      switch and save the CLI language
-  uninstall         uninstall SingboxGate (firewall rules untouched)
+  uninstall         uninstall SingGate (firewall rules untouched)
   help              show this help
 `, version.Version)
 		return
 	}
-	fmt.Printf(`SingboxGate (singboxgate) —— sing-box 代理服务端管理命令 (v%s)
+	fmt.Printf(`SingGate (singgate) —— sing-box 代理服务端管理命令 (v%s)
 
-用法：singboxgate [子命令]
+用法：singgate [子命令]
   （不带参数）       打开交互菜单
   status            查看运行状态（服务、端口、证书）
   info              查看节点分享链接、面板地址与订阅链接
@@ -350,9 +350,9 @@ Usage: singboxgate [subcommand]
   restart           校验配置并重启 sing-box 内核
   log               查看最近服务日志
   cert [domain]     切换证书模式或更换域名 / IP
-  update            更新 sing-box 内核与 SingboxGate 面板
+  update            更新 sing-box 内核与 SingGate 面板
   lang [zh|en]      切换并保存命令行语言
-  uninstall         卸载 SingboxGate（不修改防火墙规则）
+  uninstall         卸载 SingGate（不修改防火墙规则）
   help              显示本帮助
 `, version.Version)
 }

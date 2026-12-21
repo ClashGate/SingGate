@@ -30,7 +30,7 @@ function CardIcon({ children }: { children: ReactNode }) {
 }
 
 // Card order follows ClashGate's Settings page: password, auto update, core version, skin, (language), about.
-// ClashGate's update channel card is not copied: SingboxGate has one stable channel (no branch process yet).
+// ClashGate's update channel card is not copied: SingGate has one stable channel (no branch process yet).
 export function SettingsPage({
   state,
   theme,
@@ -263,7 +263,7 @@ export function SettingsPage({
               <Info size={16} />
             </CardIcon>
             <span className="min-w-0 block">
-              <span className="block text-[15px] font-semibold tracking-tight">{t('关于 SingboxGate')}</span>
+              <span className="block text-[15px] font-semibold tracking-tight">{t('关于 SingGate')}</span>
               <span className="block text-xs mt-1" dir="ltr" style={{ color: 'var(--sg-text-muted)' }}>
                 v{state.version}
               </span>

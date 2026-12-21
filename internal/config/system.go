@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// CoreRuntimeStatus represents the live status of singboxgate-core.service.
+// CoreRuntimeStatus represents the live status of singgate-core.service.
 type CoreRuntimeStatus struct {
 	Active         string         `json:"active"` // active, inactive, failed, unknown
 	Version        string         `json:"version"`
@@ -225,7 +225,7 @@ func ReloadOrRestartCore(p Paths, expectedPorts []int) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// RestartCore explicitly restarts singboxgate-core.service.
+// RestartCore explicitly restarts singgate-core.service.
 func RestartCore() (string, error) {
 	if runtime.GOOS != "linux" {
 		return "", nil

@@ -260,7 +260,7 @@ func InspectCert(p Paths, settings Settings) CertInfo {
 }
 
 // CertReloader implements hot-reloading TLS GetCertificate with a 30-second cache so renewals
-// obtained by sing-box apply to the panel without restarting singboxgate.service.
+// obtained by sing-box apply to the panel without restarting singgate.service.
 type CertReloader struct {
 	paths    Paths
 	settings func() Settings

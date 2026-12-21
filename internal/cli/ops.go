@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/panel"
-	"github.com/SingboxGate/SingboxGate/internal/update"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/panel"
+	"github.com/ClashGate/SingGate/internal/update"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 func cmdStatus(paths config.Paths, pr printer) error {
@@ -36,7 +36,7 @@ func cmdStatus(paths config.Paths, pr printer) error {
 	panelAct := systemdActive(config.PanelService)
 	certInfo := config.InspectCert(paths, st.Settings)
 
-	pr.printf("运行状态（SingboxGate v%s）", version.Version)
+	pr.printf("运行状态（SingGate v%s）", version.Version)
 	pr.printf("  统一目录：%s", paths.Root)
 	pr.printf("  sing-box 内核：%s  %s", formatSvcState(coreSt.Active, pr), coreSt.Version)
 	pr.printf("  管理面板：%s（%s，端口 %d）", formatSvcState(panelAct, pr), config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
@@ -108,7 +108,7 @@ func cmdSub(paths config.Paths, pr printer) error {
 		return err
 	}
 	if auth.SubToken == "" {
-		return errors.New(pr.t("未找到订阅 token，可执行 singboxgate reset-sub 生成"))
+		return errors.New(pr.t("未找到订阅 token，可执行 singgate reset-sub 生成"))
 	}
 	pr.printf("sing-box 订阅链接（链接即凭证，请勿外泄）：")
 	fmt.Printf("  %s\n", config.SubscriptionURL(st.Settings, auth.SubToken))
@@ -246,20 +246,20 @@ func cmdLang(paths config.Paths, pr printer, arg string) error {
 
 func cmdUninstall(paths config.Paths, pr printer, yes bool) error {
 	if !yes {
-		ans := strings.ToLower(pr.prompt("确定卸载 SingboxGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]："))
+		ans := strings.ToLower(pr.prompt("确定卸载 SingGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]："))
 		if !strings.HasPrefix(ans, "y") {
 			pr.printf("已取消")
 			return nil
 		}
 	}
-	pr.printf("正在卸载 SingboxGate…")
+	pr.printf("正在卸载 SingGate…")
 	if runtime.GOOS == "linux" {
 		_ = exec.Command("systemctl", "disable", "--now", config.PanelService).Run()
 		_ = exec.Command("systemctl", "disable", "--now", config.CoreService).Run()
 		_ = os.Remove("/etc/systemd/system/" + config.PanelService + ".service")
 		_ = os.Remove("/etc/systemd/system/" + config.CoreService + ".service")
 		_ = exec.Command("systemctl", "daemon-reload").Run()
-		_ = os.Remove("/usr/local/bin/singboxgate")
+		_ = os.Remove("/usr/local/bin/singgate")
 	}
 	// Never touch ufw / firewalld rules on uninstall.
 	if paths.Root != "" && paths.Root != "/" {
@@ -267,13 +267,13 @@ func cmdUninstall(paths config.Paths, pr printer, yes bool) error {
 			return err
 		}
 	}
-	pr.printf("已卸载 SingboxGate。")
+	pr.printf("已卸载 SingGate。")
 	return nil
 }
 
 // cmdUpdate copies ClashGate's `clashgate update` (do_update): one run at a time, the sing-box core
 // first (skipped when already the latest; a failure never stops the panel update and is reported to the
-// panel through core-update-failed), then the SingboxGate binary, then the live config is recompiled and
+// panel through core-update-failed), then the SingGate binary, then the live config is recompiled and
 // the services restarted. The panel's 升级 button and auto update run this detached.
 func cmdUpdate(paths config.Paths, pr printer) error {
 	if !config.IsInstalled(paths) {
@@ -284,7 +284,7 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 		return errors.New(pr.t("另一个更新任务正在运行，请稍后再试"))
 	}
 	defer release()
-	pr.printf("正在检查并更新 SingboxGate 与 sing-box…")
+	pr.printf("正在检查并更新 SingGate 与 sing-box…")
 
 	// 1. sing-box core
 	coreUpdated := false
@@ -305,15 +305,15 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 		}
 	}
 
-	// 2. SingboxGate binary from GitHub Releases
+	// 2. SingGate binary from GitHub Releases
 	selfUpdated := false
 	if res, err := update.UpdateSelf(paths, update.PanelSlug()); err != nil {
-		pr.printf("SingboxGate 面板更新失败：%s", err.Error())
+		pr.printf("SingGate 面板更新失败：%s", err.Error())
 	} else if res.Changed {
 		selfUpdated = true
-		pr.printf("SingboxGate 面板已更新：v%s -> v%s", res.From, res.To)
+		pr.printf("SingGate 面板已更新：v%s -> v%s", res.From, res.To)
 	} else {
-		pr.printf("SingboxGate 面板已是最新版本：v%s", version.Version)
+		pr.printf("SingGate 面板已是最新版本：v%s", version.Version)
 	}
 
 	// 3. A new binary finishes the update itself, so the config is compiled by the new version.
@@ -348,7 +348,7 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 	if st, err := config.LoadState(paths); err == nil {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
-		} else if compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live); err == nil {
+		} else if compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...); err == nil {
 			old, _ := os.ReadFile(paths.ConfigJSON)
 			if !bytes.Equal(old, compiled) {
 				tmpPath := paths.ConfigJSON + ".new"
@@ -500,7 +500,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 		return err
 	}
 
-	compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live)
+	compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...)
 	if err != nil {
 		return err
 	}
@@ -565,7 +565,7 @@ func cmdWaitCert(paths config.Paths, args []string) error {
 	return nil
 }
 
-// cmdVerifyCert validates manual certificate files under /etc/singboxgate/certs/.
+// cmdVerifyCert validates manual certificate files under /etc/singgate/certs/.
 func cmdVerifyCert(paths config.Paths, args []string) error {
 	fs := flag.NewFlagSet("verify-cert", flag.ContinueOnError)
 	domain := fs.String("domain", "", "domain or IP")
@@ -782,7 +782,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 
 	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
-	probeCfg, err := config.CompileServerConfig(paths, candSettings, st.Live)
+	probeCfg, err := config.CompileServerConfig(paths, candSettings, st.Live, st.LiveSources...)
 	if err != nil {
 		rollback()
 		return err
@@ -856,7 +856,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	st.PendingSubToken = ""
 	auth.SubToken = config.TokenHex(24)
 
-	finalCfg, err := config.CompileServerConfig(paths, st.Settings, st.Live)
+	finalCfg, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...)
 	if err != nil {
 		rollback()
 		return err

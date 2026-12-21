@@ -27,7 +27,7 @@ func ResolveListenAddr(settings Settings) string {
 }
 
 // CompileServerConfig compiles State (using the supplied inbound list) into a sing-box 1.14 JSON config.
-func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound) ([]byte, error) {
+func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound, sources ...Source) ([]byte, error) {
 	listenAddr := ResolveListenAddr(settings)
 
 	cfg := map[string]any{
@@ -243,12 +243,13 @@ func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound) ([]byte
 	}
 
 	cfg["inbounds"] = compiledInbounds
-	cfg["outbounds"] = []map[string]any{
-		{
-			"type": "direct",
-			"tag":  "direct",
-		},
+	exits := []any{map[string]string{"type": "direct", "tag": "direct"}}
+	for _, src := range sources {
+		for _, n := range src.Nodes {
+			exits = append(exits, n)
+		}
 	}
+	cfg["outbounds"] = exits
 	cfg["route"] = map[string]any{
 		"default_domain_resolver": "local",
 		"final":                   "direct",

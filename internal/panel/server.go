@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/update"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 )
 
 const (
@@ -46,16 +46,16 @@ const (
 
 // CoreOps abstracts OS/core operations so tests can inject deterministic stubs.
 type CoreOps struct {
-	PortIsAvailable  func(port int, protos []string) bool
-	ValidateConfig   func(p config.Paths, configPath string) (string, error)
-	ReloadCore       func(p config.Paths, expectedPorts []int) (string, error)
-	RestartCore      func() (string, error)
-	QueryCoreStatus  func(p config.Paths) config.CoreRuntimeStatus
-	OpenFirewall     func(specs []string)
-	GetHostInfo      func(settings config.Settings) config.HostInfo
-	WaitForCert      func(p config.Paths, settings config.Settings, timeout time.Duration) (config.CertInfo, string, error)
-	CheckCFToken     func(ctx context.Context, token, domain string) (string, string)
-	CheckDNS         func(domain string, settings config.Settings) ([]string, bool)
+	PortIsAvailable func(port int, protos []string) bool
+	ValidateConfig  func(p config.Paths, configPath string) (string, error)
+	ReloadCore      func(p config.Paths, expectedPorts []int) (string, error)
+	RestartCore     func() (string, error)
+	QueryCoreStatus func(p config.Paths) config.CoreRuntimeStatus
+	OpenFirewall    func(specs []string)
+	GetHostInfo     func(settings config.Settings) config.HostInfo
+	WaitForCert     func(p config.Paths, settings config.Settings, timeout time.Duration) (config.CertInfo, string, error)
+	CheckCFToken    func(ctx context.Context, token, domain string) (string, string)
+	CheckDNS        func(domain string, settings config.Settings) ([]string, bool)
 
 	// Maintenance (v0.03)
 	UpdateCore       func(p config.Paths, swap sync.Locker) (update.CoreResult, error)
@@ -99,12 +99,13 @@ type recentAddEntry struct {
 	inbound config.Inbound
 }
 
-// Server serves the SingboxGate HTTPS panel, REST API, and subscription endpoint.
+// Server serves the SingGate HTTPS panel, REST API, and subscription endpoint.
 type Server struct {
-	paths     config.Paths
-	distFS    fs.FS
-	ops       CoreOps
-	httpsMode bool
+	fetchSource func(context.Context, string) (string, error)
+	paths       config.Paths
+	distFS      fs.FS
+	ops         CoreOps
+	httpsMode   bool
 
 	stateMu     sync.Mutex
 	recentAdds  map[string]recentAddEntry
@@ -169,15 +170,16 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 	}
 
 	s := &Server{
-		paths:      p,
-		distFS:     distFS,
-		ops:        co,
-		httpsMode:  httpsMode,
-		recentAdds: map[string]recentAddEntry{},
-		sessions:   config.NewSessionStore(p.Sessions),
-		traffic:    config.NewTrafficTracker(p),
-		etagCache:  map[string]string{},
-		mux:        http.NewServeMux(),
+		fetchSource: fetchSubscription,
+		paths:       p,
+		distFS:      distFS,
+		ops:         co,
+		httpsMode:   httpsMode,
+		recentAdds:  map[string]recentAddEntry{},
+		sessions:    config.NewSessionStore(p.Sessions),
+		traffic:     config.NewTrafficTracker(p),
+		etagCache:   map[string]string{},
+		mux:         http.NewServeMux(),
 	}
 	s.certReload = config.NewCertReloader(p, func() config.Settings {
 		st, err := config.LoadState(p)
@@ -200,6 +202,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/state", s.requireAuth(false, s.handleGetState))
 	s.mux.HandleFunc("GET /config/server.json", s.requireAuth(false, s.handleServerConfig))
 	s.mux.HandleFunc("POST /api/logout", s.requireAuth(true, s.handleLogout))
+	for _, path := range []string{"POST /api/convert", "POST /api/outbounds", "POST /api/outbounds/{id}/{action}"} {
+		s.mux.HandleFunc(path, s.requireAuth(true, s.handleExits))
+	}
 	s.mux.HandleFunc("POST /api/inbounds", s.requireAuth(true, s.handleAddInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/delete", s.requireAuth(true, s.handleDeleteInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/reset", s.requireAuth(true, s.handleResetInbound))
@@ -280,7 +285,7 @@ func (s *Server) ListenAndServe(ctx context.Context, listenAddr string) error {
 		if err != nil {
 			return err
 		}
-		log.Printf("SingboxGate panel preview listening on http://%s", ln.Addr().String())
+		log.Printf("SingGate panel preview listening on http://%s", ln.Addr().String())
 		return httpSrv.Serve(ln)
 	}
 
@@ -299,7 +304,7 @@ func (s *Server) ListenAndServe(ctx context.Context, listenAddr string) error {
 		return err
 	}
 	tlsLn := tls.NewListener(ln, httpSrv.TLSConfig)
-	log.Printf("SingboxGate panel listening on https://%s", ln.Addr().String())
+	log.Printf("SingGate panel listening on https://%s", ln.Addr().String())
 	return httpSrv.Serve(tlsLn)
 }
 

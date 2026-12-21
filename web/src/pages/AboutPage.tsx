@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.04',
+    zh: '项目更名为 SingGate，新增服务端出站草稿、外部 HTTPS 订阅与手动刷新、节点转换页面。',
+    en: 'Renamed to SingGate. Added server outbound drafts, external HTTPS subscriptions with manual refresh, and a node converter.',
+  },
+  {
     v: '0.03',
     zh: '新增面板检查更新与一键升级、sing-box 内核一键更新（自动尝试其他构建，失败可回滚）、每周自动更新开关与关于页面；设置页按 ClashGate 调整顺序',
     en: 'Panel update check and one-click upgrade, one-click sing-box core update (tries other builds, rolls back on failure), weekly auto update and an About page; Settings reordered like ClashGate',
@@ -43,7 +48,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               SG
             </div>
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight">SingboxGate</h2>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight">SingGate</h2>
               <p className="text-sm mt-1" style={{ color: 'var(--sg-text-secondary)' }}>
                 {t('面向新手的一键 sing-box 代理服务端')}
               </p>
@@ -151,7 +156,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               </span>
             </span>
             <span className="block text-xs mt-1 sg-wrap" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('SingboxGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')}
+              {t('SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')}
             </span>
           </span>
           <ExternalLink size={14} className="shrink-0" style={{ color: 'var(--sg-text-muted)' }} />

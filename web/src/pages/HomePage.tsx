@@ -142,7 +142,7 @@ export function HomePage({
               style={{ color: subRevealed ? 'var(--sg-text)' : 'var(--sg-text-muted)' }}
             >
               {!state.sub_url
-                ? '/etc/singboxgate/client/singbox.json'
+                ? '/etc/singgate/client/singbox.json'
                 : subRevealed
                   ? state.sub_url
                   : '••••••••••••••••••••••••••••••••••••••••'}
@@ -163,7 +163,7 @@ export function HomePage({
               className="px-2 py-0.5 rounded-md font-mono text-[11.5px] truncate"
               style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
             >
-              /etc/singboxgate/client/singbox.json
+              /etc/singgate/client/singbox.json
             </code>
           </div>
           <div className="flex items-center gap-2">

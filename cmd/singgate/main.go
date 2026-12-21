@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/SingboxGate/SingboxGate/internal/cli"
-	"github.com/SingboxGate/SingboxGate/web"
+	"github.com/ClashGate/SingGate/internal/cli"
+	"github.com/ClashGate/SingGate/web"
 )
 
 func main() {

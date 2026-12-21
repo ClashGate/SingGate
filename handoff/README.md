@@ -1,6 +1,6 @@
-# SingboxGate Agent Handoff Guide
+# SingGate Agent Handoff Guide
 
-This document is for whoever builds SingboxGate, agent or person. It records what the owner has decided, what was verified about sing-box, the proposed architecture, the iteration plan, and a **copy guide to ClashGate**: SingboxGate is built by copying ClashGate's features slice by slice, so this guide has to explain ClashGate as well, until the copy is finished.
+This document is for whoever builds SingGate, agent or person. It records what the owner has decided, what was verified about sing-box, the proposed architecture, the iteration plan, and a **copy guide to ClashGate**: SingGate is built by copying ClashGate's features slice by slice, so this guide has to explain ClashGate as well, until the copy is finished.
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete, move or shorten it. Keep it in English (same rule as ClashGate). Update it in the same commit as every version bump: section 0 (status), the version table in section 4, and any new owner decision in section 1.
 
@@ -8,10 +8,10 @@ This document is for whoever builds SingboxGate, agent or person. It records wha
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.03`. Next version: `0.04`.**
-- v0.03 (settings and maintenance slice, section 3.8) was written by the planning assistant, which **cannot run Go or Node**: nothing in 0.03 has been compiled yet. Only the i18n parity rules (frontend `check-i18n.mjs` and the CLI `TestCLII18nParity` logic) were re-run by script and pass. Before shipping 0.03 run, in this order: `cd web && npm ci && npm run check-i18n && npm run build`, then `go vet ./...` and `go test ./...` (new tests: `internal/update/update_test.go`, `internal/panel/updates_test.go`, `TestGuardAboutChangelog`), and fix whatever the compiler reports. The self-upgrade can only be tested end to end once a real GitHub release exists (repo slug is still the placeholder).
+- **Current version: `0.04`. Next version: `0.05`.** Local implementation, not published.
+- Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
-- v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singboxgate cert [domain]`**.
+- v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
 - Per owner workflow instruction on 2026-12-21, automated/manual test runs were skipped for v0.02 to move rapidly through feature slices; only `web/scripts/check-i18n.mjs`, frontend Vite build (`web/dist`), and `go build ./...` compilation were executed.
 - Verified in v0.01 against real `sing-box v1.14.10`: `sing-box check -c` passes for IP / port / DNS-01 ACME server configs and native 1.14 `singbox.json` client configs without contacting the CA; `GET /connections` on `experimental.clash_api` returns a JSON snapshot (`uploadTotal`, `downloadTotal`, `connections`); `dns.independent_cache` is deprecated in 1.14 (omitted from client config). Real-VPS end-to-end ACME issuance (section 2.5 items 1–4) still awaits a Linux VPS test run.
 - Reference project: ClashGate, `D:\Cloud\Git\ClashGate` (public repo `github.com/ClashGate/ClashGate`). Current version 1.65, next 1.66; still being bug-fixed on its `test` branch. Read `ClashGate/handoff/README.md` before copying a feature: it is the authoritative history of why ClashGate behaves the way it does.
@@ -25,11 +25,11 @@ These were decided by the owner in the planning conversation. Do not reopen them
 
 | # | Decision |
 | --- | --- |
-| 1 | SingboxGate is a sister project of ClashGate: same product positioning (one-click proxy server + web panel for beginners), same interaction and core features. Only the proxy core changes: Mihomo -> **sing-box**. |
+| 1 | SingGate is a sister project of ClashGate: same product positioning (one-click proxy server + web panel for beginners), same interaction and core features. Only the proxy core changes: Mihomo -> **sing-box**. |
 | 2 | **Code is written from scratch.** ClashGate is a reference, not a fork. Do not port Mihomo details (YAML, field names, reload behaviour); redesign them for sing-box. |
 | 3 | **Copy first, agile.** Many small iterations, each copying a slice of ClashGate's existing features and flows, until most of ClashGate is copied. **Do not spend early iterations redesigning architecture or rewriting for its own sake.** New features only start after the copy is done. |
 | 4 | **When unsure, leave it out.** Do not design features you are not sure about; skip them and note them here. |
-| 5 | **Frontend: React** (not Vue), and it should look very polished ("特别华丽"). ClashGate was small and light; SingboxGate may change that mindset for the UI. |
+| 5 | **Frontend: React** (not Vue), and it should look very polished ("特别华丽"). ClashGate was small and light; SingGate may change that mindset for the UI. |
 | 6 | **Backend: Go.** Backend and ops layer may get a new architecture, but see decision 3: only as much as the copy needs. |
 | 7 | **Certificates: sing-box's own ACME (`certificate_providers`) is the primary source**, and the panel should reuse the certificate sing-box obtained. |
 | 8 | **Protocols for the first versions: only Hysteria2, TUIC, AnyTLS.** Other sing-box protocols later; the Mihomo-only ones (Snell, Mieru, Sudoku, TrustTunnel, ShadowQUIC, VLESS Encryption) are simply dropped. |
@@ -42,10 +42,11 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 15 | **Panel languages for the first versions: 中文 (default) + English.** Build the i18n mechanism (with a parity check) from 0.01; Русский / فارسی (with RTL) come in a later copy slice. |
 | 16 | **Default node on fresh install:** create **1 Hysteria2** node only (standard HTTP/3, no obfs). |
 | 17 | **v0.01 subscription format:** serve only **`singbox.json`** (sing-box 1.14+ native client config) at `/sub/<token>/singbox.json`. Additional formats (`clash.yaml` / `links.txt`) wait for a later slice if needed. |
-| 18 | **Binary distribution:** pre-compiled Linux `amd64` / `arm64` archives published via GitHub Releases (`.github/workflows/release.yml`); `install.sh` and `singboxgate update` download prebuilt binaries rather than compiling on the VPS. Keep `SingboxGate/SingboxGate` as placeholder repo slug until finalized. |
+| 18 | **Binary distribution:** pre-compiled Linux `amd64` / `arm64` archives published via GitHub Releases (`scripts/package.sh`); `install.sh` and `singgate update` download prebuilt binaries rather than compiling on the VPS. Repository finalized in decision 22. |
 | 19 | **v0.02 protocol set expansion:** add **NaiveProxy** (`naive`, reuses local cert, TCP H2 + UDP H3), **Snell v6** (`snell`, sing-box 1.14 native, `version: 6`, `mode: "default"`), **ShadowTLS v3** (`shadowtls`, auto-paired with loopback `127.0.0.1` Shadowsocks `aes-256-gcm` detour — explicitly **NOT** SS-2022), **VMess + TLS + WS** (`vmess-ws`, CDN-capable with optional Host/Path), and **Mixed** (`mixed`, plain HTTP/SOCKS5 with random auth). Explicitly **skip VLESS Reality** (sing-box does not track Xray's newer Reality/XHTTP/VLESS Encryption changes) and **skip Trojan** (easily fingerprinted, no special sing-box anti-DPI overhaul). |
 | 20 | **Workflow pace (2026-12-21):** owner instructed to skip verification/test runs during upcoming rapid feature-copy iterations and focus on advancing versions cleanly (keep `handoff/README.md` updated on every version). |
 | 21 | **No anonymous telemetry for now** (owner, 2026-12-21): the remote endpoint does not exist yet. Do not copy ClashGate's TelemetryDeck heartbeat (1.62) or its Settings toggle until the owner creates the endpoint and says so. |
+| 22 | The former SingboxGate name is retired. Use SingGate, singgate and ClashGate/SingGate. No installed base or migration. Verify both stages for 0.04, superseding decision 20. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -54,7 +55,6 @@ Answered by the planning conversation and accepted by the owner:
 
 Not decided yet (do not invent; ask the owner or copy ClashGate when the slice comes up):
 
-- GitHub org / repo name (placeholder used below: `SingboxGate/SingboxGate`).
 - CLI / installer languages (ClashGate: zh / en / ru). Proposal: same as the panel (zh + en) until the owner says otherwise.
 - Brand colour and icon (owner: "先不定", decide later). Until then use a neutral placeholder accent and a plain text logo; do not reuse ClashGate's `#1d6fe0` / cat as if decided.
 - Subscription formats beyond what the first iteration needs (proposal in section 3.6).
@@ -104,7 +104,7 @@ Common: `type`, `tag`, Listen Fields (`listen`, `listen_port`, ...), `tls` (requ
 7. Does `GET /connections` on the Clash API return a JSON snapshot (not only WebSocket)? Do its totals reset on SIGHUP?
 8. Whether DNS needs an explicit `route.default_domain_resolver` on the server (1.12+ moved DNS to typed servers, e.g. `{"type": "local", "tag": "local"}`).
 9. Whether Zashboard works against sing-box's Clash API (ClashGate's home page has a Zashboard card).
-10. (0.03) `systemd-run --collect -p KillMode=process` started from the panel service really survives `systemctl restart singboxgate`, and `upgrade-status.json` ends as `done`.
+10. (0.03) `systemd-run --collect -p KillMode=process` started from the panel service really survives `systemctl restart singgate`, and `upgrade-status.json` ends as `done`.
 11. (0.03) The musl / glibc core builds actually run on the target distros when the default build does not (fallback order in section 3.8).
 
 ---
@@ -116,8 +116,8 @@ Common: `type`, `tag`, Listen Fields (`listen`, `listen_port`, ...), `tls` (requ
 ```text
 React panel (embedded in the binary)
         | JSON API over HTTPS (same certificate as the core)
-singboxgate (one Go binary: panel server + CLI)
-        | writes /etc/singboxgate/config.json, runs `sing-box check`, systemctl reload
+singgate (one Go binary: panel server + CLI)
+        | writes /etc/singgate/config.json, runs `sing-box check`, systemctl reload
 sing-box core (separate process, systemd; a panel crash never stops the proxy)
 ```
 
@@ -129,9 +129,9 @@ sing-box core (separate process, systemd; a panel crash never stops the proxy)
 
 ### 3.2 Runtime layout (proposal)
 
-`/etc/singboxgate/`: `sing-box` (core binary), `bin/singboxgate` (+ symlink `/usr/local/bin/singboxgate`), `config.json` (compiled, root:sing-box 0640), `state.json` (settings + draft inbounds + live baseline, 0600), `panel.json` (username, PBKDF2 hash, subscription token, panel port, 0600), `sessions.json`, `traffic.json`, `acme/` (certmagic data, owned by the core user), `certs/` (manual `fullchain.pem` / `privkey.pem`), `install.sh` (copy for update / uninstall). Since 0.03 also: `update-check.json` (weekly check record), `upgrade-status.json` + `upgrade.log` (detached panel upgrade), `core-update-failed` (marker written by `singboxgate update` when the core could not be updated), `update.lock` (one update at a time), and during an update `sing-box.old` / `sing-box.new`, `bin/singboxgate.new`.
+`/etc/singgate/`: `sing-box` (core binary), `bin/singgate` (+ symlink `/usr/local/bin/singgate`), `config.json` (compiled, root:sing-box 0640), `state.json` (settings + draft inbounds + live baseline, 0600), `panel.json` (username, PBKDF2 hash, subscription token, panel port, 0600), `sessions.json`, `traffic.json`, `acme/` (certmagic data, owned by the core user), `certs/` (manual `fullchain.pem` / `privkey.pem`), `install.sh` (copy for update / uninstall). Since 0.03 also: `update-check.json` (weekly check record), `upgrade-status.json` + `upgrade.log` (detached panel upgrade), `core-update-failed` (marker written by `singgate update` when the core could not be updated), `update.lock` (one update at a time), and during an update `sing-box.old` / `sing-box.new`, `bin/singgate.new`.
 
-systemd: `singboxgate-core.service` (core, user `sing-box`, `ExecStartPre=sing-box check`, `ExecReload=kill -HUP`, `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE`) and `singboxgate.service` (panel, root). Avoid the name `sing-box.service`: distro packages use it.
+systemd: `singgate-core.service` (core, user `sing-box`, `ExecStartPre=sing-box check`, `ExecReload=kill -HUP`, `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE`) and `singgate.service` (panel, root). Avoid the name `sing-box.service`: distro packages use it.
 
 ### 3.3 Draft -> apply (copy of ClashGate `cg_pending.py`, simpler)
 
@@ -178,17 +178,25 @@ Errors as `{ok:false, code, params}`; the frontend translates `code` (cleaner th
 
 Code: `internal/update/update.go` (shared by CLI and panel), `internal/panel/updates.go`, `internal/cli/ops.go` (`cmdUpdate`, `cmdUpdateFinish`, `finishUpdate`), `web/src/pages/SettingsPage.tsx`, `web/src/pages/AboutPage.tsx`, the update flows in `web/src/App.tsx`.
 
-- **Release lookup** (`update.FetchLatestRelease`): GitHub API `releases/latest`, tried twice, then the `github.com/<slug>/releases/latest` redirect (tag only; download URLs are built from file names). Panel releases come from `version.RepoSlug` (env `SINGBOXGATE_REPO` overrides); the core from `SagerNet/sing-box`.
+- **Release lookup** (`update.FetchLatestRelease`): GitHub API `releases/latest`, tried twice, then the `github.com/<slug>/releases/latest` redirect (tag only; download URLs are built from file names). Panel releases come from `version.RepoSlug` (env `SINGGATE_REPO` overrides); the core from `SagerNet/sing-box`.
 - **Core update** (`update.UpdateCore`): already the latest -> nothing to do. Otherwise try `sing-box-<v>-linux-<arch>.tar.gz`, then `-musl`, then `-glibc` (verified file names of the v1.14.10 release); a build that fails to download or whose `version` fails is skipped silently (ClashGate 1.39 / 1.43). The new binary must pass `sing-box check -c config.json`, then it is swapped in with `sing-box.old` as backup. Panel path (`Restart: true`): the check, swap and restart run while holding the panel's `stateMu` (downloads happen before taking it), the core is restarted (a new binary needs a restart, SIGHUP keeps the old one) and must stay `active`, otherwise the old binary is restored and restarted. Refuses a release older than `version.SingBoxMinVersion`.
 - **Panel core update** is a background task like the certificate task: `POST /api/core/update` starts or attaches, the page polls `GET /api/core/task` (ClashGate `/api/update-core-status`).
-- **Check for updates** (`POST /api/check-update`): latest SingboxGate release vs `version.Version`; only a strictly newer version counts. A newer one opens 「检测到新版本 … 是否立即升级？」.
-- **Self-upgrade** (`POST /api/upgrade` -> `update.StartUpgradeJob`): writes `upgrade-status.json` `{state:"running"}` and runs `singboxgate update` through `systemd-run --collect -p KillMode=process` (else `setsid`), i.e. outside the panel's cgroup, because the update restarts the panel. The shell writes `{state:"done", rc, started_at, finished_at}` (numbers only; ClashGate learned that raw log text breaks the JSON). `GET /api/upgrade-status` adds `version` (running panel), `core_failed` (marker newer than `started_at`), `tail` (last log lines on failure), `stale` (running > 10 min). The page polls through the restart, treats a changed `version` as done, then reloads; a page opened mid-upgrade resumes tracking (`state.updates.upgrading`).
-- **`singboxgate update`**: `update.lock` (stale after 30 min) -> core (`Restart: false`; a failure prints a warning, writes `core-update-failed` and the panel update goes on) -> SingboxGate binary (strictly newer release only, new binary must run `version`) -> **if the binary changed, the new binary runs `singboxgate update-finish [--core-updated]`**, so the config is compiled by the new version. **Keep `update-finish` and its flag stable**: every version calls it on the next one. `finishUpdate`: recompile the live config unless drafts are pending (ClashGate 1.35), `sing-box check` it, restart the core only for a new core binary (restore `sing-box.old` if it does not start), otherwise **reload only when `config.json` actually changed** (a sing-box reload drops every connection, section 2.2), restart the panel only when the panel binary changed.
+- **Check for updates** (`POST /api/check-update`): latest SingGate release vs `version.Version`; only a strictly newer version counts. A newer one opens 「检测到新版本 … 是否立即升级？」.
+- **Self-upgrade** (`POST /api/upgrade` -> `update.StartUpgradeJob`): writes `upgrade-status.json` `{state:"running"}` and runs `singgate update` through `systemd-run --collect -p KillMode=process` (else `setsid`), i.e. outside the panel's cgroup, because the update restarts the panel. The shell writes `{state:"done", rc, started_at, finished_at}` (numbers only; ClashGate learned that raw log text breaks the JSON). `GET /api/upgrade-status` adds `version` (running panel), `core_failed` (marker newer than `started_at`), `tail` (last log lines on failure), `stale` (running > 10 min). The page polls through the restart, treats a changed `version` as done, then reloads; a page opened mid-upgrade resumes tracking (`state.updates.upgrading`).
+- **`singgate update`**: `update.lock` (stale after 30 min) -> core (`Restart: false`; a failure prints a warning, writes `core-update-failed` and the panel update goes on) -> SingGate binary (strictly newer release only, new binary must run `version`) -> **if the binary changed, the new binary runs `singgate update-finish [--core-updated]`**, so the config is compiled by the new version. **Keep `update-finish` and its flag stable**: every version calls it on the next one. `finishUpdate`: recompile the live config unless drafts are pending (ClashGate 1.35), `sing-box check` it, restart the core only for a new core binary (restore `sing-box.old` if it does not start), otherwise **reload only when `config.json` actually changed** (a sing-box reload drops every connection, section 2.2), restart the panel only when the panel binary changed.
 - **Weekly check and auto update** (`StartUpdateWatcher`, ClashGate `start_weekly_update_check`): first run 2 min after start, then hourly; each component is checked when its record is older than 7 days. With 自动更新 on (`settings.auto_update` in `state.json`) and the last auto run older than 7 days: check both, mark the run first, then start the same detached upgrade if either has a newer version.
-- **UI**: home status rail version card shows 「有新版本 vX」 badges, a core update button and 「检查更新」 (ClashGate 1.36 per-component shortcuts). Settings order copies ClashGate: password, 自动更新, 内核版本 (更新内核), skin, language (SingboxGate addition), 关于. About page (`/about`, opened from Settings): version, sing-box version, GitHub link (`version.RepoURL`), `CHANGELOG` (zh + en per entry, newest first, max 8, must start with the current version: `TestGuardAboutChangelog`), credit to sing-box.
+- **UI**: home status rail version card shows 「有新版本 vX」 badges, a core update button and 「检查更新」 (ClashGate 1.36 per-component shortcuts). Settings order copies ClashGate: password, 自动更新, 内核版本 (更新内核), skin, language (SingGate addition), 关于. About page (`/about`, opened from Settings): version, sing-box version, GitHub link (`version.RepoURL`), `CHANGELOG` (zh + en per entry, newest first, max 8, must start with the current version: `TestGuardAboutChangelog`), credit to sing-box.
 - Not copied: update channels (formal / test), telemetry (decision 21), ClashGate's Snell migration and geodata download in `update`.
 
 ---
+
+### 3.9 Server outbounds and conversion
+
+Read ClashGate handoff, panel/cg_http.py, OutboundsPage.vue, ReadablePage.vue and useConverter.js as references. Use native sing-box JSON instead of Mihomo YAML. In /outbounds add named batches by paste, file or HTTPS URL. POST /api/outbounds accepts a name and either raw or url. POST /api/outbounds/{id}/refresh replaces a provider snapshot only after a successful fetch and parse. POST /api/outbounds/{id}/delete removes a batch. All three edit the draft. Apply validates and reloads, Discard restores the live snapshot. The server route stays direct until 0.05. Never publish server sources in client subscriptions. Private state stores URLs and credentials, so protect state.json and backups.
+
+The /readable converter uses POST /api/convert with raw input. It can load current live node exports and copy formatted JSON. Treat results as secrets. Every endpoint requires login and CSRF. Import accepts native objects, arrays or an outbounds envelope for basic HTTP, SOCKS, Naive, Hysteria2, TUIC and AnyTLS, plus basic links for the last three and standard base64 lists. Skip selector, urltest, direct and block. Unsupported nodes or fields reject the batch. Mixed exports containing unsupported protocols need to be separated first. No YAML, MASQUE, automatic polling or advanced protocol options in this slice.
+
+Limits are 512 KiB per input, 256 nodes per batch, 128 batches, 512 total nodes and 2 MiB serialized draft sources. Names and node tags must each be unique. HTTPS fetches use a 12 second deadline, three redirects, no environment proxy, verified TLS, and fresh DNS with public IP checks and literal dialing on every connection.
 
 ## 4. Iteration plan (copy order)
 
@@ -199,7 +207,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.01 | Skeleton: Go module, embedded React app, `install.sh` (cert modes ip / port / dns / manual, waits for the certificate, prints panel URL + password + subscription), units, CLI `status / info / sub / reset-sub / reset-password / restart / log / update / uninstall / help`; panel login (PBKDF2, rate limit, CSRF, sessions); home page status rail (core state + nodes online, traffic, versions), subscription card with QR; nodes page: add (Hysteria2 / TUIC / AnyTLS: name, port, optional TUIC cc), delete, reset credentials, copy link / config, QR; draft banner with 应用配置 / 丢弃草稿; certificate page read-only; settings: password, skin (default / dark), language; firewall open-only | `install.sh`, `scripts/cmd/clashgate.sh` (`do_install`, `verify`, `print_summary`), `scripts/lib/*.sh`, `panel/cg_http.py` (`do_login`, `session`, `do_add`, `do_delete`, `do_reset_inbound_password`, `do_action`, `do_discard_pending`, `build_client_state`, `do_sub`), `panel/cg_inbounds.py` (`build_inbound`, `rotate_inbound_credentials`), `panel/cg_config.py` (`pick_port`, `port_is_available`, `sync_ufw`, `hash_password`), `panel/cg_pending.py`, `web/src/App.vue`, `pages/InboundsPage.vue`, `composables/usePanel.js`, `useInbounds.js` |
 | 0.02 | HTTPS certificate page actions (switch mode ip / port / dns / manual, change domain / IP, update Cloudflare token without re-issue, failure reasons) + CLI `cert [domain]` + 5 new inbound protocols (NaiveProxy, Snell v6, ShadowTLS v3 + SS `aes-256-gcm`, VMess + TLS + WS, Mixed) | `panel/cg_http_certs.py`, `scripts/certctl.sh`, `CertsPage.vue`, `useCerts.js`, ClashGate 1.37 / 1.47 / 1.58 notes |
 | 0.03 | Settings and maintenance: check update / self-upgrade (one stable channel), core update, weekly auto update, about page with changelog (server info card already in 0.01) | `panel/cg_update.py`, `SettingsPage.vue`, `AboutPage.vue`, `useUpdates.js`, `useSettings.js` |
-| 0.04 | Server outbounds and external subscription sources, node converter page | `panel/cg_http.py` (`/proxies/*`, `/providers/*`, `/api/convert-readable`), `OutboundsPage.vue`, `ReadablePage.vue`, `useConverter.js` |
+| 0.04 | Implemented locally — Server outbounds and external subscription sources, node converter page | `panel/cg_http.py` (`/proxies/*`, `/providers/*`, `/api/convert-readable`), `OutboundsPage.vue`, `ReadablePage.vue`, `useConverter.js` |
 | 0.05 | Server-side routing groups (sing-box `route.rules` + `rule_set`), client routing customisation | `panel/routing_mgr.py`, `resources/routing/`, `RoutingPage.vue`, `useRouting.js` |
 | 0.06 | Custom server mode (edit the full `config.json`), strict isolation from default mode | `cg_inbounds.parse_custom_config_state`, `apply_custom_config`, `disable_custom_config`, `AdvancedPage.vue`, `useCustomConfig.js`, ClashGate 1.47 / 1.50 |
 | 0.07 | Backup / restore | `panel/cg_backup.py`, ClashGate 1.62 / 1.65 |
@@ -210,16 +218,17 @@ Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.03 | Settings and maintenance (2026-12-21), see section 3.8: shared `internal/update` package (GitHub API + redirect fallback, core build fallbacks default / musl / glibc, `sing-box check` with the new binary, swap with `.old` backup and rollback on a failed restart, self-update, `update-check.json`, detached upgrade job, `update.lock`); panel routes `POST /api/settings`, `/api/check-update`, `/api/upgrade`, `GET /api/upgrade-status`, `POST /api/core/update`, `GET /api/core/task`; weekly version check + optional auto update; `singboxgate update` rewritten on the shared package with `update-finish` (new binary finishes the update, reload only when the config changed); home rail update badges and shortcuts; Settings reordered (password, auto update, core version, skin, language, about); new About page; 19 new API codes (zh / en). **Not compiled by its author: build and test before release (section 0).** |
-| 0.02 | Protocol expansion & HTTPS certificate management (2026-12-21): added 5 inbound protocols — **NaiveProxy** (local cert, TCP H2 + UDP H3, `bbr`), **Snell v6** (sing-box 1.14 native inbound & outbound, `version: 6`, `mode: "default"`), **ShadowTLS v3** (outer TLS handshake camouflage with SNI pool + automatic loopback `127.0.0.1` Shadowsocks `aes-256-gcm` detour and 2-outbound client chain), **VMess + TLS + WS** (CDN-capable with optional WS Host/Path, `alterId: 0`), and **Mixed** (HTTP/SOCKS5 with random auth) — while skipping VLESS Reality & Trojan per owner decision; upgraded Certificates page with live mode switching (`ip`/`port`/`dns`/`manual`), Cloudflare API Token update without re-issuing a certificate (`POST /api/cert/token` with Cloudflare Zones API verification), domain/IP change (`POST /api/cert/domain`) with pre-issuance check, full rollback on failure, and post-success node/sub regeneration, background task polling (`GET /api/cert/task`) resilient to page refresh, and `cert-failed.json` failure notice (omitted in manual mode); added CLI `singboxgate cert [domain]` and interactive menu item; refreshed `CertReloader.Invalidate()` for instant TLS reload after cert switch; bumped version to `0.02`. |
-| 0.01 | Initial release (2026-12-21): stdlib-only Go single binary with embedded React + TypeScript + Tailwind v4 panel (default light & dark skins, zh/en with i18n parity checks); `install.sh` (IP / port / Cloudflare DNS / manual cert modes, waits for real cert issuance before showing panel URL, creates 1 default Hysteria2 node); systemd units (`singboxgate-core.service`, `singboxgate.service`); CLI (`status / info / sub / reset-sub / reset-password / restart / log / update / lang / uninstall / help` + interactive menu); PBKDF2-SHA256 login, IPv4 & IPv6 `/64` rate limit, 14-day sliding sessions, CSRF, strict CSP; home status rail (core status, persistent traffic across SIGHUP, versions), `singbox.json` subscription + QR, host info card; nodes page (Hysteria2 / TUIC / AnyTLS add, reset credentials, delete, copy share link / outbound JSON / QR, header state counts & flowing protocol tag borders); draft -> apply / discard with strict live subscription isolation; read-only HTTPS certificate page; settings (password, skin, language); open-only firewall; CI & Linux amd64/arm64 release workflows. |
+| 0.04 | SingGate rename across packaging and runtime, server outbound drafts, manual HTTPS subscription refresh and node conversion (section 3.9). |
+| 0.03 | Settings and maintenance (2026-12-21), see section 3.8: shared `internal/update` package (GitHub API + redirect fallback, core build fallbacks default / musl / glibc, `sing-box check` with the new binary, swap with `.old` backup and rollback on a failed restart, self-update, `update-check.json`, detached upgrade job, `update.lock`); panel routes `POST /api/settings`, `/api/check-update`, `/api/upgrade`, `GET /api/upgrade-status`, `POST /api/core/update`, `GET /api/core/task`; weekly version check + optional auto update; `singgate update` rewritten on the shared package with `update-finish` (new binary finishes the update, reload only when the config changed); home rail update badges and shortcuts; Settings reordered (password, auto update, core version, skin, language, about); new About page; 19 new API codes (zh / en). **Not compiled by its author: build and test before release (section 0).** |
+| 0.02 | Protocol expansion & HTTPS certificate management (2026-12-21): added 5 inbound protocols — **NaiveProxy** (local cert, TCP H2 + UDP H3, `bbr`), **Snell v6** (sing-box 1.14 native inbound & outbound, `version: 6`, `mode: "default"`), **ShadowTLS v3** (outer TLS handshake camouflage with SNI pool + automatic loopback `127.0.0.1` Shadowsocks `aes-256-gcm` detour and 2-outbound client chain), **VMess + TLS + WS** (CDN-capable with optional WS Host/Path, `alterId: 0`), and **Mixed** (HTTP/SOCKS5 with random auth) — while skipping VLESS Reality & Trojan per owner decision; upgraded Certificates page with live mode switching (`ip`/`port`/`dns`/`manual`), Cloudflare API Token update without re-issuing a certificate (`POST /api/cert/token` with Cloudflare Zones API verification), domain/IP change (`POST /api/cert/domain`) with pre-issuance check, full rollback on failure, and post-success node/sub regeneration, background task polling (`GET /api/cert/task`) resilient to page refresh, and `cert-failed.json` failure notice (omitted in manual mode); added CLI `singgate cert [domain]` and interactive menu item; refreshed `CertReloader.Invalidate()` for instant TLS reload after cert switch; bumped version to `0.02`. |
+| 0.01 | Initial release (2026-12-21): stdlib-only Go single binary with embedded React + TypeScript + Tailwind v4 panel (default light & dark skins, zh/en with i18n parity checks); `install.sh` (IP / port / Cloudflare DNS / manual cert modes, waits for real cert issuance before showing panel URL, creates 1 default Hysteria2 node); systemd units (`singgate-core.service`, `singgate.service`); CLI (`status / info / sub / reset-sub / reset-password / restart / log / update / lang / uninstall / help` + interactive menu); PBKDF2-SHA256 login, IPv4 & IPv6 `/64` rate limit, 14-day sliding sessions, CSRF, strict CSP; home status rail (core status, persistent traffic across SIGHUP, versions), `singbox.json` subscription + QR, host info card; nodes page (Hysteria2 / TUIC / AnyTLS add, reset credentials, delete, copy share link / outbound JSON / QR, header state counts & flowing protocol tag borders); draft -> apply / discard with strict live subscription isolation; read-only HTTPS certificate page; settings (password, skin, language); open-only firewall; CI & Linux amd64/arm64 release workflows. |
 | — | Planning only (2026-12-21) |
 
 ---
 
 ## 5. Rules carried over from ClashGate
 
-Apply these to SingboxGate unless section 1 says otherwise:
+Apply these to SingGate unless section 1 says otherwise:
 
 - Beginners first: make choices for users; no extra options, subcommands, explanatory asides or scope. Keep user-facing output and docs short.
 - The installer sets up every dependency up front; updates fix existing installs automatically.
@@ -239,7 +248,7 @@ Apply these to SingboxGate unless section 1 says otherwise:
 
 ## 6. ClashGate copy guide
 
-Everything below describes ClashGate 1.65 so SingboxGate can copy it. Paths are relative to `D:\Cloud\Git\ClashGate`.
+Everything below describes ClashGate 1.65 so SingGate can copy it. Paths are relative to `D:\Cloud\Git\ClashGate`.
 
 ### 6.1 What ClashGate is
 
@@ -252,7 +261,7 @@ Stack: Python 3.9+ standard library only (panel runs from `/etc/clashgate/panel/
 ```text
 install.sh / uninstall.sh      one-click entry (downloads the branch tarball, hands off to scripts/cmd/clashgate.sh)
 resources/server.yaml.tpl      server config template (placeholder assembly)
-resources/client.yaml.tpl      client subscription template (ACL4SSR rules)  <- reusable for SingboxGate's clash.yaml
+resources/client.yaml.tpl      client subscription template (ACL4SSR rules)  <- reusable for SingGate's clash.yaml
 resources/routing/             default routing groups (节点选择 / 漏网之鱼)
 scripts/certctl.sh             issue / renew / deploy certificates (wraps acme.sh 3.1.8)
 scripts/cmd/clashgate.sh       CLI and the install / update / uninstall flow
@@ -322,7 +331,7 @@ CLI (1.65): `status`, `info`, `log`, `restart`, `sub`, `reset-sub` (old link die
 - AnyTLS: `users {user: pw}`, random `padding-scheme`; client `client-fingerprint` random from `ANYTLS_FP_POOL = (chrome, safari, firefox, ios)`.
 - `random_anytls_padding()` (copy exactly): `stop = rand(6..9)`; `0=p0-p0` with `p0 = rand(30..60)`; `1=rand(100..160)-rand(320..450)`; `2=a,c,b,c,c',c,d` with `a = rand(300..400)-rand(500..600)`, `b = rand(500..600)-rand(950..1150)`, `c' = rand(550..650)-rand(1100..1300)`, `d = rand(450..550)-rand(900..1100)`; `3=f-f,rand(400..500)-rand(850..1050)` with `f = rand(10..18)`; then for each index 4..stop-1: `<i>=rand(400..550)-rand(950..1250)`. First line `stop=<stop>`. (sing-box takes it as a line array.)
 - Rotation: Hysteria2 new password (and new obfs password only if obfs was on); TUIC new UUID + password; AnyTLS new password + new padding scheme.
-- Firewall specs (`ufw_specs_for_node`): Hysteria2 / TUIC UDP; AnyTLS falls in ClashGate's "tcp + udp" default, but AnyTLS is TCP-only, so SingboxGate opens TCP only.
+- Firewall specs (`ufw_specs_for_node`): Hysteria2 / TUIC UDP; AnyTLS falls in ClashGate's "tcp + udp" default, but AnyTLS is TCP-only, so SingGate opens TCP only.
 - Custom mode (`advanced=True`) accepts typed passwords / usernames / UUID / obfs (`adv_*` fields) with validation; copy in the custom-mode slice, not before.
 
 ### 6.8 Panel API (ClashGate routes, for reference when copying a slice)
@@ -340,3 +349,15 @@ Every mutation answers with `{ok, msg, detail, state, zb_url, sub_url}` (`respon
 ### 6.10 ClashGate owner decisions worth keeping in mind (from its section 9)
 
 Keep handoff docs; cluster identity belongs to the machine; SSH deploy verifies host keys (trust on first use); password changes affect only this panel; header counts instead of row pills; short About changelog (max 8 entries, newest first); no 0-RTT defaults; Hysteria2 obfs off by default; default and custom modes never mix; changing only the Cloudflare token never requests a certificate; `|Cluster` suffix reserved; cluster entries never editable by hand; background cluster check light (about hourly, status calls only); never a temporary certificate; one shared cluster inbound per panel; never reload the core in the middle of a cluster batch; no multi-hop cluster relays (members are exits only, cluster inbound goes DIRECT); AI config assistant deferred; README must not mention internal repositories; do not add unrequested features.
+
+### 0.04 stage 1 review
+
+Mounted work at 87f8da7. Baseline and renamed 0.03 passed npm ci (baseline), npm run check-i18n (241/79), npm run build, go vet ./..., go test ./... and go build ./... on Node 24 and Go 1.24.13. Renamed CLI printed SingGate v0.03 and both installer scripts passed bash -n.
+Keep embedded React/Vite for one offline binary, stdlib Go and the existing CLI/systemd split for simple operations and independent core reloads. Keep private JSON state and explicit draft/live snapshots for single-host administration. All regeneration paths must preserve live outbounds, and fetching must stay outside the state lock. The checkout lacks the historical release workflow, so scripts/package.sh builds both installer/updater archives locally after the web build.
+
+
+### 0.04 stage 2 verification
+
+Before bumping, npm run check-i18n (260 UI keys, 80 API codes), npm run build, go vet ./..., go test ./..., go build ./..., CLI version and shell syntax passed. TestOutboundLifecycle uses the real HTTP mux and login with temporary state and controlled provider and core operations. It covers auth, CSRF, conversion, duplicate rejection, draft/apply/discard, client isolation, failed refresh, reload rollback and deletion. TestSourcePolicy and TestSubscriptionBounds check destination restrictions, redirect controls and streamed size bounds. TestParseExits and TestPanelOutboundImport cover parsing and local export compatibility. No browser interaction, external provider, real sing-box check/reload, live systemd, ACME, upgrade or publication was exercised in this run.
+
+Post-bump verification repeated the web and Go gates, shell syntax and CLI build. Both the local CLI and extracted Linux amd64 binary printed SingGate v0.04. bash scripts/package.sh produced dist/singgate-linux-{amd64,arm64}.tar.gz, each containing a single statically linked singgate ELF of the expected architecture. ARM64 was inspected only.

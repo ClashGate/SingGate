@@ -1,3 +1,3 @@
-module github.com/SingboxGate/SingboxGate
+module github.com/ClashGate/SingGate
 
 go 1.24

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  Network,
+  FileJson,
   Activity,
   ArrowDown,
   ArrowUp,
@@ -41,18 +43,23 @@ import { Toast, type ToastState } from './components/Toast'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
+import { ExitsPage } from './pages/ExitsPage'
 import { NodesPage } from './pages/NodesPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 const TAB_PATHS: Record<TabKey, string> = {
   home: '/',
   nodes: '/nodes',
+  outbounds: '/outbounds',
+  readable: '/readable',
   certs: '/certs',
   settings: '/settings',
   about: '/about',
 }
 
 function tabFromPath(pathname: string): TabKey {
+  if (pathname === '/outbounds') return 'outbounds'
+  if (pathname === '/readable') return 'readable'
   if (pathname === '/nodes') return 'nodes'
   if (pathname === '/certs' || pathname === '/cert') return 'certs'
   if (pathname === '/settings') return 'settings'
@@ -72,7 +79,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.03')
+  const [metaVersion, setMetaVersion] = useState('0.04')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -184,7 +191,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.03')
+        setMetaVersion(sess.version || '0.04')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -221,7 +228,7 @@ export function App() {
   // Update browser tab title with pending count
   useEffect(() => {
     const pending = state?.pending_count || 0
-    document.title = pending > 0 ? `(${pending}) SingboxGate` : 'SingboxGate'
+    document.title = pending > 0 ? `(${pending}) SingGate` : 'SingGate'
   }, [state?.pending_count])
 
   // Silent 15-second state refresh & visibility return refresh
@@ -628,6 +635,10 @@ export function App() {
   }
 
   const formatPendingItem = (item: PendingItem): string => {
+    if (item.kind === 'outbound') {
+      const symbol = item.op === 'add' ? '+' : item.op === 'delete' ? '−' : '↻'
+      return symbol + ' ' + t('服务端出站') + ' · ' + item.name
+    }
     if (item.op === 'add') {
       return t('+ 添加节点「{name}」（端口 {port}）', { name: item.name, port: item.port ?? 0 })
     }
@@ -685,6 +696,8 @@ export function App() {
   const navItems: Array<{ tab: TabKey; label: string; icon: typeof House }> = [
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
+    { tab: 'outbounds', label: t('服务端出站'), icon: Network },
+    { tab: 'readable', label: t('节点转换'), icon: FileJson },
     { tab: 'certs', label: t('HTTPS 证书'), icon: Shield },
     { tab: 'settings', label: t('设置'), icon: Settings },
   ]
@@ -717,7 +730,7 @@ export function App() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-lg font-bold tracking-tight leading-none">SingboxGate</h1>
+                  <h1 className="text-lg font-bold tracking-tight leading-none">SingGate</h1>
                   <span
                     dir="ltr"
                     className="px-2 py-0.5 text-[11px] font-mono font-medium rounded-full border tabular-nums"
@@ -857,7 +870,7 @@ export function App() {
             SG
           </div>
           <div className="min-w-0">
-            <div className="text-[16px] font-bold tracking-tight leading-none">SingboxGate</div>
+            <div className="text-[16px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 truncate" style={{ color: 'var(--sg-text-muted)' }}>
               {t('简单安全的 sing-box 服务端')}
             </div>
@@ -1255,6 +1268,10 @@ export function App() {
                 />
               )}
 
+              {(activeTab === 'readable' || activeTab === 'outbounds') && (
+                <ExitsPage key={activeTab} converter={activeTab === 'readable'} t={t}
+                  state={state} ingest={ingestState} copy={handleCopy} copied={copiedKey === 'converted'} />
+              )}
               {activeTab === 'nodes' && (
                 <NodesPage
                   state={state}

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
@@ -29,6 +29,7 @@ type ClientState struct {
 	HostInfo         config.HostInfo      `json:"host_info"`
 	Inbounds         []InboundView        `json:"inbounds"`
 	AllOutboundsJSON string               `json:"all_outbounds_json"`
+	Sources          []sourceView         `json:"sources"`
 	PendingCount     int                  `json:"pending_count"`
 	PendingItems     []config.PendingItem `json:"pending_items"`
 	Updates          UpdatesView          `json:"updates"`
@@ -241,6 +242,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		HostInfo:         hostInfo,
 		Inbounds:         inboundViews,
 		AllOutboundsJSON: allOutboundsJSON,
+		Sources:          sourceViews(st.Sources),
 		PendingCount:     len(pendingItems),
 		PendingItems:     pendingItems,
 		Updates:          s.buildUpdatesView(coreSt.Version),
@@ -395,7 +397,7 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ st
 			http.NotFound(w, r)
 			return
 		}
-		raw, err = config.CompileServerConfig(s.paths, st.Settings, st.Live)
+		raw, err = config.CompileServerConfig(s.paths, st.Settings, st.Live, st.LiveSources...)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
@@ -580,7 +582,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		return
 	}
 
-	newCfg, err := config.CompileServerConfig(s.paths, st.Settings, st.Inbounds)
+	newCfg, err := config.CompileServerConfig(s.paths, st.Settings, st.Inbounds, st.Sources...)
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
@@ -641,13 +643,14 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		st.PendingSubToken = ""
 	}
 	st.Live = config.CloneInbounds(st.Inbounds)
+	st.LiveSources = st.Sources
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
 
-	// Save local client config backup under /etc/singboxgate/client/singbox.json.
+	// Save local client config backup under /etc/singgate/client/singbox.json.
 	if clientRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
 		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
@@ -668,6 +671,7 @@ func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request, _ string,
 		return
 	}
 	st.Inbounds = config.CloneInbounds(st.Live)
+	st.Sources = st.LiveSources
 	st.PendingSubToken = ""
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()

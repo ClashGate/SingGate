@@ -6,9 +6,9 @@ import (
 )
 
 const (
-	DefaultRootDir = "/etc/singboxgate"
-	CoreService    = "singboxgate-core"
-	PanelService   = "singboxgate"
+	DefaultRootDir = "/etc/singgate"
+	CoreService    = "singgate-core"
+	PanelService   = "singgate"
 	CoreUser       = "sing-box"
 	CoreGroup      = "sing-box"
 )
@@ -38,9 +38,9 @@ type Paths struct {
 	UpdateLock        string
 }
 
-// DefaultPaths returns runtime paths rooted at SINGBOXGATE_ROOT or /etc/singboxgate.
+// DefaultPaths returns runtime paths rooted at SINGGATE_ROOT or /etc/singgate.
 func DefaultPaths() Paths {
-	root := os.Getenv("SINGBOXGATE_ROOT")
+	root := os.Getenv("SINGGATE_ROOT")
 	if root == "" {
 		root = DefaultRootDir
 	}
@@ -56,7 +56,7 @@ func NewPaths(root string) Paths {
 	return Paths{
 		Root:        root,
 		CoreBin:     coreBin,
-		SelfBin:     filepath.Join(root, "bin", "singboxgate"),
+		SelfBin:     filepath.Join(root, "bin", "singgate"),
 		ConfigJSON:  filepath.Join(root, "config.json"),
 		StateJSON:   filepath.Join(root, "state.json"),
 		PanelJSON:   filepath.Join(root, "panel.json"),

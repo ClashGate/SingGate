@@ -1,6 +1,6 @@
-# SingboxGate
+# SingGate
 
-![Version](https://img.shields.io/badge/version-v0.03-111318)
+![Version](https://img.shields.io/badge/version-v0.04-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -10,11 +10,12 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 ## One-click install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## Features (v0.03)
+## Features (v0.04)
 
+- **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Default routing stays direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).
 - **HTTPS certificate management**: powered by sing-box native ACME (`certificate_providers`), supporting IP certificates (default), port HTTP-01, Cloudflare DNS-01, and manual certificates; switch modes, change domains/IPs, update Cloudflare API Tokens without re-issuance, and inspect failure reasons directly in the panel.
 - **Protocols**: Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + WS (CDN-capable), and Mixed (HTTP / SOCKS5); fresh installs create 1 Hysteria2 node by default.
 - **Draft -> Apply**: edits are staged as drafts and applied atomically after `sing-box check`; unapplied credentials never leak to subscriptions.
@@ -26,15 +27,15 @@ curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/instal
 
 | Command | Description |
 | --- | --- |
-| `singboxgate` | Open interactive menu |
-| `singboxgate status` | Show core, panel, certificate, and port status |
-| `singboxgate info` | Show live node links and panel address |
-| `singboxgate sub` | Show subscription URL |
-| `singboxgate reset-sub` | Rotate subscription URL immediately |
-| `singboxgate reset-password` | Reset panel password to a random value |
-| `singboxgate restart` | Validate config and restart sing-box |
-| `singboxgate log` | Show recent service logs |
-| `singboxgate cert [domain]` | Switch certificate mode or change domain / IP |
-| `singboxgate update` | Update sing-box core and panel |
-| `singboxgate lang [zh\|en]` | Switch CLI language |
-| `singboxgate uninstall` | Uninstall (firewall rules untouched) |
+| `singgate` | Open interactive menu |
+| `singgate status` | Show core, panel, certificate, and port status |
+| `singgate info` | Show live node links and panel address |
+| `singgate sub` | Show subscription URL |
+| `singgate reset-sub` | Rotate subscription URL immediately |
+| `singgate reset-password` | Reset panel password to a random value |
+| `singgate restart` | Validate config and restart sing-box |
+| `singgate log` | Show recent service logs |
+| `singgate cert [domain]` | Switch certificate mode or change domain / IP |
+| `singgate update` | Update sing-box core and panel |
+| `singgate lang [zh\|en]` | Switch CLI language |
+| `singgate uninstall` | Uninstall (firewall rules untouched) |

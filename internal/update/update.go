@@ -1,6 +1,6 @@
 // Package update copies ClashGate's maintenance slice (panel/cg_update.py, scripts/cmd/clashgate.sh
 // do_update): GitHub release checks with a redirect fallback, the sing-box core update with build
-// fallbacks, the SingboxGate self-update, the weekly check record (update-check.json) and the
+// fallbacks, the SingGate self-update, the weekly check record (update-check.json) and the
 // detached panel upgrade job (upgrade-status.json). Both the CLI and the panel use it.
 package update
 
@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 const (
@@ -72,9 +72,9 @@ func newErr(code, detail string, params map[string]any) *Error {
 // ErrBusy is returned by AcquireLock while another update holds the lock.
 var ErrBusy = errors.New("another update is running")
 
-// PanelSlug is the GitHub repository SingboxGate releases come from (SINGBOXGATE_REPO overrides it).
+// PanelSlug is the GitHub repository SingGate releases come from (SINGGATE_REPO overrides it).
 func PanelSlug() string {
-	if s := strings.TrimSpace(os.Getenv("SINGBOXGATE_REPO")); s != "" {
+	if s := strings.TrimSpace(os.Getenv("SINGGATE_REPO")); s != "" {
 		return s
 	}
 	return version.RepoSlug
@@ -106,7 +106,7 @@ func (r Release) AssetURL(name string) string {
 	return ""
 }
 
-func userAgent() string { return "SingboxGate/" + version.Version }
+func userAgent() string { return "SingGate/" + version.Version }
 
 // FetchLatestRelease asks the GitHub API (twice), then falls back to the releases/latest redirect,
 // which has no file list (ClashGate 1.43: the API is rate limited per IP).
@@ -225,9 +225,9 @@ func CoreAssetCandidates(ver, arch string) []string {
 	return []string{base + ".tar.gz", base + "-musl.tar.gz", base + "-glibc.tar.gz"}
 }
 
-// PanelAssetName is the SingboxGate release file for an architecture (.github/workflows/release.yml).
+// PanelAssetName is the SingGate release file for an architecture (scripts/package.sh).
 func PanelAssetName(arch string) string {
-	return fmt.Sprintf("singboxgate-linux-%s.tar.gz", arch)
+	return fmt.Sprintf("singgate-linux-%s.tar.gz", arch)
 }
 
 // DownloadTarGzBinary downloads a .tar.gz and installs the file named wantBaseName to dstPath (0755, atomic rename).
@@ -470,7 +470,7 @@ func DropOldCore(p config.Paths) {
 	_ = os.Remove(p.CoreBin + ".old")
 }
 
-// MarkCoreFailed records that `singboxgate update` could not update the core (ClashGate core_update_failed).
+// MarkCoreFailed records that `singgate update` could not update the core (ClashGate core_update_failed).
 func MarkCoreFailed(p config.Paths, reason string) {
 	line := fmt.Sprintf("%d\t%s\n", time.Now().Unix(), strings.ReplaceAll(strings.TrimSpace(reason), "\n", " "))
 	_ = config.AtomicWrite(p.CoreUpdateFailed, []byte(line), 0o600)
@@ -490,7 +490,7 @@ func CoreFailedSince(p config.Paths, since int64) bool {
 	return fi.ModTime().Unix() >= since
 }
 
-// ---------------------------------------------------------------- SingboxGate binary
+// ---------------------------------------------------------------- SingGate binary
 
 // SelfResult reports what UpdateSelf did.
 type SelfResult struct {
@@ -499,7 +499,7 @@ type SelfResult struct {
 	To      string
 }
 
-// UpdateSelf installs the latest SingboxGate release binary when it is strictly newer.
+// UpdateSelf installs the latest SingGate release binary when it is strictly newer.
 func UpdateSelf(p config.Paths, slug string) (SelfResult, error) {
 	res := SelfResult{From: version.Version, To: version.Version}
 	rel, err := FetchLatestRelease(slug)
@@ -518,11 +518,11 @@ func UpdateSelf(p config.Paths, slug string) (SelfResult, error) {
 	}
 	tmp := p.SelfBin + ".new"
 	defer os.Remove(tmp)
-	if err := DownloadTarGzBinary(u, "singboxgate", tmp); err != nil {
+	if err := DownloadTarGzBinary(u, "singgate", tmp); err != nil {
 		return res, err
 	}
 	if out, err := runQuiet(tmp, "version"); err != nil {
-		return res, fmt.Errorf("downloaded singboxgate does not run: %s", out)
+		return res, fmt.Errorf("downloaded singgate does not run: %s", out)
 	}
 	if err := os.Rename(tmp, p.SelfBin); err != nil {
 		return res, err
@@ -666,15 +666,15 @@ func shQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-// UpgradeScript is the shell run outside the panel's cgroup: `singboxgate update` restarts the panel itself.
+// UpgradeScript is the shell run outside the panel's cgroup: `singgate update` restarts the panel itself.
 func UpgradeScript(p config.Paths, bin string, started int64) string {
 	tmp := p.UpgradeStatusJSON + ".tmp"
 	env := ""
 	if p.Root != config.DefaultRootDir {
-		env = "SINGBOXGATE_ROOT=" + shQuote(p.Root) + " "
+		env = "SINGGATE_ROOT=" + shQuote(p.Root) + " "
 	}
-	if repo := strings.TrimSpace(os.Getenv("SINGBOXGATE_REPO")); repo != "" {
-		env += "SINGBOXGATE_REPO=" + shQuote(repo) + " "
+	if repo := strings.TrimSpace(os.Getenv("SINGGATE_REPO")); repo != "" {
+		env += "SINGGATE_REPO=" + shQuote(repo) + " "
 	}
 	return fmt.Sprintf(
 		"sleep 1; %s%s update > %s 2>&1; rc=$?; "+
@@ -682,7 +682,7 @@ func UpgradeScript(p config.Paths, bin string, started int64) string {
 		env, shQuote(bin), shQuote(p.UpgradeLog), started, shQuote(tmp), shQuote(tmp), shQuote(p.UpgradeStatusJSON))
 }
 
-// StartUpgradeJob launches `singboxgate update` detached from the panel (systemd-run, else setsid),
+// StartUpgradeJob launches `singgate update` detached from the panel (systemd-run, else setsid),
 // copying ClashGate's start_upgrade_job.
 func StartUpgradeJob(p config.Paths) error {
 	if runtime.GOOS != "linux" {
@@ -696,7 +696,7 @@ func StartUpgradeJob(p config.Paths) error {
 	}
 	bin := p.SelfBin
 	if _, err := os.Stat(bin); err != nil {
-		bin = "/usr/local/bin/singboxgate"
+		bin = "/usr/local/bin/singgate"
 	}
 	script := UpgradeScript(p, bin, started)
 	fail := func(err error) error {
@@ -707,7 +707,7 @@ func StartUpgradeJob(p config.Paths) error {
 		return err
 	}
 	if sr, err := exec.LookPath("systemd-run"); err == nil {
-		unit := "singboxgate-upgrade-" + strconv.FormatInt(started, 10)
+		unit := "singgate-upgrade-" + strconv.FormatInt(started, 10)
 		if exec.Command(sr, "--unit", unit, "--collect", "--quiet", "-p", "KillMode=process", "/bin/sh", "-c", script).Run() == nil {
 			return nil
 		}
@@ -745,7 +745,7 @@ func UpgradeLogTail(p config.Paths, n int) string {
 
 // ---------------------------------------------------------------- update lock
 
-// AcquireLock serialises `singboxgate update` runs (ClashGate: flock on /run/clashgate-update.lock).
+// AcquireLock serialises `singgate update` runs (ClashGate: flock on /run/clashgate-update.lock).
 // A lock older than 30 minutes is stale and taken over.
 func AcquireLock(p config.Paths) (func(), error) {
 	for attempt := 0; attempt < 2; attempt++ {

@@ -6,12 +6,12 @@ import (
 )
 
 // Compared as integer segments (0.01 < 0.02 < ... < 0.09 < 0.10): never write 0.1 or 0.2.
-// Next version: 0.04.
+// Next version: 0.05.
 const (
-	Version           = "0.03"
-	BuildTag          = "20261221-v0.03"
-	RepoOwner         = "SingboxGate"
-	RepoName          = "SingboxGate"
+	Version           = "0.04"
+	BuildTag          = "20261221-v0.04"
+	RepoOwner         = "ClashGate"
+	RepoName          = "SingGate"
 	RepoSlug          = RepoOwner + "/" + RepoName
 	RepoURL           = "https://github.com/" + RepoSlug
 	SingBoxMinVersion = "1.14.0"

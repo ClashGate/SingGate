@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 func repoRootFromConfigPkg(t *testing.T) string {
@@ -68,8 +68,8 @@ func TestGuardLFLineEndings(t *testing.T) {
 	lfFiles := []string{
 		"install.sh",
 		"uninstall.sh",
-		filepath.Join("scripts", "init", "singboxgate-core.service"),
-		filepath.Join("scripts", "init", "singboxgate.service"),
+		filepath.Join("scripts", "init", "singgate-core.service"),
+		filepath.Join("scripts", "init", "singgate.service"),
 	}
 	for _, rel := range lfFiles {
 		raw, err := os.ReadFile(filepath.Join(root, rel))

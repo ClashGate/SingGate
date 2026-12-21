@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 func TestVersionCompare(t *testing.T) {

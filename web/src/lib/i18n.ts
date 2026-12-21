@@ -1,8 +1,27 @@
 import type { LangCode } from './types'
 
-const STORAGE_KEY = 'singboxgate_lang'
+const STORAGE_KEY = 'singgate_lang'
 
 export const EN_UI: Record<string, string> = {
+  '请检查节点格式、标签是否重复或订阅地址是否可用': 'Check the input format, duplicate names or tags, and subscription availability.',
+  '已更新出站草稿': 'Outbound draft updated',
+  '请求失败，请刷新页面后重试': 'Request failed. Reload and try again.',
+  '节点转换': 'Node converter',
+  '服务端出站': 'Server outbounds',
+  '转换结果可能包含凭证，请妥善保管。转换不会修改草稿。': 'Output may contain credentials. Keep it private. Conversion leaves drafts unchanged.',
+  '应用后写入服务端配置，默认仍为直连。订阅仅在添加和手动刷新时读取。': 'Apply saves outbounds to the server. Routing remains direct. Subscriptions are fetched only on add or manual refresh.',
+  '外部订阅': 'HTTPS subscription',
+  '手动导入': 'Manual import',
+  '来源名称': 'Source name',
+  '支持 sing-box JSON（HTTP、SOCKS、Naive、Hysteria2、TUIC、AnyTLS）及后三种协议的基础分享链接，最大 512 KiB。': 'Accepts sing-box JSON for HTTP, SOCKS, Naive, Hysteria2, TUIC and AnyTLS, plus basic share links for the last three. Maximum 512 KiB.',
+  '节点输入': 'Node input',
+  '读取文件': 'Load file',
+  '载入当前入站': 'Load current inbounds',
+  '转换为 sing-box JSON': 'Convert to sing-box JSON',
+  '添加到草稿': 'Add to draft',
+  '复制结果': 'Copy result',
+  '刷新订阅': 'Refresh subscription',
+  '移除来源': 'Remove source',
   // Brand & Nav
   '简单安全的 sing-box 服务端': 'Simple, secure sing-box server',
   '采用 sing-box 核心，简单安全。': 'Powered by sing-box. Simple and secure.',
@@ -211,12 +230,12 @@ export const EN_UI: Record<string, string> = {
     'Pick the “Edit zone DNS” template and select your domain under Zone Resources',
   '复制生成的 Token 填入左侧输入框，保存前会自动校验权限':
     'Paste the token on the left; permissions are verified automatically before saving',
-  '请确保证书包含完整证书链、未过期，且与当前域名或 IP 匹配；更换新域名时可将新文件先放到 /etc/singboxgate/certs.new/。':
-    'Ensure the cert includes the full chain, is unexpired, and matches the host; when changing domains, stage new files in /etc/singboxgate/certs.new/.',
+  '请确保证书包含完整证书链、未过期，且与当前域名或 IP 匹配；更换新域名时可将新文件先放到 /etc/singgate/certs.new/。':
+    'Ensure the cert includes the full chain, is unexpired, and matches the host; when changing domains, stage new files in /etc/singgate/certs.new/.',
   '证书由 sing-box 内核内置 ACME（certificate_providers）自动签发与续期，管理面板每 30 秒自动热加载最新证书，无需重启面板。':
     'Certificates are issued and renewed automatically by sing-box ACME (certificate_providers). The panel hot-reloads renewed certificates every 30s without restarting.',
-  '当前为手动证书模式，不会自动续期。替换 /etc/singboxgate/certs/ 下的 fullchain.pem 与 privkey.pem 后面板将自动加载。':
-    'Manual certificate mode does not auto-renew. Replace fullchain.pem and privkey.pem in /etc/singboxgate/certs/ and the panel will pick them up automatically.',
+  '当前为手动证书模式，不会自动续期。替换 /etc/singgate/certs/ 下的 fullchain.pem 与 privkey.pem 后面板将自动加载。':
+    'Manual certificate mode does not auto-renew. Replace fullchain.pem and privkey.pem in /etc/singgate/certs/ and the panel will pick them up automatically.',
   '上次证书签发失败（累计 {n} 次）': 'Last certificate issuance failed ({n} attempts)',
   '新证书已生效，请使用新地址访问面板': 'New certificate is active — open the panel at its new URL',
   '打开新面板地址': 'Open new panel URL',
@@ -269,7 +288,7 @@ export const EN_UI: Record<string, string> = {
   '当前版本': 'Current',
   '鸣谢': 'Credits',
   '建立在这些开源项目之上': 'Built on these open-source projects',
-  'SingboxGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行': 'The proxy core of SingboxGate: it runs the inbounds, outbounds, routing and HTTPS certificates',
+  'SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行': 'The proxy core of SingGate: it runs the inbounds, outbounds, routing and HTTPS certificates',
   '自动更新': 'Auto update',
   '打开后每周自动更新面板，同时更新 sing-box 内核': 'Updates the panel and the sing-box core once a week',
   '内核版本': 'Core version',
@@ -277,7 +296,7 @@ export const EN_UI: Record<string, string> = {
   '更新时连接会短暂中断': 'Connections drop briefly during the update',
   '更新内核中…': 'Updating core…',
   '更新内核': 'Update core',
-  '关于 SingboxGate': 'About SingboxGate',
+  '关于 SingGate': 'About SingGate',
   '关于': 'About',
   '面板正在重启，请稍候……': 'The panel is restarting, please wait…',
   '面板已升级到 v{v}，但 sing-box 内核这次没有更新成功，可以稍后在首页单独更新内核': 'The panel was upgraded to v{v}, but the sing-box core was not updated this time; you can update the core from the home page later',
@@ -360,6 +379,7 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
   password_too_short: { zh: '新密码长度至少 8 位', en: 'New password must be at least 8 characters' },
   password_mismatch: { zh: '两次输入的新密码不一致', en: 'The two new passwords do not match' },
   password_changed: { zh: '面板密码已修改，其他登录会话已退出', en: 'Password updated; other sessions have been signed out.' },
+  invalid_import: { zh: '导入失败', en: 'Import failed' },
   internal_error: { zh: '服务器内部错误，请查看服务日志', en: 'Internal server error; check service logs.' },
   cert_task_running: { zh: '已有证书任务正在进行，请稍候', en: 'Another certificate task is already running; please wait.' },
   cert_task_started: { zh: '已开始签发并验证证书，请稍候…', en: 'Certificate issuance started; please wait…' },
@@ -394,7 +414,7 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
   update_check_failed: { zh: '检查更新失败：无法连接 GitHub 获取最新版本', en: 'Update check failed: cannot reach GitHub for the latest version.' },
   panel_up_to_date: { zh: '已是最新版本 v{current}', en: 'Already the latest version (v{current}).' },
   panel_update_available: { zh: '检测到新版本 v{latest}（当前 v{current}）', en: 'Version v{latest} is available (current v{current}).' },
-  panel_asset_missing: { zh: 'GitHub 版本 {version} 中没有适合 {arch} 的 SingboxGate 文件', en: 'Release {version} has no SingboxGate build for {arch}.' },
+  panel_asset_missing: { zh: 'GitHub 版本 {version} 中没有适合 {arch} 的 SingGate 文件', en: 'Release {version} has no SingGate build for {arch}.' },
   upgrade_started: { zh: '已开始升级，面板会自动重启，请稍候…', en: 'Upgrade started; the panel restarts by itself, please wait…' },
   upgrade_running: { zh: '已有升级任务正在进行，请稍候', en: 'An upgrade is already running; please wait.' },
   upgrade_start_failed: { zh: '无法启动升级任务', en: 'Could not start the upgrade.' },

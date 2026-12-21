@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/config"
 )
 
 func setupTestServer(t *testing.T) (*Server, config.Paths, string, string) {

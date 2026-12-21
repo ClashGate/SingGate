@@ -1,7 +1,7 @@
 {
-  "name": "singboxgate-web",
+  "name": "singgate-web",
   "private": true,
-  "version": "0.03.0",
+  "version": "0.04.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

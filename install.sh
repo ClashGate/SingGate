@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# SingboxGate v0.03 one-click installer
+# SingGate v0.04 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
-# Installs sing-box (>= 1.14) + SingboxGate (Go binary with embedded React panel).
+# Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.03"
-REPO_OWNER="${REPO_OWNER:-SingboxGate}"
-REPO_NAME="${REPO_NAME:-SingboxGate}"
+SG_VERSION="0.04"
+REPO_OWNER="${REPO_OWNER:-ClashGate}"
+REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
 SINGBOX_MIN_MINOR="14"
 
-ROOT_DIR="/etc/singboxgate"
+ROOT_DIR="/etc/singgate"
 CORE_BIN="$ROOT_DIR/sing-box"
-SELF_BIN="$ROOT_DIR/bin/singboxgate"
-SELF_LINK="/usr/local/bin/singboxgate"
+SELF_BIN="$ROOT_DIR/bin/singgate"
+SELF_LINK="/usr/local/bin/singgate"
 
 CERT_MODE="ip"
 CERT_MODE_SET=0
@@ -44,7 +44,7 @@ _norm_lang() {
 has_tty() { [[ -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
 
 pick_language() {
-  SG_LANG=$(_norm_lang "${SINGBOXGATE_LANG:-}")
+  SG_LANG=$(_norm_lang "${SINGGATE_LANG:-}")
   if [[ -n $SG_LANG ]]; then return 0; fi
   local def
   def=$(_norm_lang "${LC_ALL:-}")
@@ -184,7 +184,7 @@ parse_args() {
       --singbox-version) SINGBOX_VERSION="$2"; shift 2 ;;
       --lang)      SG_LANG=$(_norm_lang "$2"); shift 2 ;;
       -h|--help)
-        printf 'SingboxGate v%s installer\n' "$SG_VERSION"
+        printf 'SingGate v%s installer\n' "$SG_VERSION"
         exit 0 ;;
       *) shift ;;
     esac
@@ -207,28 +207,28 @@ check_existing() {
   [[ -f $ROOT_DIR/state.json ]] || return 0
   if has_tty; then
     local ans
-    ans=$(ask "$(L '检测到已安装 SingboxGate，是否卸载后重新安装？节点与密码会重新生成 [y/N]：' 'SingboxGate is already installed. Uninstall and reinstall? Nodes and password will be regenerated [y/N]: ')" n)
-    [[ $ans == [yY]* ]] || { printf '%s\n' "$(L '已取消。运行 singboxgate 查看现有安装。' 'Cancelled. Run singboxgate to manage the existing install.')"; exit 0; }
+    ans=$(ask "$(L '检测到已安装 SingGate，是否卸载后重新安装？节点与密码会重新生成 [y/N]：' 'SingGate is already installed. Uninstall and reinstall? Nodes and password will be regenerated [y/N]: ')" n)
+    [[ $ans == [yY]* ]] || { printf '%s\n' "$(L '已取消。运行 singgate 查看现有安装。' 'Cancelled. Run singgate to manage the existing install.')"; exit 0; }
     if [[ -x $SELF_BIN ]]; then
       "$SELF_BIN" uninstall --yes >/dev/null 2>&1 || true
     else
-      systemctl disable --now singboxgate singboxgate-core >/dev/null 2>&1 || true
+      systemctl disable --now singgate singgate-core >/dev/null 2>&1 || true
       rm -rf "$ROOT_DIR"
     fi
   else
-    die "$(L '检测到已安装 SingboxGate，请在终端中运行重装或先卸载' 'SingboxGate is already installed; uninstall first or run interactively')"
+    die "$(L '检测到已安装 SingGate，请在终端中运行重装或先卸载' 'SingGate is already installed; uninstall first or run interactively')"
   fi
 }
 
 interactive_setup() {
   has_tty || return 0
   if ((!CERT_MODE_SET)); then
-    printf '\n\033[1mSingboxGate v%s\033[0m\n\n' "$SG_VERSION" >/dev/tty
+    printf '\n\033[1mSingGate v%s\033[0m\n\n' "$SG_VERSION" >/dev/tty
     printf '%s\n' "$(L '请选择 HTTPS 证书方式：' 'Choose HTTPS certificate mode:')" >/dev/tty
     printf '  1) %s\n' "$(L 'IP 证书模式（默认）：免域名、免 Cloudflare，直接用本机公网 IP 申请（需放行 TCP 80）' 'IP certificate (default): no domain or Cloudflare needed; uses public IP (requires TCP 80)')" >/dev/tty
     printf '  2) %s\n' "$(L '端口模式：使用域名通过 HTTP-01 自动申请（需将域名解析到本机并放行 TCP 80）' 'Port mode: domain HTTP-01 via port 80 (point DNS here and open TCP 80)')" >/dev/tty
     printf '  3) %s\n' "$(L 'DNS API 模式：使用 Cloudflare API Token（无需 80 端口，支持 *.泛域名）' 'DNS API mode: Cloudflare API Token (no port 80 needed, supports *.wildcards)')" >/dev/tty
-    printf '  4) %s\n' "$(L '手动证书模式：使用自备证书文件（/etc/singboxgate/certs/）' 'Manual certificate: bring your own cert files (/etc/singboxgate/certs/)')" >/dev/tty
+    printf '  4) %s\n' "$(L '手动证书模式：使用自备证书文件（/etc/singgate/certs/）' 'Manual certificate: bring your own cert files (/etc/singgate/certs/)')" >/dev/tty
     local c
     while :; do
       c=$(ask "$(L '请输入 [1/2/3/4]（回车默认 1）：' 'Choose [1/2/3/4] (Enter = 1): ')" 1)
@@ -372,7 +372,7 @@ preflight_checks() {
 }
 
 install_binaries() {
-  log "$(L '安装 sing-box 与 SingboxGate 二进制' 'Installing sing-box and SingboxGate binaries')"
+  log "$(L '安装 sing-box 与 SingGate 二进制' 'Installing sing-box and SingGate binaries')"
   local arch tag ver tmp url
   arch=$(detect_arch)
 
@@ -410,18 +410,18 @@ install_binaries() {
   "$CORE_BIN" version >/dev/null 2>&1 || die "$(L '下载的 sing-box 无法运行' 'Downloaded sing-box binary cannot execute')"
   info "sing-box v${ver} -> $CORE_BIN"
 
-  # 2. Install SingboxGate binary (from --binary or GitHub Releases)
+  # 2. Install SingGate binary (from --binary or GitHub Releases)
   if [[ -n $LOCAL_BINARY ]]; then
     [[ -f $LOCAL_BINARY ]] || die "$(L "本地二进制不存在：$LOCAL_BINARY" "Local binary not found: $LOCAL_BINARY")"
     install -m 755 "$LOCAL_BINARY" "$SELF_BIN"
   else
     tmp=$(mktemp -d /tmp/sg-bin.XXXXXX)
-    url="https://github.com/${REPO_SLUG}/releases/latest/download/singboxgate-linux-${arch}.tar.gz"
+    url="https://github.com/${REPO_SLUG}/releases/latest/download/singgate-linux-${arch}.tar.gz"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
-      || { rm -rf "$tmp"; die "$(L "下载 SingboxGate 失败：$url" "Failed to download SingboxGate: $url")"; }
+      || { rm -rf "$tmp"; die "$(L "下载 SingGate 失败：$url" "Failed to download SingGate: $url")"; }
     local sg_found
-    sg_found=$(find "$tmp" -type f -name singboxgate | head -n1)
-    [[ -n $sg_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 singboxgate 可执行文件' 'singboxgate binary not found in archive')"; }
+    sg_found=$(find "$tmp" -type f -name singgate | head -n1)
+    [[ -n $sg_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 singgate 可执行文件' 'singgate binary not found in archive')"; }
     install -m 755 "$sg_found" "$SELF_BIN"
     rm -rf "$tmp"
   fi
@@ -429,7 +429,7 @@ install_binaries() {
   if [[ -f ${BASH_SOURCE[0]:-} ]]; then
     install -m 755 "${BASH_SOURCE[0]}" "$ROOT_DIR/install.sh" 2>/dev/null || true
   fi
-  info "singboxgate v${SG_VERSION} -> $SELF_BIN"
+  info "singgate v${SG_VERSION} -> $SELF_BIN"
 }
 
 prepare_manual_cert() {
@@ -454,9 +454,9 @@ prepare_manual_cert() {
 }
 
 write_systemd_units() {
-  cat > /etc/systemd/system/singboxgate-core.service <<'EOF'
+  cat > /etc/systemd/system/singgate-core.service <<'EOF'
 [Unit]
-Description=sing-box proxy server - SingboxGate
+Description=sing-box proxy server - SingGate
 Documentation=https://sing-box.sagernet.org/en/docs/
 After=network-online.target nss-lookup.target
 Wants=network-online.target
@@ -465,12 +465,12 @@ Wants=network-online.target
 Type=simple
 User=sing-box
 Group=sing-box
-WorkingDirectory=/etc/singboxgate
+WorkingDirectory=/etc/singgate
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
-ExecStartPre=/etc/singboxgate/sing-box check -c /etc/singboxgate/config.json
-ExecStart=/etc/singboxgate/sing-box run -c /etc/singboxgate/config.json
+ExecStartPre=/etc/singgate/sing-box check -c /etc/singgate/config.json
+ExecStart=/etc/singgate/sing-box run -c /etc/singgate/config.json
 ExecReload=/bin/sh -c 'kill -HUP $MAINPID'
 Restart=on-failure
 RestartSec=5
@@ -480,16 +480,16 @@ LimitNOFILE=1048576
 WantedBy=multi-user.target
 EOF
 
-  cat > /etc/systemd/system/singboxgate.service <<'EOF'
+  cat > /etc/systemd/system/singgate.service <<'EOF'
 [Unit]
-Description=SingboxGate HTTPS web panel
-After=network-online.target singboxgate-core.service
+Description=SingGate HTTPS web panel
+After=network-online.target singgate-core.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/etc/singboxgate
-ExecStart=/etc/singboxgate/bin/singboxgate serve
+WorkingDirectory=/etc/singgate
+ExecStart=/etc/singgate/bin/singgate serve
 Restart=on-failure
 RestartSec=3
 PrivateTmp=true
@@ -498,7 +498,7 @@ NoNewPrivileges=true
 [Install]
 WantedBy=multi-user.target
 EOF
-  chmod 644 /etc/systemd/system/singboxgate-core.service /etc/systemd/system/singboxgate.service
+  chmod 644 /etc/systemd/system/singgate-core.service /etc/systemd/system/singgate.service
   systemctl daemon-reload
 }
 
@@ -526,7 +526,7 @@ open_firewall_ports() {
 }
 
 cleanup_failed_install() {
-  systemctl disable --now singboxgate singboxgate-core >/dev/null 2>&1 || true
+  systemctl disable --now singgate singgate-core >/dev/null 2>&1 || true
   rm -f "$ROOT_DIR/state.json" "$ROOT_DIR/panel.json" "$ROOT_DIR/config.json"
 }
 
@@ -584,8 +584,8 @@ main() {
 
   # Start sing-box core and wait until a real HTTPS certificate is issued (never use temp/self-signed certs).
   log "$(L '启动 sing-box 并等待证书签发' 'Starting sing-box and waiting for HTTPS certificate')"
-  systemctl enable --now singboxgate-core >/dev/null 2>&1 \
-    || { cleanup_failed_install; journalctl -u singboxgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
+  systemctl enable --now singgate-core >/dev/null 2>&1 \
+    || { cleanup_failed_install; journalctl -u singgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
 
   if [[ $CERT_MODE != manual ]]; then
     local cert_out=""
@@ -599,11 +599,11 @@ main() {
   fi
 
   log "$(L '启动管理面板并校验服务状态' 'Starting panel and verifying services')"
-  systemctl enable --now singboxgate >/dev/null 2>&1 \
+  systemctl enable --now singgate >/dev/null 2>&1 \
     || die "$(L '管理面板启动失败' 'Failed to start panel service')"
 
   "$SELF_BIN" verify || {
-    journalctl -u singboxgate -n 20 --no-pager >&2 || true
+    journalctl -u singgate -n 20 --no-pager >&2 || true
     die "$(L '安装后健康检查未通过' 'Post-install verification failed')"
   }
 
@@ -612,7 +612,7 @@ main() {
   sub_url=$(json_str sub_url "$summary_file")
   pass=$(json_str password "$summary_file")
 
-  printf '\n\033[1;32m✔ %s (SingboxGate v%s)\033[0m\n' "$(L '安装完成' 'Installation complete')" "$SG_VERSION"
+  printf '\n\033[1;32m✔ %s (SingGate v%s)\033[0m\n' "$(L '安装完成' 'Installation complete')" "$SG_VERSION"
   printf '%s %s\n' "$(L '请在云服务商防火墙放行端口：' 'Open these ports in your cloud firewall:')" "${fw_specs[*]}"
   printf '%s \033[1;36m%s\033[0m\n' "$(L '管理面板：' 'Panel URL:')" "$panel_url"
   printf '%s admin\n' "$(L '用户名：' 'Username:')"
@@ -621,7 +621,7 @@ main() {
   if [[ $TLS_ENV == staging && $CERT_MODE != manual ]]; then
     warn "$(L '当前为 Let'\''s Encrypt 测试证书（staging），客户端可能拒绝连接' 'Using Let'\''s Encrypt staging certificate; clients may reject it')"
   fi
-  printf '%s \033[1msingboxgate\033[0m %s\n' "$(L '运行' 'Run')" "$(L '打开管理菜单' 'to open the management menu')"
+  printf '%s \033[1msinggate\033[0m %s\n' "$(L '运行' 'Run')" "$(L '打开管理菜单' 'to open the management menu')"
 }
 
 main "$@"

@@ -1,6 +1,6 @@
 # Build outputs
-/singboxgate
-/singboxgate.exe
+/singgate
+/singgate.exe
 /bin/
 /dist/
 *.test

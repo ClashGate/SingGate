@@ -70,6 +70,8 @@ func CloneInbounds(src []Inbound) []Inbound {
 func CloneState(s State) State {
 	s.Inbounds = CloneInbounds(s.Inbounds)
 	s.Live = CloneInbounds(s.Live)
+	s.Sources = cloneSources(s.Sources)
+	s.LiveSources = cloneSources(s.LiveSources)
 	return s
 }
 
@@ -185,7 +187,7 @@ func InboundEqual(a, b Inbound) bool {
 		reflect.DeepEqual(a.PaddingScheme, b.PaddingScheme)
 }
 
-// ComputePending diffs Draft (Inbounds) against Live baseline by ID, plus pending subscription token rotation.
+// ComputePending compares draft inbounds and sources to their live snapshots by ID, plus pending subscription token rotation.
 func ComputePending(st State) []PendingItem {
 	liveByID := make(map[string]Inbound, len(st.Live))
 	for _, n := range st.Live {
@@ -227,6 +229,24 @@ func ComputePending(st State) []PendingItem {
 		}
 	}
 
+	liveSources := make(map[string]Source, len(st.LiveSources))
+	for _, src := range st.LiveSources {
+		liveSources[src.ID] = src
+	}
+	for _, src := range st.Sources {
+		old, ok := liveSources[src.ID]
+		delete(liveSources, src.ID)
+		if !ok {
+			items = append(items, PendingItem{Op: "add", Kind: "outbound", Name: src.Name})
+		} else if !reflect.DeepEqual(src, old) {
+			items = append(items, PendingItem{Op: "refresh", Kind: "outbound", Name: src.Name})
+		}
+	}
+	for _, src := range st.LiveSources {
+		if _, ok := liveSources[src.ID]; ok {
+			items = append(items, PendingItem{Op: "delete", Kind: "outbound", Name: src.Name})
+		}
+	}
 	if st.PendingSubToken != "" {
 		items = append(items, PendingItem{
 			Op:   "reset-sub",
@@ -277,4 +297,14 @@ func IsInstalled(p Paths) bool {
 		return false
 	}
 	return true
+}
+
+func cloneSources(src []Source) []Source {
+	if len(src) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(src)
+	var dst []Source
+	_ = json.Unmarshal(b, &dst)
+	return dst
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/config"
 )
 
 // Quality gate mirroring ClashGate's check_shell_i18n.py:
@@ -49,7 +49,7 @@ func TestInstallInitCreatesSingleHysteria2Node(t *testing.T) {
 		t.Skip("SINGBOX_BIN not set")
 	}
 	dir := t.TempDir()
-	t.Setenv("SINGBOXGATE_ROOT", dir)
+	t.Setenv("SINGGATE_ROOT", dir)
 	t.Setenv("SINGBOX_BIN", sbBin)
 
 	paths := config.NewPaths(dir)

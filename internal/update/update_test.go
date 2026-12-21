@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 func TestTagFromReleaseURL(t *testing.T) {
 	cases := map[string]string{
 		"https://github.com/SagerNet/sing-box/releases/tag/v1.14.10":        "v1.14.10",
-		"https://github.com/SingboxGate/SingboxGate/releases/tag/v0.03?x=1": "v0.03",
+		"https://github.com/ClashGate/SingGate/releases/tag/v0.03?x=1": "v0.03",
 		"https://github.com/SagerNet/sing-box/releases":                     "",
 		"": "",
 	}
@@ -34,7 +34,7 @@ func TestCoreAssetCandidatesOrder(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("candidates = %v, want %v", got, want)
 	}
-	if PanelAssetName("arm64") != "singboxgate-linux-arm64.tar.gz" {
+	if PanelAssetName("arm64") != "singgate-linux-arm64.tar.gz" {
 		t.Fatalf("unexpected panel asset name %s", PanelAssetName("arm64"))
 	}
 }
@@ -107,13 +107,13 @@ func TestUpgradeStatusAndScript(t *testing.T) {
 		t.Fatal("stale running status must not block a new upgrade")
 	}
 
-	script := UpgradeScript(p, "/etc/singboxgate/bin/singboxgate", 1700000000)
+	script := UpgradeScript(p, "/etc/singgate/bin/singgate", 1700000000)
 	for _, want := range []string{
-		"'/etc/singboxgate/bin/singboxgate' update",
+		"'/etc/singgate/bin/singgate' update",
 		`"started_at":1700000000`,
 		`"rc":%d`,
 		"$(date +%s)",
-		"SINGBOXGATE_ROOT=",
+		"SINGGATE_ROOT=",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("upgrade script missing %q:\n%s", want, script)

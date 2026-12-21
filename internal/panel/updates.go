@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/SingboxGate/SingboxGate/internal/config"
-	"github.com/SingboxGate/SingboxGate/internal/update"
-	"github.com/SingboxGate/SingboxGate/internal/version"
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 // Settings and maintenance (v0.03), copied from ClashGate cg_update.py and cg_http.py:
@@ -67,7 +67,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 	s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
 }
 
-// POST /api/check-update: latest SingboxGate release vs the running version (ClashGate do_check_update).
+// POST /api/check-update: latest SingGate release vs the running version (ClashGate do_check_update).
 // The GitHub request runs without holding stateMu.
 func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	latest, err := s.ops.CheckPanelLatest()
@@ -90,7 +90,7 @@ func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request, _ str
 	})
 }
 
-// POST /api/upgrade: start `singboxgate update` detached; the page polls /api/upgrade-status.
+// POST /api/upgrade: start `singgate update` detached; the page polls /api/upgrade-status.
 func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	if update.UpgradeRunning(s.paths, time.Now()) {
 		s.respondMutation(w, r, false, CodeUpgradeRunning, nil, "", sess.CSRF)
@@ -250,7 +250,7 @@ func (s *Server) updateWatchOnce(now time.Time) {
 		if latest, err := s.ops.CheckPanelLatest(); err == nil {
 			update.RecordPanel(s.paths, latest)
 		} else {
-			log.Printf("SingboxGate version check failed: %v", err)
+			log.Printf("SingGate version check failed: %v", err)
 		}
 	}
 	s.applyAutoUpdate(now, coreCur)
@@ -282,7 +282,7 @@ func (s *Server) applyAutoUpdate(now time.Time, coreCur string) {
 	if update.UpgradeRunning(s.paths, now) {
 		return
 	}
-	// Mark first: `singboxgate update` restarts this panel, so nothing after it would run.
+	// Mark first: `singgate update` restarts this panel, so nothing after it would run.
 	update.MarkAutoApplied(s.paths, now)
 	if err := s.ops.StartUpgrade(s.paths); err != nil {
 		log.Printf("auto update failed to start: %v", err)

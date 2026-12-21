@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# SingboxGate one-click uninstaller (firewall rules are never modified)
+# SingGate one-click uninstaller (firewall rules are never modified)
 set -Eeuo pipefail
 
-if [[ -x /usr/local/bin/singboxgate ]]; then
-  exec /usr/local/bin/singboxgate uninstall "$@"
-elif [[ -x /etc/singboxgate/bin/singboxgate ]]; then
-  exec /etc/singboxgate/bin/singboxgate uninstall "$@"
+if [[ -x /usr/local/bin/singgate ]]; then
+  exec /usr/local/bin/singgate uninstall "$@"
+elif [[ -x /etc/singgate/bin/singgate ]]; then
+  exec /etc/singgate/bin/singgate uninstall "$@"
 else
-  echo "SingboxGate is not installed."
+  echo "SingGate is not installed."
 fi
