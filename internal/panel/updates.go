@@ -37,16 +37,17 @@ func (s *Server) buildUpdatesView(coreVersion string) UpdatesView {
 	return UpdatesView{Core: core, Panel: panel, Upgrading: update.UpgradeRunning(s.paths, time.Now())}
 }
 
-// POST /api/settings {auto_update}
+// POST /api/settings {auto_update?, mcp_enabled?}
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
 		AutoUpdate *bool `json:"auto_update"`
+		MCPEnabled *bool `json:"mcp_enabled"`
 	}
 	if status, code := s.decodeJSONBody(r, &body); status != 0 {
 		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
 		return
 	}
-	if body.AutoUpdate == nil {
+	if body.AutoUpdate == nil && body.MCPEnabled == nil {
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
@@ -57,7 +58,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
-	st.Settings.AutoUpdate = *body.AutoUpdate
+	if body.AutoUpdate != nil {
+		st.Settings.AutoUpdate = *body.AutoUpdate
+	}
+	if body.MCPEnabled != nil {
+		st.Settings.MCPEnabled = *body.MCPEnabled
+		if *body.MCPEnabled && st.Settings.MCPToken == "" {
+			st.Settings.MCPToken = config.TokenHex(32)
+		}
+	}
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)

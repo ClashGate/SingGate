@@ -21,6 +21,8 @@ export interface PublicSettings {
   has_cf_token?: boolean
   cf_token?: string
   auto_update?: boolean
+  mcp_enabled?: boolean
+  mcp_token?: string
 }
 
 export interface StatusView {

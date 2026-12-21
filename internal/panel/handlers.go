@@ -52,6 +52,8 @@ type PublicSettings struct {
 	HasCFToken bool            `json:"has_cf_token"`
 	CFToken    string          `json:"cf_token,omitempty"`
 	AutoUpdate bool            `json:"auto_update"`
+	MCPEnabled bool            `json:"mcp_enabled"`
+	MCPToken   string          `json:"mcp_token,omitempty"`
 }
 
 // StatusView summarizes runtime status, live node counts, and persistent traffic counters.
@@ -233,6 +235,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			HasCFToken: st.Settings.CFToken != "",
 			CFToken:    st.Settings.CFToken,
 			AutoUpdate: st.Settings.AutoUpdate,
+			MCPEnabled: st.Settings.MCPEnabled,
+			MCPToken:   func() string { if st.Settings.MCPEnabled { return st.Settings.MCPToken }; return "" }(),
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,

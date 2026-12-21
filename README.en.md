@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Version: v0.14" src="https://img.shields.io/badge/version-v0.14-1d6fe0" />
+  <img alt="Version: v0.15" src="https://img.shields.io/badge/version-v0.15-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -24,7 +24,7 @@
 - **Native subscription**: serves sing-box 1.14+ native `singbox.json` subscriptions with QR codes, plus per-node share links, outbound JSON and QR codes.
 - **Server and client routing**: route domains and IP prefixes to different exits in the panel; import external outbounds, HTTPS subscriptions and convert node formats.
 - **Multi-member cluster**: pair multiple SingGate servers or deploy new ones over SSH; includes one-click SSO panel login, remote upgrades, importing member nodes into your local subscription, shared cluster inbound & `<host>|Cluster` routing exits, and config sync.
-- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, and open the **Zashboard** runtime dashboard from the Home page.
+- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the **Zashboard** runtime dashboard from Home.
 - **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
 
 ## Install

@@ -48,6 +48,9 @@ type Settings struct {
 	ListenAddr     string   `json:"listen_addr,omitempty"`
 	// AutoUpdate: weekly automatic update of the panel and the sing-box core (v0.03, ClashGate auto_update).
 	AutoUpdate bool `json:"auto_update,omitempty"`
+	// MCP JSON-RPC API (v0.15, off by default).
+	MCPEnabled bool   `json:"mcp_enabled,omitempty"`
+	MCPToken   string `json:"mcp_token,omitempty"`
 }
 
 // Inbound represents one managed proxy inbound node.

@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Version: v0.14" src="https://img.shields.io/badge/version-v0.14-1d6fe0" />
+  <img alt="Version: v0.15" src="https://img.shields.io/badge/version-v0.15-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -24,7 +24,7 @@
 - **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅链接与二维码，单节点支持分享链接、出站 JSON 与二维码。
 - **服务端与客户端分流**：在面板中按域名后缀、精确域名或 IP 网段将流量分到不同出口；支持导入外部出站、HTTPS 订阅与节点格式转换。
 - **多成员集群**：将多台 SingGate 服务器手动配对或通过 SSH 一键部署，支持 SSO 免密快捷打开成员面板、远程升级、成员节点一键导入本机订阅、共享集群入站与 `<host>|Cluster` 分流出站以及配置同步。
-- **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；首页集成 **Zashboard** 运行状态面板入口。
+- **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；支持可移植配置**备份与恢复**、**MCP API**（默认关闭）以及首页 **Zashboard** 运行状态面板。
 - **简洁双语双肤**：Go + React 单二进制，提供默认浅色 / 深色皮肤与中文 / English 界面。
 
 ## 一键安装
