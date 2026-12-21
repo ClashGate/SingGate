@@ -215,7 +215,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	return ClientState{
 		CustomActive:  st.CustomActive(),
 		ClientRouting: st.ClientRouting,
-		Routing:       st.Routing, Targets: config.ServerTargets(st.Sources),
+		Routing:       st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
 		Version:     version.Version,
 		CoreVersion: coreSt.Version,
 		CSRF:        csrf,
@@ -602,7 +602,8 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
 		return
 	}
-	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing)
+	cc := s.clusterCompileOptions()
+	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cc)
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)

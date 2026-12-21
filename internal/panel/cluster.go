@@ -33,9 +33,11 @@ type peerRecord struct {
 	Origin, IncomingHash, Outgoing string
 	Version                        string
 	Last                           int64
+	Relay                          *clusterRelay `json:"relay,omitempty"`
 }
 type peerStore struct {
-	Members []peerRecord `json:"members"`
+	Inbound *config.ClusterInbound `json:"inbound,omitempty"`
+	Members []peerRecord           `json:"members"`
 }
 type pendingPair struct {
 	origin, action, digest string
@@ -59,6 +61,7 @@ type memberView struct {
 	Last      int64          `json:"last,omitempty"`
 	Status    string         `json:"status"`
 	Sharing   bool           `json:"sharing"`
+	RelayTag  string         `json:"relay_tag,omitempty"`
 	Inventory string         `json:"inventory,omitempty"`
 	Nodes     *[]nodeSummary `json:"nodes,omitempty"`
 }
@@ -76,13 +79,17 @@ type clusterView struct {
 }
 
 func makeMemberView(p peerRecord, status string) memberView {
-	return memberView{
+	mv := memberView{
 		Origin:  p.Origin,
 		Version: p.Version,
 		Last:    p.Last,
 		Status:  status,
 		Sharing: p.ShareInventory,
 	}
+	if p.Relay.valid() {
+		mv.RelayTag = clusterTagForOrigin(p.Origin)
+	}
+	return mv
 }
 
 func buildClusterView(members []peerRecord, pending *pendingPair, imported []importedNodeView, overrideOrigin string, override *memberView) clusterView {
@@ -200,8 +207,9 @@ func (s *Server) savePeersLocked(members []peerRecord) error {
 		}
 		return nil
 	}
-	b, _ := json.Marshal(peerStore{Members: members})
-	return config.AtomicWrite(s.peerPath(), b, 0600)
+	store, _ := s.readPeerStoreLocked()
+	store.Members = members
+	return s.savePeerStoreLocked(store)
 }
 
 func (c *clusterState) current() *pendingPair {
@@ -372,6 +380,10 @@ func (s *Server) triggerLocalUpgrade(token string) (peerMessage, error) {
 }
 
 func (s *Server) peerAction(ctx context.Context, action, token, key string) (peerMessage, error) {
+	return s.peerActionMsg(ctx, action, token, peerMessage{Key: key})
+}
+
+func (s *Server) peerActionMsg(ctx context.Context, action, token string, msg peerMessage) (peerMessage, error) {
 	var empty peerMessage
 	if !validKey(token) {
 		return empty, errPeer
@@ -383,8 +395,12 @@ func (s *Server) peerAction(ctx context.Context, action, token, key string) (pee
 		return s.issueLocalSSO(token)
 	case "upgrade":
 		return s.triggerLocalUpgrade(token)
+	case "relay":
+		return s.serveLocalRelay(token)
+	case "sync-config":
+		return s.applyIncomingSync(token, msg.Sync)
 	case "redeem", "confirm":
-		return s.pair(ctx, action, token, key)
+		return s.pair(ctx, action, token, msg.Key)
 	}
 	c := &s.cluster
 	c.Lock()
@@ -419,10 +435,15 @@ func (s *Server) peerAction(ctx context.Context, action, token, key string) (pee
 }
 
 func (s *Server) handlePeer(w http.ResponseWriter, r *http.Request) {
-	msg, e := parsePeer(r.Body)
+	action := r.PathValue("action")
+	limit := int64(1024)
+	if action == "sync-config" {
+		limit = 1024 * 1024
+	}
+	msg, e := parsePeerLimit(r.Body, limit)
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if s.httpsMode && r.TLS != nil && ok && e == nil && r.URL.RawQuery == "" {
-		reply, err := s.peerAction(r.Context(), r.PathValue("action"), token, msg.Key)
+		reply, err := s.peerActionMsg(r.Context(), action, token, msg)
 		if err == errIncompatible {
 			s.writeJSON(w, r, 422, peerMessage{})
 			return
@@ -609,6 +630,10 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		openURL, err = s.openPeerSSO(r.Context(), req.Origin)
 	case "upgrade":
 		err = s.upgradePeer(r.Context(), req.Origin)
+	case "sync-relay":
+		view, err = s.syncPeerRelay(r.Context(), req.Origin)
+	case "sync-config":
+		err = s.syncConfigToPeer(r.Context(), req.Origin)
 	case "check":
 		view, err = s.checkPeer(r.Context(), req.Origin)
 	case "leave", "remove", "cancel":
@@ -617,7 +642,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		fail()
 		return
 	}
-	if err == nil && req.Action != "check" && req.Action != "inventory" {
+	if err == nil && req.Action != "check" && req.Action != "inventory" && req.Action != "sync-relay" {
 		view, err = s.clusterStatus()
 	}
 	if err != nil {

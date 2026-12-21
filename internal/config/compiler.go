@@ -30,8 +30,12 @@ func ResolveListenAddr(settings Settings) string {
 func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound, sources ...Source) ([]byte, error) {
 	return CompileRoutedServer(p, settings, inbounds, sources, Routing{})
 }
-func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources []Source, policy Routing) ([]byte, error) {
-	plan, err := policy.compile(ServerTargets(sources))
+func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources []Source, policy Routing, cluster ...ClusterCompile) ([]byte, error) {
+	var cc ClusterCompile
+	if len(cluster) > 0 {
+		cc = cluster[0]
+	}
+	plan, err := policy.compile(ServerTargets(sources, cc.Exits...))
 	if err != nil {
 		return nil, err
 	}
@@ -249,12 +253,60 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		}
 	}
 
+	if cc.Inbound != nil && cc.Inbound.Port > 0 && cc.Inbound.Password != "" {
+		entry := map[string]any{
+			"type":        "anytls",
+			"tag":         "cluster-in",
+			"listen":      listenAddr,
+			"listen_port": cc.Inbound.Port,
+			"users": []map[string]any{
+				{
+					"name":     "cluster",
+					"password": cc.Inbound.Password,
+				},
+			},
+			"tls": buildServerTLS(p, settings, ProtoAnyTLS),
+		}
+		if len(cc.Inbound.PaddingScheme) > 0 {
+			entry["padding_scheme"] = cc.Inbound.PaddingScheme
+		}
+		compiledInbounds = append(compiledInbounds, entry)
+	}
+
 	cfg["inbounds"] = compiledInbounds
 	exits := []any{map[string]string{"type": "direct", "tag": "direct"}}
 	for _, src := range sources {
 		for _, n := range src.Nodes {
 			exits = append(exits, n)
 		}
+	}
+	for _, ce := range cc.Exits {
+		if ce.Tag == "" || ce.Server == "" || ce.Port <= 0 || ce.Password == "" {
+			continue
+		}
+		fp := ce.Fingerprint
+		if fp == "" {
+			fp = "chrome"
+		}
+		sni := ce.SNI
+		if sni == "" {
+			sni = ce.Server
+		}
+		exits = append(exits, map[string]any{
+			"type":        "anytls",
+			"tag":         ce.Tag,
+			"server":      ce.Server,
+			"server_port": ce.Port,
+			"password":    ce.Password,
+			"tls": map[string]any{
+				"enabled":     true,
+				"server_name": sni,
+				"utls": map[string]any{
+					"enabled":     true,
+					"fingerprint": fp,
+				},
+			},
+		})
 	}
 	for _, sel := range plan.selectors {
 		exits = append(exits, sel)
@@ -266,9 +318,17 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	}
 
 	route := cfg["route"].(map[string]any)
+	var rules []map[string]any
+	if cc.Inbound != nil && cc.Inbound.Port > 0 && cc.Inbound.Password != "" {
+		// Prevent multi-hop cluster loops: cluster inbound always goes direct.
+		rules = append(rules, map[string]any{"inbound": []string{"cluster-in"}, "outbound": "direct"})
+	}
 	if len(plan.rules) > 0 {
-		route["rules"] = plan.rules
+		rules = append(rules, plan.rules...)
 		route["rule_set"] = plan.sets
+	}
+	if len(rules) > 0 {
+		route["rules"] = rules
 	}
 	if policy.Final != "" {
 		route["final"] = policy.Final

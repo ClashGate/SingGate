@@ -115,6 +115,8 @@ type Server struct {
 	certTask    certTaskState
 	coreTaskMu  sync.Mutex
 	coreTask    coreTaskState
+	deployMu    sync.Mutex
+	deployTask  deployTaskState
 	sessions    *config.SessionStore
 	traffic     *config.TrafficTracker
 	certReload  *config.CertReloader
@@ -204,6 +206,8 @@ func (s *Server) registerRoutes() {
 	// Authenticated routes
 	s.mux.HandleFunc("GET /api/state", s.requireAuth(false, s.handleGetState))
 	s.mux.HandleFunc("POST /api/cluster", s.requireAuth(true, s.handleCluster))
+	s.mux.HandleFunc("POST /api/cluster/deploy", s.requireAuth(true, s.handleClusterDeploy))
+	s.mux.HandleFunc("GET /api/cluster/deploy-task", s.requireAuth(false, s.handleClusterDeployTask))
 	s.mux.HandleFunc("POST /api/peer/{action}", s.handlePeer)
 	s.mux.HandleFunc("POST /api/custom", s.requireAuth(true, s.handleCustom))
 	s.mux.HandleFunc("GET /config/server.json", s.requireAuth(false, s.handleServerConfig))

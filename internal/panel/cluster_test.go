@@ -271,6 +271,27 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 		t.Fatalf("imported node missing from subscription: %d", subW.Code)
 	}
 
+	// 3.5 Sync relay mesh A -> B and verify <host>|Cluster exit + cluster-in inbound
+	relayRes := callA(map[string]any{"action": "sync-relay", "origin": originB}, 200)
+	if relayRes["ok"] != true {
+		t.Fatal("sync-relay failed")
+	}
+	cfgA, _ := os.ReadFile(a.paths.ConfigJSON)
+	if !strings.Contains(string(cfgA), "b.example.org|Cluster") {
+		t.Fatal("missing b.example.org|Cluster exit in A config.json")
+	}
+	cfgB, _ := os.ReadFile(b.paths.ConfigJSON)
+	if !strings.Contains(string(cfgB), `"cluster-in"`) {
+		t.Fatal("missing cluster-in inbound in B config.json")
+	}
+
+	// 3.6 Sync config A -> B (portable inbounds/sources/routing without overwriting B domain)
+	callA(map[string]any{"action": "sync-config", "origin": originB}, 200)
+	stB, _ := config.LoadState(b.paths)
+	if stB.Settings.Domain != "b.example.org" {
+		t.Fatal("sync-config overwrote target domain")
+	}
+
 	// 4. Leaving revokes SSO session on B and prunes imported nodes on A
 	callA(map[string]any{"action": "leave", "origin": originB}, 200)
 	if _, _, ok := b.sessions.Get(ssoCookie.Value, time.Now()); ok {

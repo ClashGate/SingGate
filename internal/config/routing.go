@@ -44,14 +44,51 @@ func matchRule(value string) (map[string]any, error) {
 	}
 	return map[string]any{key: strings.ToLower(domain)}, nil
 }
-func ServerTargets(sources []Source) []string {
+func ServerTargets(sources []Source, clusterExits ...ClusterExit) []string {
 	targets := []string{"direct"}
 	for _, src := range sources {
 		for _, node := range src.Nodes {
 			targets = append(targets, node.Tag)
 		}
 	}
+	for _, exit := range clusterExits {
+		if exit.Tag != "" {
+			targets = append(targets, exit.Tag)
+		}
+	}
 	return targets
+}
+
+// SanitizeRouting strips references to unavailable targets (e.g. unknown or self |Cluster exits)
+// when syncing routing rules to another cluster member.
+func SanitizeRouting(r Routing, validTargets []string) Routing {
+	allowed := make(map[string]bool, len(validTargets))
+	for _, t := range validTargets {
+		allowed[t] = true
+	}
+	out := Routing{}
+	groupNames := map[string]bool{}
+	for _, g := range r.Groups {
+		members := make([]string, 0, len(g.Members))
+		for _, m := range g.Members {
+			if allowed[m] {
+				members = append(members, m)
+			}
+		}
+		if len(members) == 0 {
+			continue
+		}
+		out.Groups = append(out.Groups, RouteGroup{
+			Name:    g.Name,
+			Members: members,
+			Matches: append([]string(nil), g.Matches...),
+		})
+		groupNames[g.Name] = true
+	}
+	if r.Final != "" && (allowed[r.Final] || groupNames[r.Final]) {
+		out.Final = r.Final
+	}
+	return out
 }
 
 type compiledRouting struct {

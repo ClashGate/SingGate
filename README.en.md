@@ -1,6 +1,6 @@
 # <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
-![Version](https://img.shields.io/badge/version-v0.12-111318)
+![Version](https://img.shields.io/badge/version-v0.13-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -11,9 +11,9 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 
 [Download latest public release (v0.10)](https://github.com/ClashGate/SingGate/releases/tag/v0.10) and follow the [installation guide](INSTALL.md). Requires systemd and network access for sing-box.
 
-## Features (v0.12)
+## Features (v0.13)
 
-- **Multi-member cluster administration** — On `/cluster`, manually pair multiple existing public HTTPS panels (up to 32), check health per member, **quick-open member panels via one-time SSO** (sessions revoked immediately on leave/remove), trigger **remote member upgrades**, and remove or leave per member.
+- **Multi-member cluster administration** — On `/cluster`, manually pair multiple existing public HTTPS panels (up to 32), check health per member, **quick-open member panels via one-time SSO**, trigger **remote member upgrades**, sync **shared cluster inbound & `<host>|Cluster` server routing exits** (direct exit, no multi-hop loops), **sync portable inbounds/outbounds/routing configs to members**, and run **SSH one-click remote VPS deployment** (TOFU host-key verification).
 - **Member nodes & subscription import** — Grant or revoke local node inventory sharing per member, manually refresh live member nodes and share links, copy links, and add/remove member nodes directly in your local `singbox.json` client subscription (auto-pruned when a member leaves).
 - **Under construction** — Backup and restore are unavailable.
 - **Custom server mode disabled** — Existing custom installations can restore their saved defaults from /advanced. Enabling and editing are disabled.

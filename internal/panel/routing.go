@@ -23,7 +23,7 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 			err = policy.ValidateClient()
 			st.ClientRouting = policy.Clone()
 		} else {
-			err = policy.Validate(config.ServerTargets(st.Sources))
+			err = policy.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...))
 			if policy.DisableRegional {
 				err = config.ErrRouting
 			}

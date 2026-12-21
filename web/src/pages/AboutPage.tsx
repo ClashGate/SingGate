@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.13',
+    zh: '集群新增共享集群入站（防多跳直连）与 <host>|Cluster 分流出站、一键同步入站/出站/分流配置到成员，以及基于 SSH TOFU 的一键远程部署新服务器。',
+    en: 'Shared cluster inbound (direct exit, no multi-hop loops), <host>|Cluster routing exits, one-click portable config sync to members, and SSH TOFU one-click remote VPS deployment.',
+  },
+  {
     v: '0.12',
     zh: '集群新增 SSO 免密快捷打开成员面板（退出/移除立即失效）、远程一键升级成员，以及成员节点分享链接复制与一键导入/移出本机客户端订阅。',
     en: 'Cluster SSO quick-open (revoked on leave/remove), remote member upgrade, share link copy, and one-click member node import/removal for local client subscriptions.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.06',
     zh: '新增自定义服务端模式，支持脱敏 JSON 编辑、校验、配置隔离及恢复默认配置。',
     en: 'Custom server mode with a redacted JSON editor, validation, isolated changes and restoration of the original configuration.',
-  },
-  {
-    v: '0.05',
-    zh: '新增服务端与客户端分流草稿，支持策略组排序、域名与 IP 规则、内联规则集及默认出站。',
-    en: 'Server and client routing drafts with ordered groups, domain and IP matches, inline rule sets and fallback selection.',
   },
 ]
 

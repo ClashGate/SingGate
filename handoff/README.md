@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.12`.** Cluster SSO quick-open (`/cluster-login`, 30s one-time token, session revoked on leave/remove), remote member upgrade, and member node share links + one-click import/removal in local `singbox.json` subscriptions (auto-pruned on leave/remove). [The latest published GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) remains `v0.10`. Backup is unavailable and custom mode is restore-only.
+- **Current version: `0.13`.** Cluster mesh (shared `cluster-in` AnyTLS inbound routed direct + `<host>|Cluster` server routing exits), portable cluster config sync (`sync-config`), and SSH TOFU one-click remote VPS deployment (`/api/cluster/deploy`). [The latest published GitHub Release](https://github.com/ClashGate/SingGate/releases/tag/v0.10) remains `v0.10`. Backup is unavailable and custom mode is restore-only.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -220,13 +220,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.10 | First public Linux packaging | INSTALL.md |
 | 0.11 | Implemented — Multi-member manual cluster pairing (up to 32 peers), per-member health, read-only inventory, sharing toggles, and removal/leave | `panel/cg_cluster.py`, `ClusterPage.vue` |
 | 0.12 | Implemented — Cluster SSO quick-open, remote member upgrade, member node share links and one-click import/removal into local `singbox.json` subscriptions | `panel/cg_cluster.py`, `cg_http_cluster.py`, `ClusterPage.vue`, `NodesPage.vue` |
-| later | Cluster part 2 (`0.13`: shared cluster inbound, `|Cluster` outbounds, config sync, SSH deploy) | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
-| later | MCP API, Zashboard (note: ru / fa RTL, more protocols, and anonymous telemetry are indefinitely deferred per decision 26) | `panel/cg_mcp.py`, ClashGate 1.60 |
+| 0.13 | Implemented — Shared cluster inbound (`cluster-in` -> direct), `<host>|Cluster` exits, portable cluster config sync, and SSH TOFU one-click deploy | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
+| later | Backup & restore activation, MCP API, Zashboard, optional `clash.yaml` / `links.txt` subscriptions (note: ru / fa RTL, more protocols, and anonymous telemetry are indefinitely deferred per decision 26) | `panel/cg_backup.py`, `panel/cg_mcp.py`, ClashGate 1.60 |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.13 | Shared cluster inbound (`cluster-in` AnyTLS routed direct, no multi-hop loops), `<host>|Cluster` server routing exits, portable cluster config sync (`sync-config`), and SSH TOFU one-click remote VPS deployment (`/api/cluster/deploy`). |
 | 0.12 | Cluster SSO quick-open (`/cluster-login`, session revoked on member removal/leave), remote member upgrade, and member node share links + one-click import/removal in local `singbox.json` client subscriptions (auto-pruned on member leave). |
 | 0.11 | Multi-member manual cluster pairing (up to 32 peers), per-member health checks, read-only inventory snapshots, directional sharing toggles, per-member removal/leave, and backward compatibility with legacy single-peer `cluster.json`. |
 | 0.10 | First public release: Linux amd64/arm64 archives with the panel, installer and systemd units, plus SHA256SUMS. |
@@ -464,3 +465,9 @@ Verified with frontend i18n parity (331 UI keys, 85 API codes), TypeScript/Vite 
 Added directional HMAC-scoped peer actions `sso` and `upgrade`, `GET /cluster-login?token=<one-time>` (30s in-memory single-use token creating a `PeerOrigin`-tagged browser session immediately revoked on `remove`/`leave`/`unlink`), and extended `inventory` to return live `share_uri` and client `outbounds` (512 KiB limit). Added `import-node` / `unimport-node` actions persisting `imported_nodes` in `state.json`, compiled into `/sub/{token}/singbox.json` without tag collisions, and auto-pruned when a member leaves or is removed. Dropped legacy single-peer `cluster.json` compatibility per decision 27.
 
 Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./...`, and targeted `go test` on `./internal/panel` (cluster tests) and `./internal/config` (guard tests). No archive build, tagging, or release.
+
+### 0.13 cluster mesh, config sync, and SSH deploy
+
+Added machine-local shared cluster AnyTLS inbound (`cluster-in` stored in `cluster.json`, routed unconditionally to `direct` to prevent multi-hop loops) and `<host>|Cluster` server routing exits via `POST /api/peer/relay` + `sync-relay`. Added portable `POST /api/peer/sync-config` + `sync-config` (syncs live inbounds, outbounds, sanitized routing, and client routing while preserving target certificates, domain, panel port, `cluster.json`, and imported nodes, with `sing-box check` + rollback). Added `POST /api/cluster/deploy` + `GET /api/cluster/deploy-task` for SSH TOFU one-click remote VPS installation without placing passwords or tokens on command lines.
+
+Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./...`, and targeted `go test` on `./internal/config` (guard tests) and `./internal/panel` (cluster tests). No archive build, tagging, or release.

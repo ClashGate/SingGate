@@ -1,6 +1,6 @@
 # <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
-![Version](https://img.shields.io/badge/version-v0.12-111318)
+![Version](https://img.shields.io/badge/version-v0.13-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -11,9 +11,9 @@
 
 [下载最新公开版本（v0.10）](https://github.com/ClashGate/SingGate/releases/tag/v0.10)，按[安装说明](INSTALL.md)校验并安装。需要 systemd 和联网下载 sing-box。
 
-## 当前功能（v0.12）
+## 当前功能（v0.13）
 
-- **多成员集群管理**：在 `/cluster` 手动配对多个已有的公网 HTTPS 面板（最多 32 个），支持按成员健康检查、**SSO 免密快捷打开成员面板**（退出/移除立即失效）、**远程一键升级成员**、以及独立移除或退出解绑。
+- **多成员集群管理**：在 `/cluster` 手动配对多个已有的公网 HTTPS 面板（最多 32 个），支持按成员健康检查、**SSO 免密快捷打开成员面板**、**远程一键升级**、**共享集群入站与 `<host>|Cluster` 分流出站**（防多跳直连）、**一键同步入站/出站/分流配置**，以及 **SSH 一键部署新服务器**（TOFU 主机密钥校验）。
 - **成员节点清单与订阅导入**：按成员独立开关本机清单共享，手动刷新获取成员已应用节点与分享链接，支持一键复制或导入/移出本机 `singbox.json` 客户端订阅（成员离开自动清理）。
 - **施工中**：备份与恢复暂不可用。
 - **自定义服务端已停用**：现有自定义配置保持运行，可从 /advanced 恢复默认配置，无法重新启用或编辑。

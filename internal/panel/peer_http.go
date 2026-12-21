@@ -114,15 +114,21 @@ func peerDial(settings config.Settings) func(context.Context, string, string) (n
 
 type peerMessage struct {
 	Nodes   *[]nodeSummary `json:"nodes,omitempty"`
+	Relay   *clusterRelay  `json:"relay,omitempty"`
+	Sync    *syncBundle    `json:"sync,omitempty"`
 	Key     string         `json:"key,omitempty"`
 	Token   string         `json:"token,omitempty"`
 	Version string         `json:"version,omitempty"`
 }
 
 func parsePeer(r io.Reader) (peerMessage, error) {
+	return parsePeerLimit(r, 1024)
+}
+
+func parsePeerLimit(r io.Reader, limit int64) (peerMessage, error) {
 	var m peerMessage
-	raw, e := io.ReadAll(io.LimitReader(r, 1025))
-	if e != nil || len(raw) > 1024 {
+	raw, e := io.ReadAll(io.LimitReader(r, limit+1))
+	if e != nil || int64(len(raw)) > limit {
 		return m, errPeer
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -132,14 +138,19 @@ func parsePeer(r io.Reader) (peerMessage, error) {
 	}
 	return m, nil
 }
+
 func (s *Server) callPeer(ctx context.Context, origin, action, token, key string) (peerMessage, error) {
+	return s.callPeerPayload(ctx, origin, action, token, peerMessage{Key: key})
+}
+
+func (s *Server) callPeerPayload(ctx context.Context, origin, action, token string, payload peerMessage) (peerMessage, error) {
 	var empty peerMessage
 	st, e := config.LoadState(s.paths)
 	canonical, invalid := peerOrigin(origin)
 	if e != nil || invalid != nil || canonical != origin || origin == config.PanelBaseURL(st.Settings) {
 		return empty, errPeer
 	}
-	b, _ := json.Marshal(peerMessage{Key: key})
+	b, _ := json.Marshal(payload)
 	req, e := http.NewRequestWithContext(ctx, "POST", origin+"/api/peer/"+action, bytes.NewReader(b))
 	if e != nil {
 		return empty, errPeer

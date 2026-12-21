@@ -111,7 +111,7 @@ func (s *Server) changeSource(action, id string, src config.Source) error {
 			st.Sources[i] = src
 		}
 	}
-	if !config.ValidSources(st.Sources) || st.Routing.Validate(config.ServerTargets(st.Sources)) != nil {
+	if !config.ValidSources(st.Sources) || st.Routing.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...)) != nil {
 		return config.ErrImport
 	}
 	return config.SaveState(s.paths, st)

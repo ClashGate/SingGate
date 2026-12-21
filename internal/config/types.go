@@ -72,6 +72,29 @@ type Inbound struct {
 	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
 }
 
+// ClusterInbound describes this machine's shared AnyTLS cluster relay inbound (stored in cluster.json).
+type ClusterInbound struct {
+	Port          int      `json:"port"`
+	Password      string   `json:"password"`
+	PaddingScheme []string `json:"padding_scheme,omitempty"`
+}
+
+// ClusterExit describes one remote cluster member's relay outbound (<name>|Cluster).
+type ClusterExit struct {
+	Tag         string `json:"tag"`
+	Server      string `json:"server"`
+	Port        int    `json:"port"`
+	Password    string `json:"password"`
+	SNI         string `json:"sni"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+// ClusterCompile passes machine-local cluster mesh entries into server config compilation.
+type ClusterCompile struct {
+	Inbound *ClusterInbound
+	Exits   []ClusterExit
+}
+
 // ImportedNode stores a cluster member's live node imported into this server's client subscription.
 type ImportedNode struct {
 	Origin    string           `json:"origin"`

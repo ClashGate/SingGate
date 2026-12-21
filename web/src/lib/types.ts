@@ -193,6 +193,7 @@ export interface ClusterMemberView {
   last?: number
   status: 'paired' | 'online' | 'unreachable'
   sharing: boolean
+  relay_tag?: string
   inventory?: 'ok' | 'denied' | 'unreachable' | 'incompatible'
   nodes?: ClusterNodeSummary[]
 }
