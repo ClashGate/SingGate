@@ -16,6 +16,8 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
+	Routing          config.Routing       `json:"routing"`
+	Targets          []string             `json:"route_targets"`
 	Version          string               `json:"version"`
 	CoreVersion      string               `json:"core_version"`
 	CSRF             string               `json:"csrf"`
@@ -209,6 +211,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	return ClientState{
+		Routing: st.Routing, Targets: config.ServerTargets(st.Sources),
 		Version:     version.Version,
 		CoreVersion: coreSt.Version,
 		CSRF:        csrf,
@@ -397,7 +400,7 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ st
 			http.NotFound(w, r)
 			return
 		}
-		raw, err = config.CompileServerConfig(s.paths, st.Settings, st.Live, st.LiveSources...)
+		raw, err = config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
@@ -582,7 +585,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		return
 	}
 
-	newCfg, err := config.CompileServerConfig(s.paths, st.Settings, st.Inbounds, st.Sources...)
+	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing)
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
@@ -644,6 +647,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 	}
 	st.Live = config.CloneInbounds(st.Inbounds)
 	st.LiveSources = st.Sources
+	st.LiveRouting = st.Routing.Clone()
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
@@ -672,6 +676,7 @@ func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request, _ string,
 	}
 	st.Inbounds = config.CloneInbounds(st.Live)
 	st.Sources = st.LiveSources
+	st.Routing = st.LiveRouting.Clone()
 	st.PendingSubToken = ""
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()

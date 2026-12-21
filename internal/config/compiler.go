@@ -28,6 +28,13 @@ func ResolveListenAddr(settings Settings) string {
 
 // CompileServerConfig compiles State (using the supplied inbound list) into a sing-box 1.14 JSON config.
 func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound, sources ...Source) ([]byte, error) {
+	return CompileRoutedServer(p, settings, inbounds, sources, Routing{})
+}
+func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources []Source, policy Routing) ([]byte, error) {
+	plan, err := policy.compile(ServerTargets(sources))
+	if err != nil {
+		return nil, err
+	}
 	listenAddr := ResolveListenAddr(settings)
 
 	cfg := map[string]any{
@@ -249,12 +256,23 @@ func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound, sources
 			exits = append(exits, n)
 		}
 	}
+	for _, sel := range plan.selectors {
+		exits = append(exits, sel)
+	}
 	cfg["outbounds"] = exits
 	cfg["route"] = map[string]any{
 		"default_domain_resolver": "local",
 		"final":                   "direct",
 	}
 
+	route := cfg["route"].(map[string]any)
+	if len(plan.rules) > 0 {
+		route["rules"] = plan.rules
+		route["rule_set"] = plan.sets
+	}
+	if policy.Final != "" {
+		route["final"] = policy.Final
+	}
 	if settings.ClashAPIPort > 0 && settings.ClashAPISecret != "" {
 		cfg["experimental"] = map[string]any{
 			"clash_api": map[string]any{

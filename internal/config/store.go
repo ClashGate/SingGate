@@ -70,6 +70,8 @@ func CloneInbounds(src []Inbound) []Inbound {
 func CloneState(s State) State {
 	s.Inbounds = CloneInbounds(s.Inbounds)
 	s.Live = CloneInbounds(s.Live)
+	s.Routing = s.Routing.Clone()
+	s.LiveRouting = s.LiveRouting.Clone()
 	s.Sources = cloneSources(s.Sources)
 	s.LiveSources = cloneSources(s.LiveSources)
 	return s
@@ -246,6 +248,9 @@ func ComputePending(st State) []PendingItem {
 		if _, ok := liveSources[src.ID]; ok {
 			items = append(items, PendingItem{Op: "delete", Kind: "outbound", Name: src.Name})
 		}
+	}
+	if !reflect.DeepEqual(st.Routing, st.LiveRouting) {
+		items = append(items, PendingItem{Op: "routing", Kind: "routing", Name: "server"})
 	}
 	if st.PendingSubToken != "" {
 		items = append(items, PendingItem{

@@ -8,7 +8,7 @@ export type ProtocolKind =
   | 'shadowtls'
   | 'vmess-ws'
   | 'mixed'
-export type TabKey = 'home' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
+export type TabKey = 'home' | 'routing' | 'outbounds' | 'readable' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark'
 export type LangCode = 'zh' | 'en'
 
@@ -111,7 +111,11 @@ export interface PendingItem {
   port?: number
 }
 
+export interface RouteGroup { name: string; members: string[]; matches: string[] }
+export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
+  routing: Routing
+  route_targets: string[]
   sources: Array<{ id: string; name: string; remote: boolean; tags: string[] }>
   version: string
   core_version: string

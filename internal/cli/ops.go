@@ -348,7 +348,7 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 	if st, err := config.LoadState(paths); err == nil {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
-		} else if compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...); err == nil {
+		} else if compiled, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting); err == nil {
 			old, _ := os.ReadFile(paths.ConfigJSON)
 			if !bytes.Equal(old, compiled) {
 				tmpPath := paths.ConfigJSON + ".new"
@@ -500,7 +500,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 		return err
 	}
 
-	compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...)
+	compiled, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
 	if err != nil {
 		return err
 	}
@@ -782,7 +782,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 
 	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
-	probeCfg, err := config.CompileServerConfig(paths, candSettings, st.Live, st.LiveSources...)
+	probeCfg, err := config.CompileRoutedServer(paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
 	if err != nil {
 		rollback()
 		return err
@@ -856,7 +856,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	st.PendingSubToken = ""
 	auth.SubToken = config.TokenHex(24)
 
-	finalCfg, err := config.CompileServerConfig(paths, st.Settings, st.Live, st.LiveSources...)
+	finalCfg, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
 	if err != nil {
 		rollback()
 		return err

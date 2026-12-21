@@ -1,0 +1,94 @@
+package panel
+
+import (
+	"bytes"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/ClashGate/SingGate/internal/config"
+)
+
+// Only use a real core when explicitly selected. Never start a service.
+func routingFixture(t *testing.T, endpoint string) (*Server, config.Paths, func(string, string, int), string) {
+	t.Helper()
+	s, p, pw, token := setupTestServer(t)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Settings.CertMode = config.CertModeManual
+	st.Inbounds = nil
+	st.Live = nil
+	if err = config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	c, csrf := loginTestUser(t, s, pw)
+	post := func(path, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		if want != 401 {
+			r.AddCookie(c)
+		}
+		if want != 403 {
+			r.Header.Set("X-CSRF-Token", csrf)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s status %d, want %d", path, w.Code, want)
+		}
+	}
+	post(endpoint, "{}", 401)
+	post(endpoint, "{}", 403)
+	for _, bad := range []string{"null", "{} {}", "{\"url\":\"https://example.org\"}", `{"final":"missing"}`, strings.Repeat(" ", 1<<19) + "{}"} {
+		post(endpoint, bad, 400)
+	}
+	return s, p, post, token
+}
+func TestServerRouting(t *testing.T) {
+	const path = "/api/routing"
+	s, p, post, _ := routingFixture(t, path)
+	post("/api/outbounds", `{"name":"sample","raw":"{\"type\":\"socks\",\"tag\":\"sample\",\"server\":\"192.0.2.17\",\"server_port\":1080}"}`, 200)
+	post(path, `{"groups":[{"name":"office","members":["sample","direct"],"matches":["=app.example.org","192.0.2.0/24"]},{"name":"general","members":["direct"],"matches":["example.org"]}],"final":"general"}`, 200)
+	st, err := config.LoadState(p)
+	if err != nil || len(st.LiveRouting.Groups) != 0 || len(st.Routing.Groups) != 2 {
+		t.Fatal("draft isolation")
+	}
+	post("/api/outbounds/"+st.Sources[0].ID+"/delete", "{}", 400)
+	checked := false
+	s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
+		b, e := os.ReadFile(file)
+		if e != nil || bytes.Contains(b, []byte("certificate_providers")) || !bytes.Contains(b, []byte("192.0.2.17")) || !bytes.Contains(b, []byte(`"type": "inline"`)) || bytes.Index(b, []byte("policy-office")) >= bytes.Index(b, []byte("policy-general")) {
+			t.Fatal("unexpected server config")
+		}
+		if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
+			paths.CoreBin = core
+			if msg, e := config.ValidateConfigFile(paths, file); e != nil {
+				t.Fatalf("check: %v %s", e, msg)
+			}
+			t.Log("sing-box check passed for server")
+		}
+		checked = true
+		return "", nil
+	}
+	post("/api/apply", "{}", 200)
+	if !checked {
+		t.Fatal("validation skipped")
+	}
+	post(path, "{}", 200)
+	before, _ := os.ReadFile(p.ConfigJSON)
+	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("fixture failure") }
+	post("/api/apply", "{}", 400)
+	after, _ := os.ReadFile(p.ConfigJSON)
+	if !bytes.Equal(before, after) {
+		t.Fatal("changed config on failed validation")
+	}
+	post("/api/discard", "{}", 200)
+	st, err = config.LoadState(p)
+	if err != nil || st.Routing.Final != "general" || len(config.ComputePending(st)) != 0 {
+		t.Fatal("discard did not restore routing")
+	}
+}

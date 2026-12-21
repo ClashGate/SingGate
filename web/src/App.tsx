@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Network,
+  Route,
   FileJson,
   Activity,
   ArrowDown,
@@ -43,6 +44,7 @@ import { Toast, type ToastState } from './components/Toast'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
+import { RoutingPage } from './pages/RoutingPage'
 import { ExitsPage } from './pages/ExitsPage'
 import { NodesPage } from './pages/NodesPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -51,6 +53,7 @@ const TAB_PATHS: Record<TabKey, string> = {
   home: '/',
   nodes: '/nodes',
   outbounds: '/outbounds',
+  routing: '/routing',
   readable: '/readable',
   certs: '/certs',
   settings: '/settings',
@@ -59,6 +62,7 @@ const TAB_PATHS: Record<TabKey, string> = {
 
 function tabFromPath(pathname: string): TabKey {
   if (pathname === '/outbounds') return 'outbounds'
+  if (pathname === '/routing') return 'routing'
   if (pathname === '/readable') return 'readable'
   if (pathname === '/nodes') return 'nodes'
   if (pathname === '/certs' || pathname === '/cert') return 'certs'
@@ -635,6 +639,7 @@ export function App() {
   }
 
   const formatPendingItem = (item: PendingItem): string => {
+    if (item.op === 'routing') return t('服务端分流')
     if (item.kind === 'outbound') {
       const symbol = item.op === 'add' ? '+' : item.op === 'delete' ? '−' : '↻'
       return symbol + ' ' + t('服务端出站') + ' · ' + item.name
@@ -697,6 +702,7 @@ export function App() {
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
     { tab: 'outbounds', label: t('服务端出站'), icon: Network },
+    { tab: 'routing', label: t('分流'), icon: Route },
     { tab: 'readable', label: t('节点转换'), icon: FileJson },
     { tab: 'certs', label: t('HTTPS 证书'), icon: Shield },
     { tab: 'settings', label: t('设置'), icon: Settings },
@@ -1268,6 +1274,7 @@ export function App() {
                 />
               )}
 
+              {activeTab === 'routing' && <RoutingPage key={JSON.stringify(state.routing)} state={state} ingest={ingestState} t={t} />}
               {(activeTab === 'readable' || activeTab === 'outbounds') && (
                 <ExitsPage key={activeTab} converter={activeTab === 'readable'} t={t}
                   state={state} ingest={ingestState} copy={handleCopy} copied={copiedKey === 'converted'} />

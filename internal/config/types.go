@@ -75,6 +75,8 @@ type Inbound struct {
 // State is the authoritative state stored in state.json.
 // Inbounds is the draft; Live is the currently running baseline served to clients.
 type State struct {
+	Routing         Routing   `json:"routing"`
+	LiveRouting     Routing   `json:"live_routing"`
 	Sources         []Source  `json:"sources,omitempty"`
 	LiveSources     []Source  `json:"live_sources,omitempty"`
 	SchemaVersion   int       `json:"schema_version"`
