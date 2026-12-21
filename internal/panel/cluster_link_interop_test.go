@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -18,10 +19,13 @@ import (
 	"github.com/ClashGate/SingGate/internal/config"
 )
 
-type meshLoopback map[string]string
+type meshLoopback struct {
+	routes    map[string]string
+	transport *http.Transport
+}
 
 func (m meshLoopback) RoundTrip(req *http.Request) (*http.Response, error) {
-	address := m["https://"+req.URL.Host]
+	address := m.routes["https://"+req.URL.Host]
 	if address == "" {
 		return nil, errPeer
 	}
@@ -29,7 +33,7 @@ func (m meshLoopback) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := req.Clone(req.Context())
 	r.URL.Scheme, r.URL.Host = dst.Scheme, dst.Host
 	r.Host = dst.Host
-	return http.DefaultTransport.RoundTrip(r)
+	return m.transport.RoundTrip(r)
 }
 
 func TestExistingPanelClashGateInterop(t *testing.T) {
@@ -37,7 +41,27 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	if repo == "" {
 		t.Skip("set CLASHGATE_FIXTURE_REPO to run both projects' handlers")
 	}
-	routes := meshLoopback{}
+	// Use real verified HTTPS on loopback without changing machine trust or DNS.
+	root := t.TempDir()
+	certFile, keyFile := filepath.Join(root, "local.pem"), filepath.Join(root, "local.key")
+	gen := exec.Command("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1", "-days", "1", "-keyout", keyFile, "-out", certFile)
+	if err := gen.Run(); err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots.AddCert(leaf)
+	wireTransport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	t.Cleanup(wireTransport.CloseIdleConnections)
+	client := &http.Client{Transport: wireTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	routes := map[string]string{}
 	start := func(host string) (*Server, string) {
 		s, p, pw, _ := setupTestServer(t)
 		st, _ := config.LoadState(p)
@@ -46,11 +70,10 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 			t.Fatal("fixture")
 		}
 		s.httpsMode = true
-		s.cluster.transport = routes
-		listener := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.TLS = &tls.ConnectionState{}
-			s.ServeHTTP(w, r)
-		}))
+		s.cluster.transport = meshLoopback{routes, wireTransport}
+		listener := httptest.NewUnstartedServer(s)
+		listener.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		listener.StartTLS()
 		t.Cleanup(listener.Close)
 		routes["https://"+host] = listener.URL
 		return s, pw
@@ -59,7 +82,6 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	c, _ := start("other.example.net")
 	d, _ := start("third.example.net")
 	wire, _ := json.Marshal(routes)
-	root := t.TempDir()
 	dir := filepath.Join(root, "etc", "clashgate")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -79,7 +101,7 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cg := "http://127.0.0.1:" + strings.TrimSpace(line)
+	cg := "https://127.0.0.1:" + strings.TrimSpace(line)
 	routes["https://clash.example.net"] = cg
 	if _, err = a.meshPair(context.Background(), "https://other.example.net", pw, "", ""); err != nil {
 		t.Fatal(err)
@@ -92,7 +114,7 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("X-Requested-With", "fetch")
 		req.Header.Set("Cookie", "cs_session=fixture-user")
-		formRes, e := http.DefaultClient.Do(req)
+		formRes, e := client.Do(req)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -141,6 +163,26 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 			t.Fatal("ClashGate did not render a mixed exit")
 		}
 	}
+	if os.Getenv("SINGGATE_TEST_CORE") != "" && os.Getenv("MIHOMO_TEST_CORE") != "" {
+		smoke := exec.Command("python3", "testdata/mesh_cores.py", a.paths.ConfigJSON, dir)
+		output, err := smoke.CombinedOutput()
+		t.Log(string(output))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = a.syncConfigToPeer(context.Background(), "https://clash.example.net", ""); err != nil {
+		t.Fatal("SingGate tried to sync to a mixed target")
+	}
+	targets, _ := json.Marshal([]map[string]string{{"id": state.Links[0].ID}})
+	body, httpStatus = post("/cluster/sync-config", url.Values{"csrf": {"preview"}, "targets": {string(targets)}})
+	var skipped struct {
+		OK      bool
+		Results []json.RawMessage
+	}
+	if httpStatus != 200 || json.Unmarshal(body, &skipped) != nil || !skipped.OK || skipped.Results == nil || len(skipped.Results) != 0 {
+		t.Fatalf("ClashGate did not skip SingGate: %d %s", httpStatus, body)
+	}
 	sgURL, err := a.openPeerSSO(context.Background(), "https://clash.example.net")
 	if err != nil || !strings.HasPrefix(sgURL, "https://clash.example.net/cluster-login?token=") {
 		t.Fatal("SingGate to ClashGate login", err)
@@ -148,9 +190,8 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	redeem := func(raw string) *http.Response {
 		t.Helper()
 		u, _ := url.Parse(raw)
-		cli := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		dest := routes["https://"+u.Host] + u.RequestURI()
-		res, e := cli.Get(dest)
+		res, e := client.Get(dest)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -170,5 +211,12 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	}
 	if len(redeem(reply.URL).Cookies()) == 0 || len(redeem(reply.URL).Cookies()) != 0 {
 		t.Fatal("SingGate sign-in not one-use")
+	}
+	if pending, err := a.disconnectMesh(context.Background(), "remove", "https://third.example.net"); err != nil || pending != 0 {
+		t.Fatalf("mixed remove %d %v", pending, err)
+	}
+	raw, err = os.ReadFile(filepath.Join(dir, "cluster.json"))
+	if err != nil || json.Unmarshal(raw, &state) != nil || len(state.Links) != 2 || len(d.clusterCompileOptions().Users) != 0 {
+		t.Fatal("mixed removal left links")
 	}
 }

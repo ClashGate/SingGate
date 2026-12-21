@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
-	"github.com/ClashGate/SingGate/internal/version"
 )
 
 type deployTaskState struct {
@@ -62,7 +61,7 @@ func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ s
 	if req.CertMode == "" {
 		req.CertMode = "ip"
 	}
-	if !sshHostRe.MatchString(req.Host) || !sshUserRe.MatchString(req.User) || req.Port < 1 || req.Port > 65535 {
+	if strings.HasPrefix(req.User, "-") || !sshHostRe.MatchString(req.Host) || !sshUserRe.MatchString(req.User) || req.Port < 1 || req.Port > 65535 {
 		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeBadRequest})
 		return
 	}
@@ -74,7 +73,9 @@ func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ s
 		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeBadRequest})
 		return
 	}
-	if req.CertMode != "ip" && req.CertMode != "port" && req.CertMode != "dns" {
+	if (req.CertMode != "ip" && req.CertMode != "port" && req.CertMode != "dns") ||
+		(req.CertMode != "ip" && !config.IsValidDomain(strings.TrimSpace(req.Domain), req.CertMode == "dns")) ||
+		(req.CertMode == "dns" && (strings.TrimSpace(req.CFToken) == "" || strings.ContainsAny(req.CFToken, "\r\n"))) {
 		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeBadRequest})
 		return
 	}
@@ -116,7 +117,7 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 		_ = keyFile.Chmod(0o600)
 		_, _ = keyFile.WriteString(strings.TrimSpace(privateKey) + "\n")
 		_ = keyFile.Close()
-		args = append(args, "-i", keyPath, "-o", "BatchMode=yes")
+		args = append(args, "-i", keyPath, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes")
 	} else {
 		askpass, err := os.CreateTemp("", "sg-askpass-*")
 		if err != nil {
@@ -140,16 +141,13 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 	if panelPort >= 1 && panelPort <= 65535 {
 		installFlags = append(installFlags, "--panel-port", strconv.Itoa(panelPort))
 	}
-	if cfToken != "" {
-		installFlags = append(installFlags, "--cf-token", "\"$SG_CF_TOKEN\"")
-	}
-	remoteCmd := fmt.Sprintf(
-		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v%s/install.sh | bash -s -- %s",
-		version.Version, strings.Join(installFlags, " "),
-	)
+	// Use the same published release as the README. Propagate curl failures
+	// even when the shell on the receiving end of the pipe gets empty input.
+	remoteCmd := "bash -o pipefail -c " + shellQuote(
+		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-latest.sh | bash -s -- "+strings.Join(installFlags, " "))
 	if cfToken != "" {
 		// Pass Cloudflare token via stdin/env instead of remote argv.
-		remoteCmd = "read -r SG_CF_TOKEN; export SG_CF_TOKEN; " + remoteCmd
+		remoteCmd = "IFS= read -r SG_CF_TOKEN && export SG_CF_TOKEN && " + remoteCmd
 	}
 
 	args = append(args, fmt.Sprintf("%s@%s", user, host), remoteCmd)

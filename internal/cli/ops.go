@@ -353,7 +353,7 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 	if st, err := config.LoadState(paths); err == nil && !st.CustomActive() {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
-		} else if compiled, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting); err == nil {
+		} else if compiled, err := panel.CompileLiveServer(paths, st, st.Settings); err == nil {
 			old, _ := os.ReadFile(paths.ConfigJSON)
 			if !bytes.Equal(old, compiled) {
 				tmpPath := paths.ConfigJSON + ".new"
@@ -526,7 +526,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 	}); err != nil {
 		return err
 	}
-	if cliRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting); err == nil {
+	if cliRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), cliRaw, 0o600)
 	}
 
@@ -795,7 +795,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 
 	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
-	probeCfg, err := config.CompileRoutedServer(paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
+	probeCfg, err := panel.CompileLiveServer(paths, st, candSettings)
 	if err != nil {
 		rollback()
 		return err
@@ -869,7 +869,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	st.PendingSubToken = ""
 	auth.SubToken = config.TokenHex(24)
 
-	finalCfg, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
+	finalCfg, err := panel.CompileLiveServer(paths, st, st.Settings)
 	if err != nil {
 		rollback()
 		return err
@@ -900,7 +900,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if err := config.SavePanelAuth(paths, auth); err != nil {
 		return err
 	}
-	if clientRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting); err == nil {
+	if clientRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
 		_ = os.MkdirAll(paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), clientRaw, 0o600)
 	}

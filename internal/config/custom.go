@@ -131,9 +131,10 @@ type customSet struct {
 }
 type customRule struct {
 	customMatch
-	Set      string `json:"rule_set,omitempty"`
-	Action   string `json:"action"`
-	Outbound string `json:"outbound"`
+	Set      string   `json:"rule_set,omitempty"`
+	Inbound  []string `json:"inbound,omitempty"`
+	Action   string   `json:"action,omitempty"`
+	Outbound string   `json:"outbound"`
 }
 type customRoute struct {
 	Resolver string       `json:"default_domain_resolver"`
@@ -161,7 +162,7 @@ func (r customRoute) valid(targets []string) bool {
 		}
 	}
 	for _, rule := range r.Rules {
-		if rule.Action != "route" || !slices.Contains(targets, rule.Outbound) {
+		if len(rule.Inbound) > 0 || rule.Action != "route" || !slices.Contains(targets, rule.Outbound) {
 			return false
 		}
 		if rule.Set != "" {
@@ -208,7 +209,15 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 			targets = append(targets, tag)
 		}
 	}
-	if !route.valid(targets) {
+	// The first cluster rule is owned by the compiler. It must precede all user rules.
+	editable := route
+	if hasClusterInbound(trusted) {
+		if len(route.Rules) == 0 || !reflect.DeepEqual(route.Rules[0], clusterDirectRule()) {
+			return nil, ErrCustom
+		}
+		editable.Rules = route.Rules[1:]
+	}
+	if !editable.valid(targets) {
 		return nil, ErrCustom
 	}
 	masked, _ := customObject(base)
@@ -251,8 +260,8 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 
 // Never treat arbitrary on-disk directives as trusted. Keep the original bytes
 // (including formatting) only if they describe the managed live configuration.
-func ManagedDefault(p Paths, st State, raw []byte) bool {
-	compiled, e := CompileRoutedServer(p, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
+func ManagedDefault(p Paths, st State, raw []byte, cluster ...ClusterCompile) bool {
+	compiled, e := CompileRoutedServer(p, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cluster...)
 	if e != nil {
 		return false
 	}
@@ -264,3 +273,96 @@ func ManagedDefault(p Paths, st State, raw []byte) bool {
 	return e == nil && reflect.DeepEqual(actual, expected)
 }
 func (s State) CustomActive() bool { return len(s.DefaultConfig) > 0 }
+
+func hasClusterInbound(doc map[string]any) bool {
+	inbounds, _ := doc["inbounds"].([]any)
+	for _, x := range inbounds {
+		in, _ := x.(map[string]any)
+		if in["tag"] == "cluster-in" && in["type"] == "anytls" {
+			return true
+		}
+	}
+	return false
+}
+
+func clusterDirectRule() customRule {
+	return customRule{Inbound: []string{"cluster-in"}, Outbound: "direct"}
+}
+
+// ReadCustomSettings exports only allowed editor fields. Certificates, local
+// credentials and other generated sections stay on their original panel.
+func ReadCustomSettings(base, live []byte) (*CustomSettings, error) {
+	redacted, err := EditorDocument(live)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = CustomCandidate(base, redacted); err != nil {
+		return nil, err
+	}
+	doc, e := customObject(live)
+	if e != nil {
+		return nil, ErrCustom
+	}
+	c := &CustomSettings{Preferred: map[string]string{}}
+	if !decodeSection(doc["log"], &c.Log) || !decodeSection(doc["route"], &c.Route) {
+		return nil, ErrCustom
+	}
+	exits, _ := doc["outbounds"].([]any)
+	for _, out := range exits {
+		obj, _ := out.(map[string]any)
+		if obj["type"] == "selector" {
+			tag, _ := obj["tag"].(string)
+			pref, _ := obj["default"].(string)
+			c.Preferred[tag] = pref
+		}
+	}
+	return c, nil
+}
+
+// RebaseCustom preserves edits when cluster membership changes.
+func RebaseCustom(base, live, next []byte) ([]byte, error) {
+	c, err := ReadCustomSettings(base, live)
+	if err != nil {
+		return nil, err
+	}
+	return c.Apply(next)
+}
+
+func (c CustomSettings) Apply(next []byte) ([]byte, error) {
+	fresh, err := customObject(next)
+	if err != nil {
+		return nil, err
+	}
+	maskDocument(fresh)
+	fresh["log"] = c.Log
+	preferred := c.Preferred
+	targets := map[string]bool{}
+	for _, x := range fresh["outbounds"].([]any) {
+		o := x.(map[string]any)
+		name, _ := o["tag"].(string)
+		targets[name] = true
+		if o["type"] == "selector" && slices.Contains(o["outbounds"].([]any), any(preferred[name])) {
+			o["default"] = preferred[name]
+		}
+	}
+	route := c.Route
+	if !targets[route.Final] {
+		route.Final = "direct"
+	}
+	var rules []customRule
+	if hasClusterInbound(fresh) {
+		rules = append(rules, clusterDirectRule())
+	}
+	for _, rule := range route.Rules {
+		if len(rule.Inbound) == 0 && targets[rule.Outbound] {
+			rules = append(rules, rule)
+		}
+	}
+	route.Rules = rules
+	fresh["route"] = route
+	edited, err := json.Marshal(fresh)
+	if err != nil {
+		return nil, err
+	}
+	return CustomCandidate(next, edited)
+}

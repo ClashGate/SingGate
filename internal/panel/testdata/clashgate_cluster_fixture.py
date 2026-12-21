@@ -5,6 +5,7 @@ config fragments, introductions, sessions and the real add handler are intact.
 import json
 import os
 import time
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -16,6 +17,8 @@ import cg_cluster
 import cg_http_cluster
 
 routes = json.loads(os.environ["FIXTURE_ROUTES"])
+cert = os.path.join(os.environ["CLASHGATE_ROOT"], "local.pem")
+client_ctx = ssl.create_default_context(cafile=cert)
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
@@ -27,7 +30,7 @@ def loopback(base, path, data=None, timeout=15):
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(routes[base] + path, data=body)
     try:
-        resp = urllib.request.build_opener(NoRedirect).open(req, timeout=timeout)
+        resp = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=client_ctx)).open(req, timeout=timeout)
     except urllib.error.HTTPError as error:
         resp = error
     with resp:
@@ -45,5 +48,8 @@ cg_http.Panel.cfg = {
 }
 cg_http.Panel.sessions["fixture-user"] = {"csrf": "preview", "exp": time.time() + 3600}
 server = ThreadingHTTPServer(("127.0.0.1", 0), cg_http.Panel)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(cert, os.path.join(os.environ["CLASHGATE_ROOT"], "local.key"))
+server.socket = tls.wrap_socket(server.socket, server_side=True)
 print(server.server_port, flush=True)
 server.serve_forever()

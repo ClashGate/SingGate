@@ -29,11 +29,8 @@ func (s *Server) customView(st config.State) (customView, []byte, error) {
 	base := raw
 	if st.CustomActive() {
 		base = st.DefaultConfig
-	} else if cc := s.clusterCompileOptions(); cc.Inbound != nil || len(cc.Exits) > 0 {
-		// The editor cannot take ownership of a managed cluster relay.
-		return view, nil, config.ErrCustom
 	}
-	if !config.ManagedDefault(s.paths, st, base) {
+	if !config.ManagedDefault(s.paths, st, base, s.clusterCompileOptions()) {
 		return view, nil, config.ErrCustom
 	}
 	doc, e := config.EditorDocument(raw)
@@ -101,6 +98,9 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 	ports := make([]int, 0, len(st.Live))
 	for _, in := range st.Live {
 		ports = append(ports, in.Port)
+	}
+	if cc := s.clusterCompileOptions(); cc.Inbound != nil {
+		ports = append(ports, cc.Inbound.Port)
 	}
 	if _, e = s.ops.ReloadCore(s.paths, ports); e == nil {
 		if e = config.SaveState(s.paths, st); e == nil {

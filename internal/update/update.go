@@ -523,6 +523,8 @@ func UpdateSelf(p config.Paths, slug string) (SelfResult, error) {
 	}
 	if out, err := runQuiet(tmp, "version"); err != nil {
 		return res, fmt.Errorf("downloaded singgate does not run: %s", out)
+	} else if out != "SingGate v"+latest {
+		return res, fmt.Errorf("downloaded singgate version does not match v%s", latest)
 	}
 	if err := os.Rename(tmp, p.SelfBin); err != nil {
 		return res, err

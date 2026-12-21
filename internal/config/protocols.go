@@ -66,6 +66,7 @@ var (
 		"PASS":        true,
 		"COMPATIBLE":  true,
 		"GLOBAL":      true,
+		"CLUSTER-IN":  true,
 		"PROXY":       true,
 		"AUTO":        true,
 	}

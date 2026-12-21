@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.21" src="https://img.shields.io/badge/source-v0.21-1d6fe0" />
+  <img alt="Source: v0.22" src="https://img.shields.io/badge/source-v0.22-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -23,7 +23,7 @@
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
 - **Native subscription**: serves sing-box 1.14+ native `singbox.json` subscriptions with QR codes, plus per-node share links, outbound JSON and QR codes.
 - **Server and client routing**: route domains and IP prefixes to different exits in the panel; import external outbounds, HTTPS subscriptions and convert node formats.
-- **Multi-member cluster**: pair multiple SingGate servers or deploy new ones over SSH; includes one-click SSO panel login, remote upgrades, importing member nodes into your local subscription, shared cluster inbound & `<host>|Cluster` routing exits, and config sync.
+- **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Import compatible nodes or sync configuration within the same project.
 - **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the **Zashboard** runtime dashboard from Home.
 - **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
 

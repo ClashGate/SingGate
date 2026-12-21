@@ -57,6 +57,10 @@ export function ExitsPage({ converter, state, t, ingest, copy, copied }: Props) 
         <h2 className="font-bold text-lg">{converter ? t('节点转换') : t('服务端出站')}</h2>
         <p className="text-sm opacity-80">{converter ? t('转换结果可能包含凭证，请妥善保管。转换不会修改草稿。') :
           t('应用后写入服务端配置，默认直连，可在分流页修改。订阅仅在添加和手动刷新时读取。')}</p>
+        {!converter && state.route_targets?.filter(tag => tag.endsWith('|Cluster')).map(tag =>
+          <div key={tag} className="flex flex-wrap gap-2 text-sm">
+            <span>{t('已启用互联出站')}</span><code className="break-all">{tag}</code>
+          </div>)}
         <fieldset disabled={busy} className="space-y-3">
           {!converter && <>
             <div className="flex gap-2">

@@ -85,6 +85,16 @@ func TestAddExistingPanelBuildsNativeMesh(t *testing.T) {
 	if !strings.HasPrefix(sso, "https://ccc.example.net/cluster-login?token=") {
 		t.Fatal("invalid sign-in URL")
 	}
+	owner, _ := loginTestUser(t, c, pw)
+	_, ownerSSO := api(a, "aaa.example.net", "open", "https://ccc.example.net", "", 200)
+	visit := httptest.NewRequest(http.MethodGet, ownerSSO, nil)
+	visit.AddCookie(owner)
+	redirect := httptest.NewRecorder()
+	c.ServeHTTP(redirect, visit)
+	if len(redirect.Result().Cookies()) != 0 || redirect.Header().Get("Location") != "/" {
+		t.Fatal("SSO replaced the owner login")
+	}
+	var peerCookie *http.Cookie
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, sso, nil)
 		w := httptest.NewRecorder()
@@ -92,13 +102,44 @@ func TestAddExistingPanelBuildsNativeMesh(t *testing.T) {
 		if (i == 0) != (len(w.Result().Cookies()) == 1) {
 			t.Fatal("sign-in must be single use")
 		}
+		if i == 0 {
+			peerCookie = w.Result().Cookies()[0]
+		}
 	}
-	v, _ = api(a, "aaa.example.net", "leave", "https://ccc.example.net", "", 200)
+	if _, err := a.meshPair(context.Background(), "https://ccc.example.net", pw, "", ""); !errors.Is(err, errMeshAlready) {
+		t.Fatal("duplicate add was not rejected")
+	}
+	v, _ = api(a, "aaa.example.net", "remove", "https://ccc.example.net", "", 200)
 	if findMember(v, "https://ccc.example.net") != nil || len(a.clusterCompileOptions().Users) != 2 {
 		t.Fatal("removed link credentials still active")
 	}
-	if st, _ := c.clusterStatus(); findMember(st, "https://aaa.example.net") != nil {
-		t.Fatal("orphan remote link")
+	for _, s := range []*Server{a, b, d} {
+		if len(s.clusterCompileOptions().Users) != 2 {
+			t.Fatal("other members did not forget removed panel")
+		}
+	}
+	if len(c.clusterCompileOptions().Users) != 0 {
+		t.Fatal("removed member still linked")
+	}
+	for cookie, want := range map[*http.Cookie]bool{owner: true, peerCookie: false} {
+		r := httptest.NewRequest("GET", "https://ccc.example.net/", nil)
+		r.AddCookie(cookie)
+		if _, _, ok := c.currentSession(nil, r); ok != want {
+			t.Fatal("wrong session lifetime after expulsion")
+		}
+	}
+	v, _ = api(a, "aaa.example.net", "add", "https://ccc.example.net", pw, 200)
+	if v.PendingMesh != 0 || len(c.clusterCompileOptions().Users) != 3 {
+		t.Fatal("removed panel could not rejoin")
+	}
+	v, _ = api(b, "bbb.example.net", "leave-all", "", "", 200)
+	if len(v.Members) != 0 {
+		t.Fatal("voluntary leave retained members")
+	}
+	for _, s := range []*Server{a, c, d} {
+		if len(s.clusterCompileOptions().Users) != 2 {
+			t.Fatal("leave broke unrelated links")
+		}
 	}
 }
 
@@ -118,6 +159,7 @@ func TestExistingPanelRollsBackBothEndsOnLocalCoreFailure(t *testing.T) {
 	}
 	a, _ := add("left.example.net")
 	b, pw := add("right.example.net")
+	reload := a.ops.ReloadCore
 	a.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("test reload failure") }
 	if _, err := a.meshPair(context.Background(), "https://right.example.net", pw, "", ""); err == nil {
 		t.Fatal("accepted failed core")
@@ -126,5 +168,101 @@ func TestExistingPanelRollsBackBothEndsOnLocalCoreFailure(t *testing.T) {
 		if v, e := s.clusterStatus(); e != nil || len(v.Members) != 0 {
 			t.Fatalf("left side-effects: %+v %v", v, e)
 		}
+	}
+	a.ops.ReloadCore = reload
+	ctx := context.Background()
+	if _, err := a.meshPair(ctx, "https://right.example.net", pw, "", ""); err != nil {
+		t.Fatal("retry after rollback", err)
+	}
+	delete(peers, "right.example.net")
+	if a.meshSync(ctx) == 0 || len(a.clusterCompileOptions().Users) != 1 {
+		t.Fatal("temporary failure evicted member")
+	}
+	if pending, err := a.leaveMesh(ctx, nil); err != nil || pending != 1 {
+		t.Fatal("expected offline departure warning", err)
+	}
+	peers["right.example.net"] = b
+	if b.meshSync(ctx) != 0 || len(b.clusterCompileOptions().Users) != 0 {
+		t.Fatal("failed to reconcile departure")
+	}
+}
+
+func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
+	a, pa, _, _ := setupTestServer(t)
+	b, pb, pw, sub := setupTestServer(t)
+	ctx := context.Background()
+	peers := localPeers{"one.example.net": a, "two.example.net": b}
+	for host, s := range peers {
+		st, _ := config.LoadState(s.paths)
+		st.Settings.Domain, st.Settings.PanelPort = host, 443
+		if s == a {
+			st.Settings.AutoUpdate = true
+			st.Live[0].Name = "New"
+			st.Live[0].Port = 28443
+			st.Inbounds = config.CloneInbounds(st.Live)
+		} else {
+			st.Settings.ClashAPIPort = 28443
+		}
+		if err := config.SaveState(s.paths, st); err != nil {
+			t.Fatal(err)
+		}
+		s.httpsMode = true
+		s.cluster.transport = peers
+	}
+	auth, _ := config.LoadPanelAuth(pa)
+	auth.PasswordHash, _ = config.HashPassword("new-sync-password")
+	if err := config.SavePanelAuth(pa, auth); err != nil {
+		t.Fatal(err)
+	}
+	origin := "https://two.example.net"
+	if _, err := a.meshPair(ctx, origin, pw, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := config.LoadState(pa)
+	view, _, err := a.customView(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := strings.Replace(view.Document, `"level": "warn"`, `"level": "error"`, 1)
+	if err = a.switchCustom(view.Revision, false, []byte(edit)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.syncConfigToPeer(ctx, origin, "wrong"); !errors.Is(err, errMeshPassword) {
+		t.Fatal("missing wrong-password error", err)
+	}
+	before, _ := os.ReadFile(pb.ConfigJSON)
+	reload := b.ops.ReloadCore
+	b.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("reload") }
+	if _, err = a.syncConfigToPeer(ctx, origin, pw); err == nil {
+		t.Fatal("failed reload accepted")
+	}
+	after, _ := os.ReadFile(pb.ConfigJSON)
+	if !bytes.Equal(before, after) {
+		t.Fatal("partial sync persisted")
+	}
+	b.ops.ReloadCore = reload
+	changes, err := a.syncConfigToPeer(ctx, origin, pw)
+	if err != nil || len(changes) != 1 {
+		t.Fatal("missing port adjustment", changes, err)
+	}
+	st, _ = config.LoadState(pb)
+	updated, _ := config.LoadPanelAuth(pb)
+	if !config.VerifyPassword("new-sync-password", updated.PasswordHash) || updated.SubToken != sub || st.Live[0].Name != "New" || st.Live[0].Port == 28443 || !st.Settings.AutoUpdate || st.Settings.Domain != "two.example.net" {
+		t.Fatal("sync scope")
+	}
+	v, _, err := b.customView(st)
+	if err != nil || !v.Active || !strings.Contains(v.Document, `"level": "error"`) || !strings.Contains(v.Document, "one.example.net|Cluster") || strings.Contains(v.Document, "two.example.net|Cluster") {
+		t.Fatal("custom baseline did not preserve local exits", err)
+	}
+	if _, err = b.leaveMesh(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = config.LoadState(pb)
+	v, _, err = b.customView(st)
+	if err != nil || !v.Active || !strings.Contains(v.Document, `"level": "error"`) || strings.Contains(v.Document, "cluster-in") {
+		t.Fatal("custom mode lost after leave", err)
+	}
+	if err = b.switchCustom(v.Revision, true, nil); err != nil {
+		t.Fatal(err)
 	}
 }

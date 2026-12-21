@@ -221,6 +221,7 @@ export interface ClusterView {
 
 export interface ApiResult {
   cluster?: ClusterView
+  port_changes?: string[]
   invitation?: string
   url?: string
   custom?: { active: boolean; revision: string; document: string }

@@ -262,7 +262,7 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if bInv.Nodes == nil || len(*bInv.Nodes) == 0 {
 		t.Fatal("missing B live nodes")
 	}
-	callA(map[string]any{"action": "import-node", "origin": originB, "node": (*bInv.Nodes)[0]}, 200)
+	callA(map[string]any{"action": "import-node", "origin": originB, "node_name": (*bInv.Nodes)[0].Name}, 200)
 	authA, _ := config.LoadPanelAuth(a.paths)
 	subReq := httptest.NewRequest("GET", originA+"/sub/"+authA.SubToken+"/singbox.json", nil)
 	subW := httptest.NewRecorder()
@@ -286,6 +286,16 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if !strings.Contains(subW.Body.String(), "b.example.org-"+(*bInv.Nodes)[0].Name) {
 		t.Fatal("refresh changed the imported tag")
 	}
+	currentB.Live[0].Name = "Renamed"
+	if err := config.SaveState(b.paths, currentB); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshImportedNodes(context.Background())
+	renamed, _ := config.LoadState(a.paths)
+	if len(renamed.ImportedNodes) != 1 || renamed.ImportedNodes[0].NodeName != "Renamed" || !strings.HasPrefix(renamed.ImportedNodes[0].Tag, "b.example.org-Hysteria2") {
+		t.Fatal("applied rename broke subscription identity")
+	}
+	currentB.Live[0].Name = "Hysteria2"
 	delete(peers, "b.example.org")
 	a.refreshImportedNodes(context.Background())
 	stAfterOffline, _ := config.LoadState(a.paths)
@@ -307,7 +317,7 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if err := config.SaveState(b.paths, currentB); err != nil {
 		t.Fatal(err)
 	}
-	callA(map[string]any{"action": "import-node", "origin": originB, "node": (*bInv.Nodes)[0]}, 200)
+	callA(map[string]any{"action": "import-node", "origin": originB, "node_name": (*bInv.Nodes)[0].Name}, 200)
 
 	// 3.5 Sync relay mesh A -> B and verify <host>|Cluster exit + cluster-in inbound
 	relayRes := callA(map[string]any{"action": "sync-relay", "origin": originB}, 200)
@@ -324,7 +334,8 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	}
 
 	// 3.6 Sync config A -> B (portable inbounds/sources/routing without overwriting B domain)
-	callA(map[string]any{"action": "sync-config", "origin": originB}, 200)
+	callA(map[string]any{"action": "sync-config", "origin": originB, "password": "bad"}, 400)
+	callA(map[string]any{"action": "sync-config", "origin": originB, "password": "AdminPass1234!"}, 200)
 	stB, _ := config.LoadState(b.paths)
 	if stB.Settings.Domain != "b.example.org" {
 		t.Fatal("sync-config overwrote target domain")

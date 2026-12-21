@@ -192,7 +192,10 @@ func (s *Server) peersLocked() ([]peerRecord, error) {
 }
 
 func (s *Server) savePeersLocked(members []peerRecord) error {
-	store, _ := s.readPeerStoreLocked()
+	store, err := s.readPeerStoreLocked()
+	if err != nil {
+		return err
+	}
 	store.Members = members
 	return s.savePeerStoreLocked(store)
 }
@@ -382,8 +385,6 @@ func (s *Server) peerActionMsg(ctx context.Context, action, token string, msg pe
 		return s.triggerLocalUpgrade(token)
 	case "relay":
 		return s.serveLocalRelay(token)
-	case "sync-config":
-		return s.applyIncomingSync(token, msg.Sync)
 	case "redeem", "confirm":
 		return s.pair(ctx, action, token, msg.Key)
 	}
@@ -432,7 +433,17 @@ func (s *Server) handlePeer(w http.ResponseWriter, r *http.Request) {
 	msg, e := parsePeerLimit(r.Body, limit)
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if s.httpsMode && r.TLS != nil && ok && e == nil && r.URL.RawQuery == "" {
-		reply, err := s.peerActionMsg(r.Context(), action, token, msg)
+		var reply peerMessage
+		var err error
+		if action == "sync-config" {
+			reply, err = s.applyIncomingSync(token, msg.Sync, config.LoginBucket(r.RemoteAddr))
+			if err == errMeshPassword {
+				s.writeJSON(w, r, 401, peerMessage{})
+				return
+			}
+		} else {
+			reply, err = s.peerActionMsg(r.Context(), action, token, msg)
+		}
 		if err == errIncompatible {
 			s.writeJSON(w, r, 422, peerMessage{})
 			return
@@ -453,6 +464,7 @@ func (s *Server) handleClusterLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusFound)
 		return
 	}
+	existingToken, existing, signedIn := s.currentSession(nil, r)
 	c := &s.cluster
 	c.Lock()
 	c.purgeSSOLocked("")
@@ -460,10 +472,18 @@ func (s *Server) handleClusterLogin(w http.ResponseWriter, r *http.Request) {
 	delete(c.ssoTokens, tok)
 	members, e := s.peersLocked()
 	stillPaired := ok && e == nil && findPeerIndex(members, entry.origin) >= 0
-	c.Unlock()
+	defer c.Unlock()
 	if !stillPaired {
 		http.Redirect(w, r, "/login", http.StatusFound)
 		return
+	}
+	// Redeem the ticket once, but never replace a password login with peer scope.
+	if signedIn && existing.PeerOrigin == "" {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	if signedIn {
+		s.sessions.Delete(existingToken)
 	}
 	sessTok, _ := s.sessions.CreatePeerSession(entry.origin)
 	http.SetCookie(w, s.sessionCookie(sessTok, int(config.SessionTTL.Seconds())))
@@ -589,15 +609,7 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	target := members[idx]
 	if target.Instance != "" {
 		c.Unlock()
-		if e = s.meshApply(target, nil, true); e != nil {
-			return e
-		}
-		if id, e := s.meshIdentity(); e == nil {
-			notify, cancel := context.WithTimeout(ctx, 8*time.Second)
-			defer cancel()
-			_, _ = s.meshHTTP(notify, target.Origin, "leave", meshFields(id, target))
-		}
-		return nil
+		return errPeer // mesh links must go through commitMesh
 	}
 	next := append(members[:idx:idx], members[idx+1:]...)
 	e = s.savePeersLocked(next)
@@ -616,19 +628,14 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	return nil
 }
 
-func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	if strings.HasPrefix(sess.PeerOrigin, bridgePrefix) {
-		s.writeJSON(w, r, http.StatusForbidden, map[string]any{"ok": false, "code": CodePeerFailed})
-		return
-	}
+func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	fail := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodePeerFailed}) }
 	var req struct {
-		Action     string       `json:"action"`
-		Origin     string       `json:"origin"`
-		Invitation string       `json:"invitation"`
-		Password   string       `json:"password"`
-		NodeName   string       `json:"node_name"`
-		Node       *nodeSummary `json:"node"`
+		Action     string `json:"action"`
+		Origin     string `json:"origin"`
+		Invitation string `json:"invitation"`
+		Password   string `json:"password"`
+		NodeName   string `json:"node_name"`
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768))
 	d.DisallowUnknownFields()
@@ -640,10 +647,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	var err error
 	var view clusterView
 	pendingMesh := 0
-	if (req.Action == "add" || req.Action == "mesh-sync") && sess.PeerOrigin != "" {
-		fail()
-		return
-	}
+	var changes []string
 	switch req.Action {
 	case "add":
 		if req.Password == "" || len(req.Password) > 2048 {
@@ -671,7 +675,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	case "inventory":
 		view, err = s.readInventory(r.Context(), req.Origin)
 	case "import-node":
-		err = s.importMemberNode(req.Origin, req.Node)
+		err = s.importMemberNode(r.Context(), req.Origin, req.NodeName)
 	case "unimport-node":
 		err = s.unimportMemberNode(req.Origin, req.NodeName)
 	case "open":
@@ -681,10 +685,12 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	case "sync-relay":
 		view, err = s.syncPeerRelay(r.Context(), req.Origin)
 	case "sync-config":
-		err = s.syncConfigToPeer(r.Context(), req.Origin)
+		changes, err = s.syncConfigToPeer(r.Context(), req.Origin, req.Password)
 	case "check":
 		view, err = s.checkPeer(r.Context(), req.Origin)
-	case "leave", "remove", "cancel":
+	case "leave-all", "leave", "remove":
+		pendingMesh, err = s.disconnectMesh(r.Context(), req.Action, req.Origin)
+	case "cancel":
 		err = s.detach(r.Context(), req.Action, req.Origin)
 	default:
 		fail()
@@ -698,6 +704,9 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		if errors.Is(err, errMeshPassword) {
 			code = CodeInvalidCredentials
 		}
+		if errors.Is(err, errMeshAlready) {
+			code = CodeMeshAlready
+		}
 		if errors.Is(err, errMeshVersion) {
 			code = CodeMeshVersion
 		}
@@ -706,6 +715,9 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	}
 	view.PendingMesh = pendingMesh
 	resp := map[string]any{"ok": true, "cluster": view, "invitation": invite}
+	if len(changes) > 0 {
+		resp["port_changes"] = changes
+	}
 	if openURL != "" {
 		resp["url"] = openURL
 	}

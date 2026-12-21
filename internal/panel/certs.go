@@ -153,7 +153,7 @@ func (s *Server) applyCFTokenOnly(tok string) (bool, string, string) {
 	candSettings := st.Settings
 	candSettings.CFToken = tok
 
-	compiled, err := config.CompileRoutedServer(s.paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
+	compiled, err := CompileLiveServer(s.paths, st, candSettings)
 	if err != nil {
 		return false, CodeInternalError, err.Error()
 	}
@@ -347,7 +347,7 @@ func (s *Server) applyManualModeSwitch() (bool, string, string) {
 	candSettings := st.Settings
 	candSettings.CertMode = config.CertModeManual
 
-	compiled, err := config.CompileRoutedServer(s.paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
+	compiled, err := CompileLiveServer(s.paths, st, candSettings)
 	if err != nil {
 		return false, CodeInternalError, err.Error()
 	}
@@ -409,7 +409,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		candSettings.CFToken = cfToken
 	}
 
-	compiled, err := config.CompileRoutedServer(s.paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
+	compiled, err := CompileLiveServer(s.paths, st, candSettings)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
@@ -693,7 +693,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		candSettings.CFToken = cfToken
 	}
 
-	probeCfg, err := config.CompileRoutedServer(s.paths, candSettings, st.Live, st.LiveSources, st.LiveRouting)
+	probeCfg, err := CompileLiveServer(s.paths, st, candSettings)
 	if err != nil {
 		rollback()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
@@ -802,7 +802,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	cur.PendingSubToken = ""
 	auth.SubToken = config.TokenHex(24)
 
-	finalCfg, err := config.CompileRoutedServer(s.paths, cur.Settings, cur.Live, cur.LiveSources, cur.LiveRouting)
+	finalCfg, err := CompileLiveServer(s.paths, cur, cur.Settings)
 	if err != nil {
 		s.stateMu.Unlock()
 		rollback()
@@ -852,7 +852,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	if clientRaw, err := config.CompileRoutedClient(cur.Settings, cur.Live, cur.LiveClientRouting); err == nil {
+	if clientRaw, err := config.CompileRoutedClient(cur.Settings, cur.Live, cur.LiveClientRouting, cur.ImportedNodes...); err == nil {
 		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
 	}

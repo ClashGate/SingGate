@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -46,6 +47,7 @@ func upgradeToken(sender, receiver string) string {
 }
 
 type nodeSummary struct {
+	Key          string              `json:"key,omitempty"`
 	Incompatible bool                `json:"incompatible,omitempty"`
 	Name         string              `json:"name"`
 	Protocol     config.ProtocolKind `json:"protocol"`
@@ -64,7 +66,7 @@ type importedNodeView struct {
 
 func (n nodeSummary) valid() bool {
 	if n.Incompatible {
-		return bridgeViewName(n.Name) && len(n.Protocol) > 0 && len(n.Protocol) <= 48 && len(n.Outbounds) == 0
+		return meshViewName(n.Name) && len(n.Protocol) > 0 && len(n.Protocol) <= 48 && len(n.Outbounds) == 0
 	}
 	if !config.NodeNameRe.MatchString(n.Name) || !config.IsSupportedProtocol(n.Protocol) {
 		return false
@@ -104,7 +106,7 @@ func (s *Server) inventoryAllowed(token string) bool {
 	}
 	allowed := false
 	for _, p := range members {
-		if config.ConstantTimeEqual(token, inventoryToken(p.IncomingHash, digestKey(p.Outgoing))) && p.ShareInventory {
+		if p.Product != "clashgate" && config.ConstantTimeEqual(token, inventoryToken(p.IncomingHash, digestKey(p.Outgoing))) && p.ShareInventory {
 			allowed = true
 		}
 	}
@@ -124,6 +126,7 @@ func (s *Server) localInventory(token string) (peerMessage, error) {
 	list := make([]nodeSummary, 0, len(st.Live))
 	for _, node := range st.Live {
 		summary := nodeSummary{
+			Key:       node.ID,
 			Name:      node.Name,
 			Protocol:  node.Kind,
 			Status:    "unknown",
@@ -161,7 +164,7 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	if e != nil || idx < 0 {
 		return clusterView{}, errPeer
 	}
-	reply, e := s.refreshPeerSnapshot(ctx, target)
+	reply, e := s.refreshPeerSnapshot(ctx, target, "")
 	result := "unreachable"
 	if errors.Is(e, errDenied) {
 		result = "denied"
@@ -199,7 +202,7 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 
 // Serialize snapshot fetch and reconciliation so concurrent refreshes cannot
 // apply older credentials after newer ones. Do not hold a state lock over I/O.
-func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord) (peerMessage, error) {
+func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord, add string) (peerMessage, error) {
 	s.inventorySyncMu.Lock()
 	defer s.inventorySyncMu.Unlock()
 	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
@@ -216,7 +219,7 @@ func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord) (pe
 	if reply.Nodes == nil {
 		return peerMessage{}, errIncompatible
 	}
-	if err := s.reconcileImportedNodes(target, *reply.Nodes); err != nil {
+	if err := s.reconcileImportedNodes(target, *reply.Nodes, add); err != nil {
 		return peerMessage{}, err
 	}
 	return reply, nil
@@ -224,11 +227,18 @@ func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord) (pe
 
 // Only a successful, unambiguous snapshot can remove an imported node. We
 // leave entries with an unsupported/incomplete outbound unchanged.
-func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary) error {
+func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, add string) error {
 	byName := make(map[string]nodeSummary, len(nodes))
+	byKey := make(map[string]nodeSummary, len(nodes))
 	for _, n := range nodes {
 		if _, exists := byName[n.Name]; exists || !n.valid() {
 			return errIncompatible
+		}
+		if n.Key != "" {
+			if _, ok := byKey[n.Key]; ok || len(n.Key) > 256 {
+				return errIncompatible
+			}
+			byKey[n.Key] = n
 		}
 		byName[n.Name] = n
 	}
@@ -245,14 +255,34 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary) 
 	if err != nil {
 		return err
 	}
+	if add != "" {
+		n, ok := byName[add]
+		if !ok || n.Incompatible || len(n.Outbounds) == 0 {
+			return errIncompatible
+		}
+	}
 	kept := make([]config.ImportedNode, 0, len(st.ImportedNodes))
 	changed := false
 	for _, entry := range st.ImportedNodes {
 		if entry.Origin == target.Origin {
 			node, present := byName[entry.NodeName]
+			if entry.NodeKey != "" {
+				node, present = byKey[entry.NodeKey]
+			}
+			if present && (entry.NodeName != node.Name || entry.NodeKey != node.Key) {
+				entry.NodeName, entry.NodeKey = node.Name, node.Key
+				changed = true
+			}
 			if !present {
 				changed = true
 				continue
+			}
+			if entry.NodeName == add {
+				add = ""
+				if node.Protocol != entry.Protocol {
+					entry.Protocol = node.Protocol
+					changed = true
+				}
 			}
 			if node.Protocol == entry.Protocol && len(node.Outbounds) > 0 &&
 				(!reflect.DeepEqual(entry.Outbounds, node.Outbounds) || entry.ShareURI != node.ShareURI) {
@@ -262,14 +292,36 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary) 
 		}
 		kept = append(kept, entry)
 	}
+	if add != "" {
+		if len(kept) >= maxImportedNodes {
+			return errPeer
+		}
+		n := byName[add]
+		tag := makeImportedTag(target.Origin, n.Name)
+		used := map[string]bool{}
+		for _, node := range append(config.CloneInbounds(st.Live), st.Inbounds...) {
+			for _, o := range config.BuildClientOutbounds(node, st.Settings) {
+				name, _ := o["tag"].(string)
+				used[name] = true
+			}
+		}
+		for _, entry := range kept {
+			used[entry.Tag] = true
+			if len(entry.Outbounds) > 1 {
+				used[entry.Tag+"-1"] = true
+			}
+		}
+		if used[tag] || used[tag+"-1"] {
+			tag += "-" + digestKey(target.Origin + "\n" + add)[:10]
+		}
+		kept = append(kept, config.ImportedNode{Origin: target.Origin, NodeKey: n.Key, NodeName: add, Tag: tag, Protocol: n.Protocol, ShareURI: n.ShareURI, Outbounds: n.Outbounds})
+		changed = true
+	}
 	if !changed {
 		return nil
 	}
 	st.ImportedNodes = kept
-	if _, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, kept...); err != nil {
-		return err
-	}
-	return config.SaveState(s.paths, st)
+	return s.saveImports(st, true)
 }
 
 func (s *Server) refreshImportedNodes(ctx context.Context) {
@@ -293,7 +345,7 @@ func (s *Server) refreshImportedNodes(ctx context.Context) {
 		}
 		if origins[target.Origin] {
 			request, cancel := context.WithTimeout(ctx, 12*time.Second)
-			_, _ = s.refreshPeerSnapshot(request, target)
+			_, _ = s.refreshPeerSnapshot(request, target, "")
 			cancel()
 		}
 	}
@@ -348,52 +400,45 @@ func (s *Server) importedViews() []importedNodeView {
 	return out
 }
 
-func (s *Server) importMemberNode(origin string, node *nodeSummary) error {
-	if node == nil || !node.valid() || len(node.Outbounds) == 0 {
+// Import only from a fresh authorized snapshot. The browser selects a name,
+// never a credential or a native outbound object.
+func (s *Server) importMemberNode(ctx context.Context, origin, name string) error {
+	if name == "" {
 		return errPeer
 	}
 	s.cluster.Lock()
-	members, e := s.peersLocked()
-	idx := resolvePeerIndex(members, origin)
-	var canonical string
-	if e == nil && idx >= 0 {
-		canonical = members[idx].Origin
-	}
+	peers, err := s.peersLocked()
 	s.cluster.Unlock()
-	if e != nil || idx < 0 {
+	i := resolvePeerIndex(peers, origin)
+	if err != nil || i < 0 {
 		return errPeer
 	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	_, err = s.refreshPeerSnapshot(ctx, peers[i], name)
+	return err
+}
 
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	st, err := config.LoadState(s.paths)
+func (s *Server) saveImports(st config.State, validate bool) error {
+	raw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
-		return errPeer
+		return err
 	}
-	tag := makeImportedTag(canonical, node.Name)
-	entry := config.ImportedNode{
-		Origin:    canonical,
-		NodeName:  node.Name,
-		Tag:       tag,
-		Protocol:  node.Protocol,
-		ShareURI:  node.ShareURI,
-		Outbounds: node.Outbounds,
-	}
-	updated := false
-	for i, existing := range st.ImportedNodes {
-		if existing.Origin == canonical && existing.NodeName == node.Name {
-			st.ImportedNodes[i] = entry
-			updated = true
-			break
+	if validate {
+		tmp := s.paths.ConfigJSON + ".import-check"
+		if err = config.AtomicWrite(tmp, raw, 0600); err != nil {
+			return err
+		}
+		defer os.Remove(tmp)
+		if _, err = s.ops.ValidateConfig(s.paths, tmp); err != nil {
+			return errIncompatible
 		}
 	}
-	if !updated {
-		if len(st.ImportedNodes) >= maxImportedNodes {
-			return errPeer
-		}
-		st.ImportedNodes = append(st.ImportedNodes, entry)
+	if err = config.SaveState(s.paths, st); err != nil {
+		return err
 	}
-	return config.SaveState(s.paths, st)
+	s.saveClientCopy(raw)
+	return nil
 }
 
 func (s *Server) unimportMemberNode(origin, nodeName string) error {
@@ -415,7 +460,7 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 		kept = append(kept, n)
 	}
 	st.ImportedNodes = kept
-	return config.SaveState(s.paths, st)
+	return s.saveImports(st, false)
 }
 
 func (s *Server) pruneImportedNodes(origin string) {
@@ -439,6 +484,6 @@ func (s *Server) pruneImportedNodes(origin string) {
 	}
 	if changed {
 		st.ImportedNodes = kept
-		_ = config.SaveState(s.paths, st)
+		_ = s.saveImports(st, false)
 	}
 }

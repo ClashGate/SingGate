@@ -4,7 +4,8 @@ package panel
 // Every code listed in AllMessageCodes MUST have both zh and en entries in web/src/lib/i18n.ts
 // (verified by web/scripts/check-i18n.mjs and Go tests).
 const (
-	CodeMeshVersion        = "MESH_VERSION"
+	CodeMeshVersion        = "mesh_version"
+	CodeMeshAlready        = "mesh_already"
 	CodeOK                 = "ok"
 	CodeBadRequest         = "bad_request"
 	CodeBodyTooLarge       = "body_too_large"
@@ -131,6 +132,8 @@ var AllMessageCodes = []string{
 	CodePasswordMismatch,
 	CodePasswordChanged,
 	CodePeerFailed,
+	CodeMeshAlready,
+	CodeMeshVersion,
 	CodeCustomInvalid, CodeCustomRestore, CodeCustomLocked,
 	CodeInvalidRouting,
 	CodeInvalidImport,

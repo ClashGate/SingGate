@@ -60,7 +60,7 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
       </div>
       <p className="text-sm">{t('仅修改日志级别（warn、error、fatal）、时间戳、选择器默认成员及路由。支持已有出站、精确域名、域名后缀、IP 网段和内联规则集。')}</p>
       <p className="text-sm opacity-80">{t('凭证由系统保管。请勿粘贴密钥或更改监听、文件路径和远程资源。退出后恢复原始配置，未提交的编辑不会保存。')}</p>
-      <p className="text-sm opacity-80">{t('使用集群中转的面板暂不能进入自定义模式。')}</p>
+      <p className="text-sm opacity-80">{t('集群入站的首条直连规则由系统维护，请勿改动。')}</p>
       {state.pending_count > 0 && <p role="alert">{t('请先应用或丢弃现有草稿。')}</p>}
       {view && <textarea aria-label="config.json" className="sg-input w-full font-mono text-xs leading-5 p-4"
         rows={23} wrap="off" spellCheck={false} autoComplete="off" autoCapitalize="off"

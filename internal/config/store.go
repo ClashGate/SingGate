@@ -214,8 +214,12 @@ func ComputePending(st State) []PendingItem {
 			continue
 		}
 		if !InboundEqual(old, n) {
+			op := "edit"
+			if old.Password != n.Password || old.UUID != n.UUID || old.PSK != n.PSK || old.InnerPassword != n.InnerPassword || old.Username != n.Username {
+				op = "reset-password"
+			}
 			items = append(items, PendingItem{
-				Op:   "reset-password",
+				Op:   op,
 				Kind: string(n.Kind),
 				Name: n.Name,
 				Port: n.Port,

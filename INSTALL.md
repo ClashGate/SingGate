@@ -24,6 +24,6 @@ bash ./install.sh --lang en --binary "$PWD/singgate"
 systemctl is-active singgate-core.service singgate.service
 ```
 
-The installer writes both units itself. Do not install the reference copies separately. Check HTTPS login and cloud firewall access. On two owned public HTTPS panels, verify both addresses and pair privately in Cluster administration. Refresh Member nodes on each. New pairs share names, protocols and listener status only. Keep names free of secrets. For existing pairs choose Share local inventory on each panel whose list should be visible. Revoke inventory access locally to stop further reads.
+The installer writes both units itself. Do not install the reference copies separately. Check HTTPS login and cloud firewall access. To connect a trusted panel, use **Cluster → Add an existing panel** on either side. Enter the other panel's HTTPS origin and password once. Both machines need inbound access to the panel and cluster listener ports. Members can open each other's panels without a second login. Shared inventories can include usable node credentials. Revoke inventory access to stop new reads. Same-project configuration sync requires the destination password and replaces it with the source password. Cross-project members are skipped.
 
 To rebuild from source with the project Go and Node toolchains, run `(cd web && npm ci && npm run build) && bash scripts/package.sh` from the repository root. Generate SHA256SUMS inside dist with `sha256sum singgate-linux-{amd64,arm64}.tar.gz > SHA256SUMS`.

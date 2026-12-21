@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { postApi } from '../lib/api'
-import type { ClusterMemberView, ClusterNodeSummary, ClusterView } from '../lib/types'
+import { fetchState, postApi } from '../lib/api'
+import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
 
 type Action =
   | 'grant-inventory'
@@ -16,6 +16,7 @@ type Action =
   | 'mesh-sync'
   | 'check'
   | 'remove'
+  | 'leave-all'
   | 'leave'
   | 'status'
 
@@ -25,11 +26,12 @@ interface MemberSnapshot {
   nodes?: ClusterMemberView['nodes']
 }
 
-export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => string }) {
+export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: ClientState) => void; t: (key: string) => string }) {
   const [view, setView] = useState<ClusterView>()
   const [snapshots, setSnapshots] = useState<Record<string, MemberSnapshot>>({})
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
+  const [syncPassword, setSyncPassword] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,8 +49,8 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
     return () => { current = false }
   }, [csrf])
 
-  async function run(action: Action, targetOrigin = '', extra?: { node?: ClusterNodeSummary; node_name?: string }) {
-    const target = targetOrigin || origin.trim()
+  async function run(action: Action, targetOrigin = '', extra?: { node_name?: string }) {
+    const target = action === 'add' ? origin.trim() : targetOrigin
     const loginWindow = action === 'open' ? window.open('', '_blank') : null
     if (loginWindow) loginWindow.opener = null
     let opening = false
@@ -66,24 +68,28 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
       })
     }
     setConfirm(undefined)
+    setSyncPassword('')
     setFailed(false)
     setError('')
     try {
       const response = await postApi('/api/cluster', {
         action,
         origin: target,
-        password: action === 'add' ? code : undefined,
-        node: extra?.node,
+        password: action === 'add' ? code : action === 'sync-config' ? syncPassword : undefined,
         node_name: extra?.node_name,
-      }, csrf, action === 'add' || action === 'mesh-sync' ? 110000 : 20000)
+      }, csrf, action === 'add' || action === 'mesh-sync' ? 125000 : 65000)
       if (!response.ok || !response.cluster) {
         if (response.code === 'invalid_credentials') setError(t('对方面板密码错误'))
+        if (response.code === 'mesh_already') setError(t('该面板已加入集群。'))
         if (response.code === 'mesh_version') setError(t('请将对方升级到 SingGate 0.21 或 ClashGate test 1.68 及以上。'))
         setFailed(true)
         return
       }
       const cluster = response.cluster
       setView(cluster)
+      if (['add', 'remove', 'leave', 'leave-all', 'mesh-sync', 'sync-relay'].includes(action)) {
+        void fetchState().then(ingest).catch(() => {})
+      }
       setSnapshots(prev => {
         const next: Record<string, MemberSnapshot> = {}
         for (const m of cluster.members) {
@@ -105,7 +111,9 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
         setNotice(t('已建立双向互联并加入服务端出站。'))
       }
       if (action === 'mesh-sync') setNotice(t('已检查集群成员。'))
-      if (cluster.pending_mesh) setNotice(t('部分成员未能自动互联，恢复在线后可点「检查集群」重试。'))
+      if (cluster.pending_mesh) setNotice(action === 'remove' || action === 'leave-all'
+        ? t('本机已断开。部分成员未收到通知，恢复在线后请检查集群。')
+        : t('部分成员未能自动互联，恢复在线后可点「检查集群」重试。'))
       if (action === 'open' && response.url) {
         opening = true
         if (loginWindow && !loginWindow.closed) loginWindow.location.replace(response.url)
@@ -118,13 +126,13 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
         setNotice(t('已同步成员互联出站，可在服务端分流中选择使用。'))
       }
       if (action === 'sync-config') {
-        setNotice(t('配置已同步到成员并生效。'))
+        setNotice([t('配置已同步到成员并生效。'), ...(response.port_changes?.length ? [t('已自动调整冲突端口'), ...response.port_changes] : [])].join(' · '))
       }
     } catch {
       setFailed(true)
     } finally {
       if (loginWindow && !opening && !loginWindow.closed) loginWindow.close()
-      setCode('')
+      if (action === 'add') setCode('')
       setBusy(false)
     }
   }
@@ -217,6 +225,9 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
           <div className="flex gap-2 flex-wrap">
             <button type="submit" className="sg-btn-primary" disabled={!origin.trim() || !code}>{t('添加面板到集群')}</button>
             {members.some(m => m.product) && <button type="button" className="sg-btn-secondary" onClick={() => run('mesh-sync')}>{t('检查集群')}</button>}
+            {members.length > 0 && <button type="button" className="sg-btn-secondary" onClick={() => {
+              if (window.confirm(t('退出集群并断开本机与所有成员的互联？'))) void run('leave-all')
+            }}>{t('退出集群')}</button>}
           </div>
         </form>
 
@@ -368,7 +379,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                               <button
                                 type="button"
                                 className="sg-btn-primary sg-btn-sm"
-                                onClick={() => run('import-node', member.origin, { node })}
+                                onClick={() => run('import-node', member.origin, { node_name: node.name })}
                               >
                                 {t('加入订阅')}
                               </button>
@@ -389,7 +400,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 </p>
               )}
               <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('移除仅撤销本机授权。退出会同时尝试通知对方。若对方离线，请在对方恢复后手动移除。')}
+                {t('移除成员会通知全群断开与该成员的互联。')}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="sg-btn-primary" onClick={() => run('check', member.origin)}>
@@ -401,7 +412,7 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 {member.product !== 'clashgate' && <button
                   type="button"
                   className="sg-btn-secondary"
-                  onClick={() => setConfirm({ action: 'sync-config', target: member.origin })}
+                  onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
                 >
                   {t('同步配置到此成员')}
                 </button>}
@@ -412,19 +423,12 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
                 >
                   {t('远程升级')}
                 </button>}
-                {!member.product && <button
-                  type="button"
-                  className="sg-btn-secondary"
-                  onClick={() => setConfirm({ action: 'remove', target: member.origin })}
-                >
-                  {t('本机移除')}
-                </button>}
                 <button
                   type="button"
                   className="sg-btn-secondary"
-                  onClick={() => setConfirm({ action: 'leave', target: member.origin })}
+                  onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
                 >
-                  {t('退出配对')}
+                  {member.product ? t('移除成员') : t('退出配对')}
                 </button>
               </div>
             </div>
@@ -433,23 +437,31 @@ export function ClusterPage({ csrf, t }: { csrf: string; t: (key: string) => str
               <div className="space-y-2 pt-1">
                 <p className="break-all text-sm">
                   {memberConfirm.action === 'grant-inventory'
-                    ? t('允许此面板读取本机节点名称、协议和监听状态？')
+                    ? t('允许此面板读取本机已应用节点及其连接凭证？')
                     : memberConfirm.action === 'upgrade'
                       ? t('确认远程升级此成员的面板与内核？')
                       : memberConfirm.action === 'sync-config'
-                        ? t('确认将本机入站、出站与分流配置同步到此成员？对方证书与域名不受影响。')
-                        : t('确认立即撤销授权？')}{' '}
+                        ? t('将本机已应用的节点、出站、分流、设置和登录密码覆盖到此成员，保留对方证书与集群互联。端口冲突会自动调整。')
+                        : memberConfirm.action === 'remove' ? t('确认从整个集群移除此成员？') : t('确认立即撤销授权？')}{' '}
                   {memberConfirm.target}
                 </p>
+                {memberConfirm.action === 'sync-config' && (
+                  <label className="block space-y-2 text-sm">
+                    <span>{t('对方面板密码')}</span>
+                    <input type="password" className="sg-input p-3 w-full" autoComplete="off" value={syncPassword}
+                      onChange={e => setSyncPassword(e.target.value)} />
+                  </label>
+                )}
                 <div className="flex gap-2 flex-wrap">
                   <button
                     type="button"
                     className="sg-btn-primary"
+                    disabled={memberConfirm.action === 'sync-config' && !syncPassword}
                     onClick={() => run(memberConfirm.action, memberConfirm.target)}
                   >
                     {t('确认操作')}
                   </button>
-                  <button type="button" className="sg-btn-secondary" onClick={() => setConfirm(undefined)}>
+                  <button type="button" className="sg-btn-secondary" onClick={() => { setConfirm(undefined); setSyncPassword('') }}>
                     {t('取消')}
                   </button>
                 </div>

@@ -31,37 +31,24 @@ type defaultBackup struct {
 	Server Routing       `json:"server"`
 	Client ClientRouting `json:"client"`
 }
-type customBackup struct {
+type CustomSettings struct {
 	Log       customLog         `json:"log"`
 	Route     customRoute       `json:"route"`
 	Preferred map[string]string `json:"preferred"`
 }
 type Backup struct {
-	Format  string         `json:"format"`
-	Version string         `json:"version"`
-	Managed *defaultBackup `json:"managed,omitempty"`
-	Custom  *customBackup  `json:"custom,omitempty"`
+	Format  string          `json:"format"`
+	Version string          `json:"version"`
+	Managed *defaultBackup  `json:"managed,omitempty"`
+	Custom  *CustomSettings `json:"custom,omitempty"`
 }
 
 func ExportBackup(st State, live []byte) ([]byte, error) {
 	b := Backup{Format: backupFormat, Version: version.Version}
 	if st.CustomActive() {
-		doc, e := customObject(live)
+		c, e := ReadCustomSettings(st.DefaultConfig, live)
 		if e != nil {
 			return nil, ErrBackup
-		}
-		c := &customBackup{Preferred: map[string]string{}}
-		if !decodeSection(doc["log"], &c.Log) || !decodeSection(doc["route"], &c.Route) {
-			return nil, ErrBackup
-		}
-		exits, _ := doc["outbounds"].([]any)
-		for _, out := range exits {
-			obj, _ := out.(map[string]any)
-			if obj["type"] == "selector" {
-				tag, _ := obj["tag"].(string)
-				pref, _ := obj["default"].(string)
-				c.Preferred[tag] = pref
-			}
 		}
 		b.Custom = c
 	} else {
@@ -119,7 +106,7 @@ type RestorePlan struct {
 
 // Existing nodes and local outbound credentials are never replaced. References
 // must resolve locally. New listeners use fresh destination-generated secrets.
-func (b Backup) Plan(p Paths, st State, available func(int, []string) bool) (RestorePlan, error) {
+func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, cluster ...ClusterCompile) (RestorePlan, error) {
 	var plan RestorePlan
 	if len(ComputePending(st)) != 0 || st.CustomActive() != (b.Custom != nil) {
 		return plan, ErrBackup
@@ -161,7 +148,11 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool) (Res
 		return plan, nil
 	}
 	d := b.Managed
-	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargets(st.LiveSources)) != nil || d.Client.ValidateClient() != nil {
+	var cc ClusterCompile
+	if len(cluster) > 0 {
+		cc = cluster[0]
+	}
+	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargets(st.LiveSources, cc.Exits...)) != nil || d.Client.ValidateClient() != nil {
 		return plan, ErrBackup
 	}
 	next := CloneState(st)
@@ -197,11 +188,11 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool) (Res
 	next.ClientRouting = d.Client.Clone()
 	next.LiveClientRouting = d.Client.Clone()
 	var e error
-	plan.Server, e = CompileRoutedServer(p, next.Settings, next.Live, next.LiveSources, next.LiveRouting)
+	plan.Server, e = CompileRoutedServer(p, next.Settings, next.Live, next.LiveSources, next.LiveRouting, cc)
 	if e != nil || len(plan.Server) > MaxCustom {
 		return plan, ErrBackup
 	}
-	plan.Client, e = CompileRoutedClient(next.Settings, next.Live, next.LiveClientRouting)
+	plan.Client, e = CompileRoutedClient(next.Settings, next.Live, next.LiveClientRouting, next.ImportedNodes...)
 	if e != nil {
 		return plan, ErrBackup
 	}

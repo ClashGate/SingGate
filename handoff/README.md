@@ -6,15 +6,25 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status (2026-12-21)
+## 0. Status for 0.22
 
-- **Current source version: `0.21`.** Replaces the separate 0.20 bridge flow with Cluster → Add an existing panel. Enter one HTTPS panel origin and its password; use ClashGate's native cluster wire flow (hello/join/status/expect/introduce/connect/SSO/leave). Members become direct peers, with an AnyTLS exit in each direction; CG↔CG stays VLESS Encryption. Mixed config sync is blocked. Requires ClashGate test 1.68+ for mixed links. Offline members can be retried with Check cluster. Do not copy old bridge keys into the cluster.
+**Current source version is 0.22.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status. This review spans the parent of 0.17 (`b0d0c12`) through 0.21 (`d3612e1`) and the installer fixes on `main` (`02470fe`). The companion review covers ClashGate test 1.66–1.68 through `515da88`. The paired fixes are SingGate 0.22 and ClashGate 1.69 on its test branch.
+
+- Open **Cluster → Add an existing panel** on either side. Enter one HTTPS origin and the other panel's current password. Both panels must be able to reach each other's advertised HTTPS endpoint and verify its certificate. Joining creates a direct membership and a server exit on each side. Online members introduce each other with single-use tickets. **Check cluster** retries incomplete links.
+- A SingGate link uses AnyTLS. ClashGate-only links keep VLESS Encryption. Inbound cluster traffic exits directly. There is no separate bridge service, shared key form, credential migration or multi-hop relay.
+- Quick-open uses a single-use ticket and creates a membership-bound browser session. A password login survives a quick-open visit and a member removal. SSH deployment still needs server credentials. Removing a member disconnects it across the cluster. Leaving disconnects this panel from all members.
+- Same-project configuration sync verifies the current destination password and replaces the destination login password, applied nodes, server exits, routing and portable settings. It can replace drafts. Preserve local certificates, network identity, management listeners, subscription token, API credentials, imports and cluster links. Skip other products entirely.
+- Edit individual nodes in ordinary mode. The separate custom editor is enabled, including with cluster members. It locks managed sections and the initial cluster direct rule. See the 0.22 verification notes at the end.
+- The one-line README entry runs `main/install-latest.sh`. It resolves the latest published stable tag and only runs that tag's installer. A new commit on main alone must never change which application version this command installs.
+
+### Earlier verification records
+
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
 - Per owner workflow instruction on 2026-12-21, automated/manual test runs were skipped for v0.02 to move rapidly through feature slices; only `web/scripts/check-i18n.mjs`, frontend Vite build (`web/dist`), and `go build ./...` compilation were executed.
 - Verified in v0.01 against real `sing-box v1.14.10`: `sing-box check -c` passes for IP / port / DNS-01 ACME server configs and native 1.14 `singbox.json` client configs without contacting the CA; `GET /connections` on `experimental.clash_api` returns a JSON snapshot (`uploadTotal`, `downloadTotal`, `connections`); `dns.independent_cache` is deprecated in 1.14 (omitted from client config). Real-VPS end-to-end ACME issuance (section 2.5 items 1–4) still awaits a Linux VPS test run.
-- Reference project: ClashGate, `D:\Cloud\Git\ClashGate` (public repo `github.com/ClashGate/ClashGate`). Current version 1.65, next 1.66; still being bug-fixed on its `test` branch. Read `ClashGate/handoff/README.md` before copying a feature: it is the authoritative history of why ClashGate behaves the way it does.
+- Reference project: ClashGate, `D:\Cloud\Git\ClashGate` (public repo `github.com/ClashGate/ClashGate`). The original reference snapshot was 1.65. New cluster work targets test 1.69. Read `ClashGate/handoff/README.md` before copying a feature: it is the authoritative history of why ClashGate behaves the way it does.
 - sing-box latest stable on 2026-12-21: **v1.14.10**.
 
 ---
@@ -48,15 +58,17 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 21 | **No anonymous telemetry for now** (owner, 2026-12-21): the remote endpoint does not exist yet. Do not copy ClashGate's TelemetryDeck heartbeat (1.62) or its Settings toggle until the owner creates the endpoint and says so. |
 | 22 | The former SingboxGate name is retired. Use SingGate, singgate and ClashGate/SingGate. No installed base or migration. Verify both stages for 0.04, superseding decision 20. |
 | 23 | Push each validated stage to ClashGate/SingGate main, fast-forward only after inspecting the remote tip and workflows. Verify the remote SHA. Do not tag, release or deploy. |
-| 24 | Disable all custom activation and edits. Existing installations retain their active file until explicit validated restoration. Prioritize manual cluster administration before backup. |
+| 24 | **Superseded by 0.18 and decision 32.** Disable all custom activation and edits. Existing installations retain their active file until explicit validated restoration. Prioritize manual cluster administration before backup. |
 | 25 | Approved 0.08 identity — the left-leaning music box with milk-white/lavender body, softly blended sky-blue, pink and white trans pride lid and crisp musical note. Keep the approved orientation and composition. |
 | 26 | **Indefinitely defer Russian / Persian (RTL), additional protocols, and anonymous telemetry** (owner, 2026-12-21). Do not schedule or implement these items unless the owner explicitly reopens them. |
 | 27 | **Rapid development workflow (2026-12-21):** do minimal tests and verification per version, push code directly to `main` after each version without building release archives/packages (still no tagging/releasing/deploying), and do not maintain backward compatibility with older versions (no installed user base yet). |
 | 28 | **Skip extra client subscription formats (`clash.yaml` / `links.txt`) for now** (owner, 2026-12-21); keep Backup & Restore and MCP API as "Under construction" UI placeholders in Settings until scheduled. |
 | 29 | **Protocol refinement (2026-12-21):** replace `vmess-ws` with `vmess-httpupgrade` (VMess + TLS + HTTPUpgrade for Cloudflare/CDN) and add classic `shadowsocks` (`aes-256-gcm`, not SS-2022) for relay/landing compatibility. |
 | 30 | Use only the existing **Add an existing panel** UI for cross-project enrollment. Enter an address and password once; build native memberships, reciprocal encrypted exits and SSO. Do not ask the owner to configure a separate bridge key. Mixed links never sync server configuration. |
-
 | 31 | Both READMEs must always retain a copy-paste one-click command for the latest published stable Release. Use the permanent `main/install-latest.sh` bootstrap as the only one-line README entry point. The bootstrap resolves GitHub's `releases/latest` tag and runs that tag's installer, never the version of the installer on `main`. Keep routine tests limited to affected behavior, and verify the build and critical path for Releases. |
+| 32 | Custom mode can be enabled. Editing a managed node in ordinary mode must work independently of that switch. Keep the direct cluster rule fixed and preserve supported custom edits through membership changes. |
+| 33 | Removing a member tells the entire cluster to disconnect it. Leaving disconnects this machine from every member. Ignore temporary unreachability when deciding whether a link was revoked. |
+| 34 | Same-project sync requires the current destination password and copies the source password with the applied configuration. Resolve conflicting node ports automatically and show the changes. Exclude mixed peers. SSH authentication is separate from panel sign-in. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -228,18 +240,25 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.13 | Implemented — Shared cluster inbound (`cluster-in` -> direct), `<host>|Cluster` exits, portable cluster config sync, and SSH TOFU one-click deploy | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
 | 0.14 | Implemented — Home Zashboard card + `/clash-api/` proxy, MCP API Settings placeholder, and ClashGate-style README refresh | `panel/cg_http.py`, `InboundsPage.vue`, `README.md` |
 | 0.15 | Implemented — Portable Backup & Restore (`GET /api/backup`, `POST /api/backup/restore`) and opt-in MCP JSON-RPC API (`POST /mcp`) with Settings UI | `panel/cg_backup.py`, `panel/cg_mcp.py`, `SettingsPage.vue` |
-| 0.20 | One anchor for cluster discovery and quick-open without per-member pairing | `internal/panel/bridge.go` |
-| 0.21 | Native Add an existing panel for SingGate and ClashGate, with automatic introduction and bilateral AnyTLS server outbounds | `internal/panel/cluster_link.go`, `web/src/pages/ClusterPage.tsx` |
-| 0.19 | Two-way ClashGate bridge: sign-in, compatible subscription imports, and discovery | `internal/panel/bridge.go` |
-| 0.18 | Guarded custom server editing and SingGate imported-node synchronization | `internal/panel/custom.go`, `internal/panel/inventory.go` |
-| 0.17 | Review and release candidate — typed node edit, v0.10 upgrade compatibility, and release-matched installer | INSTALL.md |
-| 0.16 | Implemented — Replaced `vmess-ws` with `vmess-httpupgrade` and added classic `shadowsocks` (`aes-256-gcm`) | `internal/config/protocols.go`, `compiler.go`, `AddNodeModal.tsx` |
+| 0.16 | VMess HTTPUpgrade and classic Shadowsocks | `internal/config/protocols.go` |
+| 0.17 | Edit typed managed nodes, preserve credentials and pair installers with archives | `internal/config/protocols.go`, INSTALL.md |
+| 0.18 | Enable guarded custom editing and refresh imported nodes | `internal/panel/custom.go`, `internal/panel/inventory.go` |
+| 0.19 | Historical separate bridge experiment, retired | See 0.22 |
+| 0.20 | Historical anchor discovery experiment, retired | See 0.22 |
+| 0.21 | Native enrollment and direct AnyTLS exits plus quick-open | `internal/panel/cluster_link.go` |
+| 0.22 | Membership rollback and removal, live configuration integrity, same-project sync and stable imports | `internal/panel/cluster_mesh.go`, `web/src/pages/ClusterPage.tsx` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.22 | Both projects use the original enrollment UI. Removed residual bridge code. Added verified password sync for SingGate, automatic port adjustment, membership-aware custom mode, rollback and refreshed imports. |
+| 0.21 | Restored native enrollment. Follow-up commits reinstated the latest stable one-line README installer. |
+| 0.20 | Historical anchor discovery. Removed in 0.22. |
+| 0.19 | Historical keyed bridge. Removed in 0.22. |
+| 0.18 | Reopened the custom editor and added import refresh. |
+| 0.17 | Managed node editing and version-matched installer. |
 | 0.16 | Replaced `vmess-ws` with `vmess-httpupgrade` (VMess + TLS + HTTPUpgrade for CDN) and added classic `shadowsocks` (`aes-256-gcm`, TCP + UDP, `ss://` share URI). |
 | 0.15 | Enabled portable Backup & Restore (`GET /api/backup`, `POST /api/backup/restore`) and opt-in MCP JSON-RPC 2.0 API (`POST /mcp`, Bearer token toggle & rotation) in Settings. |
 | 0.14 | Home Zashboard runtime dashboard card (via `/clash-api/` reverse proxy to sing-box Clash API), MCP API under-construction placeholder in Settings, and ClashGate-style `README.md` / `README.en.md` refresh. |
@@ -468,7 +487,7 @@ The owner selected v0.10 for the first public release, which has been published.
 
 Use scripts/package.sh after building web/dist, then generate SHA256SUMS as described in INSTALL.md. Passed i18n and frontend build, focused Go package and pairing tests, Bash syntax, archive and checksum inspection, matching units, unprivileged staging of the --binary branch, and native amd64 version/help. Still require separate authorization to test clean VPS installation, service startup, TLS, two owned panels, upgrade and rollback. Native arm64 execution remains unchecked.
 
-For the next maintainer: start from `main`, use the published `v0.10` tag as the stable comparison point, and read section 4 before selecting the next small cluster milestone. The current cluster scope is manual pairing, health, revocation and read-only member inventory. Backup/restore and new custom-mode activation remain unavailable. Source pushes are separate from GitHub Releases. No 0.11 implementation or live deployment was started as part of this handoff.
+At that checkpoint, maintainers used the published `v0.10` tag as the stable comparison point, and read section 4 before selecting the next small cluster milestone. The current cluster scope is manual pairing, health, revocation and read-only member inventory. Backup/restore and new custom-mode activation remain unavailable. Source pushes are separate from GitHub Releases. No 0.11 implementation or live deployment was started as part of this handoff.
 
 ### 0.11 multi-member cluster
 
@@ -506,7 +525,7 @@ Replaced `vmess-ws` with `vmess-httpupgrade` (`transport.type = "httpupgrade"`, 
 
 Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./...`, and `go test -count=1 ./internal/config`. No archive build, tagging, or release.
 
-### Handoff for next maintainer (v0.16)
+### Historical v0.16 checkpoint (superseded by section 0)
 
 - **Branch & release gap:** `main` is at `v0.16` (`a9128d4` + this handoff doc commit). The latest published GitHub Release is still `v0.10`, so `v0.11`–`v0.16` are source-only on `main` (per decision 27, no release archives were built or published). `README.md`, `README.en.md`, and `INSTALL.md` now feature the ClashGate-style one-click install command (`curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash`), and `install.sh` copies its bundled copy into `/etc/singgate/install.sh` in pipe mode (`a7c1feb`).
 - **Feature parity status:** All planned ClashGate features are implemented except explicitly deferred/disabled items: custom server mode activation remains disabled (restore-only, decision 24); Russian/Persian RTL, additional protocols beyond the current 9, and anonymous telemetry are indefinitely deferred (decision 26); extra client subscription formats (`clash.yaml` / `links.txt`) are skipped for now (decision 28).
@@ -527,20 +546,16 @@ Owner reopened custom mode for 0.18. Restored the validated, masked JSON editor:
 
 An authenticated, complete inventory refresh updates credentials and removes confirmed missing imports from that member only. Manual inventory refresh and the five-minute poll both use this path. Offline, denied, or malformed replies leave the subscription intact; older/incomplete entries with no outbound cannot replace imported credentials. Existing local tags stay stable. Identity for same-project imports is the member and node name; a rename is a deletion, not an implicit import of a new node.
 
-Next stage is bilateral ClashGate interoperability: one versioned interface in both repos, one-time cross-panel sign-in, node compatibility filtering and member discovery, but no cross-project configuration sync. Do not implement it in 0.18.
+### 0.19–0.21 review
 
+The separate enrollment introduced in 0.19 and the directory approach in 0.20 misunderstood the feature. Neither created all the direct reciprocal exits requested. Version 0.21 restored the original add flow but left the separate handlers and stale documentation. Its tests demonstrated panel handler interactions and standalone Mihomo support. They did not send traffic between the two different cores. The 0.22 review removed the old endpoints and UI in both projects. Never load the old bridge state to grant access. Do not restore the old setup steps.
 
-### 0.19 ClashGate interoperability
+### 0.22 implementation and verification
 
-ClashGate and SingGate implement the same small HTTPS bridge contract. Open Cluster on both panels. Generate a new key for that pair, save the other panel’s HTTPS origin and the same key on each side under the local password-authenticated administrator, then refresh or open the peer from either side. Do not reuse keys, send them by chat, or put them into URLs. Existing links do not get bridge permissions. Bridge-issued sessions cannot initiate another bridge action or native cluster operation. Remove the local link to revoke local tickets/sessions and remove its imported nodes; remove the link on the other panel too if disconnecting both directions.
-
-The first bridge version exchanges metadata and the minimal common forms of Hysteria2, TUIC, AnyTLS and classic AES-256-GCM Shadowsocks. Other nodes appear as incompatible. It imports only on explicit selection into the local client subscription. Refresh reads a fresh snapshot; re-import to replace a cross-project node's stored credentials. Native cluster import polling is separate. Discovered native member origins can be added through the same pair form; they do not inherit trust or keys. The bridge has no remote configuration, relay provisioning, deployment, upgrade, or transitive enrollment operations.
-
-Protocol: `POST /api/bridge/v1/snapshot` and `POST /api/bridge/v1/sso` share the same enrollment and HTTPS policy. Browser sign-in redeems a short-lived, single-use ticket at `GET /bridge/v1/login`. Peer enrollments remain in separate private `bridge.json` state. Keep the contract aligned with the ClashGate handoff, and do not pass native cluster config or arbitrary outbound JSON across this boundary.
-
-
-### 0.20 pair one panel, open the rest
-
-The owner enters the counterpart anchor address/key once on the two initial panels. The authenticated `members` action lists only the anchor's current native links, without node credentials; refresh on open, when linking and every 30 seconds while visible. The `member-sso` action obtains a single-use login ticket via that native link. The member URL is validated against the requested native origin and is never accepted as an arbitrary redirect. No bridge keys are copied to individual members. Sign-in is unavailable when the anchor or target is offline, when the member was removed, or when the target doesn't support native cluster sign-in. Anchor discovery needs ClashGate 1.67 or SingGate 0.20; downstream members need the existing native SSO feature, not a separate bridge enrollment. The initial anchor trust lets its owner open native members as with the anchor's own quick-open. Removing the bridge stops new launches; a previously redeemed target session remains subject to that target's native session policy.
-
-AnyTLS remains the native SingGate relay. No Shadowsocks 2022, data-plane federation, Realm or router plugin in this release. Realm is reserved for a separate Home Outbound feature.
+1. The stable local identity is stored under `cluster-instance`. The member store is `cluster.json`. The form protocol uses hello, join, status, expect, introduce, connect, SSO, forget and leave. New links have one password per member on the shared local AnyTLS listener. A failed reciprocal commit requests cleanup with the new link key only. Duplicate adds preserve the live link. Ticket sponsorship, issued SSO tokens and peer sessions are cleared on removal.
+2. Apply a membership change under the state and cluster locks. Validate and reload the corresponding configuration once. Roll back the previous store and configuration on error. Keep drafts distinct from live data. Reconcile group references when exits disappear. CLI updates, certificate changes and backup restore must compile with cluster options. Restore from custom mode using the current membership baseline.
+3. Same-project config sync operates on the live snapshot. The destination validates the sender's scope and current destination password before applying changes. The source sends its stored password verifier over authenticated HTTPS. A successful sync invalidates previous destination sessions. Portable settings include language, automatic updates, the MCP enabled flag and supported custom edits. Management endpoints, certificate settings and local secrets other than the explicitly synchronized password and node credentials remain local. The response lists port changes.
+4. Inventory sharing includes connection credentials for usable nodes. Import names a node, then reads a fresh snapshot from the authenticated peer. Stable IDs let applied renames and credential changes follow an import. A validated complete snapshot can prune confirmed deletions. Denied, ambiguous and offline responses leave imports alone. The mixed subset covers ordinary Hysteria2, TUIC, AnyTLS and AES-256-GCM Shadowsocks when their options match. Mark other rows incompatible and omit unusable credentials.
+5. Run the targeted tests with `CLASHGATE_FIXTURE_REPO` set to the local ClashGate test checkout and `SINGGATE_TEST_CORE` plus `MIHOMO_TEST_CORE` set to the executable paths. Use `go test -count=1 -v ./internal/panel -run 'ExistingPanel|SyncPassword|ClusterSSO|ManagedInbound|Custom'`. The optional mixed fixture uses Python 3 and OpenSSL. Omitted variables skip the corresponding external checks. Always confirm the log explicitly reports TCP in both directions.
+6. Verified on Linux amd64 with sing-box 1.14.10 and Mihomo 1.19.35. Local HTTPS handlers on both sides used an ephemeral trusted certificate, mapped origins and fixture OS hooks. Enrollment in either direction, direct four-panel membership, one-time quick-open, mixed sync exclusion and removal passed. The data test separately ran both real binaries with the rendered listeners, credentials, server exits and direct inbound routing, a local test CA, local addresses and a temporary CONNECT input. Random TCP payloads made round trips over both selected AnyTLS exits.
+7. A separate headless Chromium smoke used two local SingGate panels, fixture reload operations and real sing-box checks. It exercised login, managed edit and Apply, enrollment, visible exits, import, quick-open, custom edits, removal and restoration. Targeted Go tests cover duplicate joins, retry after a failed reload, offline departure, password verification and replacement, port conflicts, credential changes and applied renames. These checks do not cover public ACME, cloud firewalls, full systemd deployment, live VPS upgrades, cross-core UDP or execution on arm64.

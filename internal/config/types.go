@@ -103,6 +103,7 @@ type ClusterCompile struct {
 
 // ImportedNode stores a cluster member's live node imported into this server's client subscription.
 type ImportedNode struct {
+	NodeKey   string           `json:"node_key,omitempty"`
 	Origin    string           `json:"origin"`
 	NodeName  string           `json:"node_name"`
 	Tag       string           `json:"tag"`

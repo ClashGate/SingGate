@@ -12,11 +12,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
@@ -24,6 +26,7 @@ const meshVersion = 1
 
 var errMeshPassword = errors.New("bad panel password")
 var errMeshVersion = errors.New("incompatible cluster version")
+var errMeshAlready = errors.New("panel already linked")
 var errMeshKey = errors.New("revoked cluster link")
 
 type meshMember struct {
@@ -48,6 +51,8 @@ type meshReply struct {
 }
 
 type meshTicket struct {
+	broker   string
+	since    int64
 	instance string
 	expires  time.Time
 }
@@ -125,6 +130,9 @@ func (s *Server) meshHTTP(ctx context.Context, origin, action string, data url.V
 	if action == "inbounds" {
 		limit = 512 * 1024
 	}
+	if action == "hello" && res.StatusCode == 404 {
+		return out, errMeshVersion
+	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || int64(len(b)) > limit || json.Unmarshal(b, &out) != nil || len(out.Members) > 64 {
 		return meshReply{}, errPeer
@@ -133,7 +141,15 @@ func (s *Server) meshHTTP(ctx context.Context, origin, action string, data url.V
 	case "bad_password":
 		return meshReply{}, errMeshPassword
 	case "bad_token":
-		return meshReply{}, errMeshKey
+		if res.StatusCode == http.StatusForbidden {
+			return meshReply{}, errMeshKey
+		}
+	case "already":
+		return meshReply{}, errMeshAlready
+	case "incompatible":
+		return meshReply{}, errMeshVersion
+	case "forbidden":
+		return meshReply{}, errDenied
 	}
 	if res.StatusCode != 200 || action != "hello" && !out.OK {
 		return meshReply{}, errPeer
@@ -192,7 +208,7 @@ func (s *Server) meshGet(instance string) (peerRecord, bool) {
 
 func (s *Server) meshOffer() (*config.ClusterInbound, error) {
 	st, err := config.LoadState(s.paths)
-	if err != nil || st.CustomActive() {
+	if err != nil || s.isCertTaskRunning() {
 		return nil, errPeer
 	}
 	s.cluster.Lock()
@@ -215,69 +231,101 @@ func (s *Server) meshOffer() (*config.ClusterInbound, error) {
 	return &config.ClusterInbound{Port: p, Password: config.TokenURLSafe(18), PaddingScheme: config.RandomAnyTLSPadding()}, nil
 }
 
-// Serialize local disk/core changes, not callbacks. Final commit verifies the
-// advertised listener survived competing joins; a failed link is rolled back.
-func (s *Server) meshApply(p peerRecord, in *config.ClusterInbound, remove bool) error {
+// Apply one join or a set of removals in one reload. Hold locks in the same
+// order as managed Apply. No calls to other panels occur inside the transaction.
+func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []peerRecord, tombstone bool) error {
 	s.modeMu.RLock()
 	defer s.modeMu.RUnlock()
-	s.meshApplyMu.Lock()
-	defer s.meshApplyMu.Unlock()
-	st, e := config.LoadState(s.paths)
-	if e != nil || st.CustomActive() {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	unlock, err := update.AcquireLock(s.paths)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil || s.isCertTaskRunning() {
 		return errPeer
 	}
 	s.cluster.Lock()
-	old, e := s.readPeerStoreLocked()
-	if e != nil {
-		s.cluster.Unlock()
-		return e
+	defer s.cluster.Unlock()
+	old, err := s.readPeerStoreLocked()
+	if err != nil {
+		return err
 	}
-	next := peerStore{Inbound: old.Inbound, Members: append([]peerRecord{}, old.Members...), Removed: map[string]int64{}}
+	if st.CustomActive() && !config.ManagedDefault(s.paths, st, st.DefaultConfig, old.compileOptions()) {
+		return errPeer
+	}
+	next := peerStore{Inbound: old.Inbound, Members: slices.Clone(old.Members), Removed: map[string]int64{}}
+	now := time.Now().Unix()
 	for k, v := range old.Removed {
-		if time.Now().Unix()-v < 30*86400 {
+		if now-v < 30*86400 {
 			next.Removed[k] = v
 		}
 	}
-	idx := findPeerIndex(next.Members, p.Origin)
-	if remove {
-		if idx < 0 || next.Members[idx].Outgoing != p.Outgoing {
-			s.cluster.Unlock()
-			return errPeer
-		}
-		next.Members = append(next.Members[:idx], next.Members[idx+1:]...)
-		next.Removed[p.Instance] = time.Now().Unix()
-	} else {
-		if idx >= 0 || len(next.Members) >= maxClusterMembers || in == nil || (old.Inbound != nil && old.Inbound.Port != in.Port) {
-			s.cluster.Unlock()
+	if add != nil {
+		if len(next.Members) >= maxClusterMembers || in == nil || (old.Inbound != nil && old.Inbound.Port != in.Port) {
 			return errPeer
 		}
 		for _, x := range next.Members {
-			if x.Instance == p.Instance || clusterTagForOrigin(x.Origin) == clusterTagForOrigin(p.Origin) {
-				s.cluster.Unlock()
-				return errPeer
+			if x.Instance == add.Instance || x.Origin == add.Origin || clusterTagForOrigin(x.Origin) == clusterTagForOrigin(add.Origin) {
+				return errMeshAlready
+			}
+		}
+		for _, nodes := range [][]config.Inbound{st.Live, st.Inbounds} {
+			for _, n := range nodes {
+				if n.Port == in.Port || n.Name == "cluster-in" {
+					return errPeer
+				}
 			}
 		}
 		next.Inbound = in
-		next.Members = append(next.Members, p)
-		delete(next.Removed, p.Instance)
+		add.Since = max(add.Since, old.Removed[add.Instance]+1)
+		next.Members = append(next.Members, *add)
+		delete(next.Removed, add.Instance)
 	}
-	e = s.savePeerStoreLocked(next)
-	s.cluster.Unlock()
-	if e != nil {
-		return e
+	for _, p := range drop {
+		i := findPeerIndex(next.Members, p.Origin)
+		if i < 0 && len(drop) == 1 && add == nil && !tombstone {
+			// A concurrent forget already removed this same link.
+			return nil
+		}
+		if i < 0 || next.Members[i].Outgoing != p.Outgoing || p.Instance == "" {
+			return errPeer
+		}
+		next.Members = slices.Delete(next.Members, i, i+1)
+		if tombstone {
+			next.Removed[p.Instance] = max(now, p.Since)
+		}
+		st.ImportedNodes = slices.DeleteFunc(st.ImportedNodes, func(n config.ImportedNode) bool { return n.Origin == p.Origin })
 	}
-	if e = s.reloadServerWithCluster(); e != nil {
-		s.cluster.Lock()
-		_ = s.savePeerStoreLocked(old)
-		s.cluster.Unlock()
-		return errPeer
+	cc := next.compileOptions()
+	if len(drop) > 0 {
+		st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargets(st.LiveSources, cc.Exits...))
+		st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargets(st.Sources, cc.Exits...))
 	}
-	if remove {
-		s.cluster.Lock()
+	if err = s.savePeerStoreLocked(next); err != nil {
+		return err
+	}
+	if err = s.reloadClusterLocked(st, cc, len(drop) > 0); err != nil {
+		if s.savePeerStoreLocked(old) != nil {
+			return errRestore
+		}
+		return err
+	}
+	if len(drop) > 0 {
+		if raw, e := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); e == nil {
+			s.saveClientCopy(raw)
+		}
+	}
+	for _, p := range drop {
 		s.cluster.purgeSSOLocked(p.Origin)
-		s.cluster.Unlock()
 		s.sessions.RevokePeerSessions(p.Origin)
-		s.pruneImportedNodes(p.Origin)
+		for hash, ticket := range s.meshTickets {
+			if ticket.broker == p.Instance || ticket.instance == p.Instance {
+				delete(s.meshTickets, hash)
+			}
+		}
 	}
 	return nil
 }
@@ -307,14 +355,14 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 	if err != nil {
 		return empty, err
 	}
-	if remote.Instance == id.Instance || expected != "" && expected != remote.Instance || ticket != "" && s.meshRemoved(remote.Instance, 0) {
+	if remote.Instance == id.Instance || expected != "" && expected != remote.Instance {
 		return empty, errPeer
 	}
 	if existing, ok := s.meshGet(remote.Instance); ok {
 		if existing.Origin == origin && ticket != "" {
 			return empty, nil
 		}
-		return empty, errPeer
+		return empty, errMeshAlready
 	}
 	in, err := s.meshOffer()
 	if err != nil {
@@ -340,7 +388,7 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 	}
 	p.Version, p.Last = reply.Version, time.Now().Unix()
 	p.Relay = meshRelay(origin, reply.Node)
-	if p.Relay == nil || s.meshApply(p, in, false) != nil {
+	if p.Relay == nil || reply.Instance != "" && reply.Instance != remote.Instance || !panelVersion.MatchString(reply.Version) || s.commitMesh(&p, in, nil, false) != nil {
 		s.meshRollback(ctx, id, p)
 		return empty, errPeer
 	}
@@ -365,6 +413,109 @@ func (s *Server) meshOfferTicket(ctx context.Context, target, joiner peerRecord)
 	f.Set("since", strconv.FormatInt(joiner.Since, 10))
 	_, err = s.meshHTTP(ctx, target.Origin, "expect", f)
 	return ticket, err
+}
+
+// Notify after the local reload, without holding locks across panel calls.
+// A removed member gets leave(all), the others get forget(target). A voluntary
+// departure only drops links to this machine.
+func (s *Server) notifyMesh(ctx context.Context, id meshMember, peers []peerRecord, target, skip string) int {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	results := make(chan error, len(peers))
+	count := 0
+	for _, p := range peers {
+		if p.Instance == "" || p.Instance == skip {
+			continue
+		}
+		count++
+		go func() {
+			form, action := meshFields(id, p), "leave"
+			if target != "" {
+				if target == p.Instance {
+					form.Set("all", "1")
+				} else {
+					form.Set("target", target)
+					action = "forget"
+				}
+			}
+			_, err := s.meshHTTP(ctx, p.Origin, action, form)
+			results <- err
+		}()
+	}
+	failed := 0
+	for range count {
+		if err := <-results; err != nil && !errors.Is(err, errMeshKey) {
+			failed++
+		}
+	}
+	return failed
+}
+
+func (s *Server) disconnectMesh(ctx context.Context, action, origin string) (int, error) {
+	if action == "leave-all" || action == "leave" && origin == "" {
+		return s.leaveMesh(ctx, nil)
+	}
+	s.cluster.Lock()
+	peers, err := s.peersLocked()
+	s.cluster.Unlock()
+	i := resolvePeerIndex(peers, origin)
+	if err != nil || i < 0 {
+		return 0, errPeer
+	}
+	target := peers[i]
+	if target.Instance == "" {
+		return 0, s.detach(ctx, action, origin)
+	}
+	id, err := s.meshIdentity()
+	if err != nil {
+		return 0, err
+	}
+	if err = s.commitMesh(nil, nil, []peerRecord{target}, true); err != nil {
+		return 0, err
+	}
+	return s.notifyMesh(ctx, id, peers, target.Instance, ""), nil
+}
+
+func (s *Server) leaveMesh(ctx context.Context, sender *peerRecord) (int, error) {
+	id, err := s.meshIdentity()
+	if err != nil {
+		return 0, err
+	}
+	s.cluster.Lock()
+	peers, err := s.peersLocked()
+	s.cluster.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	skip := ""
+	if sender != nil {
+		i := findPeerIndex(peers, sender.Origin)
+		if i < 0 || peers[i].Outgoing != sender.Outgoing {
+			return 0, errPeer
+		}
+		skip = sender.Instance
+	}
+	var drop []peerRecord
+	for _, p := range peers {
+		if p.Instance != "" {
+			drop = append(drop, p)
+		}
+	}
+	if len(drop) > 0 {
+		if err = s.commitMesh(nil, nil, drop, false); err != nil {
+			return 0, err
+		}
+	}
+	if sender == nil {
+		for _, p := range peers {
+			if p.Instance == "" {
+				if err = s.detach(ctx, "leave", p.Origin); err != nil {
+					return 0, err
+				}
+			}
+		}
+	}
+	return s.notifyMesh(ctx, id, drop, "", skip), nil
 }
 
 func (s *Server) meshSync(ctx context.Context) int {
@@ -395,7 +546,17 @@ func (s *Server) meshSync(ctx context.Context) int {
 		if ctx.Err() != nil {
 			return failures + 1
 		}
-		rep, err := s.meshHTTP(ctx, m.Origin, "status", meshFields(id, m))
+		probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+		rep, err := s.meshHTTP(probe, m.Origin, "status", meshFields(id, m))
+		cancel()
+		if errors.Is(err, errMeshKey) {
+			// Only an authenticated HTTPS endpoint explicitly revoking the
+			// link can trigger cleanup. Keep ordinary offline members.
+			if s.commitMesh(nil, nil, []peerRecord{m}, true) != nil {
+				failures++
+			}
+			continue
+		}
 		if err != nil {
 			failures++
 			continue
@@ -406,7 +567,15 @@ func (s *Server) meshSync(ctx context.Context) int {
 				continue
 			}
 			views[m.Instance][candidate.Instance] = true
-			if known[candidate.Instance] || s.meshRemoved(candidate.Instance, candidate.Since) {
+			if known[candidate.Instance] {
+				continue
+			}
+			if s.meshRemoved(candidate.Instance, candidate.Since) {
+				f := meshFields(id, m)
+				f.Set("target", candidate.Instance)
+				if _, err := s.meshHTTP(ctx, m.Origin, "forget", f); err != nil {
+					failures++
+				}
 				continue
 			}
 			if ctx.Err() != nil {
@@ -448,6 +617,7 @@ func (s *Server) meshSync(ctx context.Context) int {
 			f := meshFields(id, a)
 			f.Set("target_instance", b.Instance)
 			f.Set("target_url", b.Origin)
+			f.Set("target_since", strconv.FormatInt(b.Since, 10))
 			f.Set("ticket", t)
 			if _, err = s.meshHTTP(ctx, a.Origin, "connect", f); err != nil {
 				failures++
@@ -508,7 +678,7 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 				delete(s.meshTickets, d)
 			}
 			c.Unlock()
-			if t.instance != instance || !now.Before(t.expires) || s.meshRemoved(instance, 0) {
+			if t.instance != instance || !now.Before(t.expires) || s.meshRemoved(instance, t.since) {
 				s.sessions.RecordLoginFailure(bucket, now)
 				fail(403, "bad_ticket")
 				return
@@ -547,7 +717,7 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p := peerRecord{Origin: origin, IncomingHash: digestKey(key), Outgoing: key, Instance: instance, Product: remote.Product, Since: now.Unix(), LocalRelay: config.TokenHex(32), Relay: relay, Version: remote.Version, Last: now.Unix(), ShareInventory: true}
-		if err = s.meshApply(p, in, false); err != nil {
+		if err = s.commitMesh(&p, in, nil, false); err != nil {
 			fail(500, "apply_failed")
 			return
 		}
@@ -605,7 +775,14 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 			fail(429, "rate_limited")
 			return
 		}
-		s.meshTickets[hash] = meshTicket{instance: joiner, expires: now.Add(5 * time.Minute)}
+		members, err := s.peersLocked()
+		i := findPeerIndex(members, p.Origin)
+		if err != nil || i < 0 || members[i].Outgoing != p.Outgoing {
+			c.Unlock()
+			fail(403, "bad_token")
+			return
+		}
+		s.meshTickets[hash] = meshTicket{broker: p.Instance, since: since, instance: joiner, expires: now.Add(5 * time.Minute)}
 		c.Unlock()
 	case "introduce":
 		target, found := s.meshGet(form.Get("target"))
@@ -622,7 +799,8 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 	case "connect":
 		ticket := form.Get("ticket")
 		target := form.Get("target_instance")
-		if !meshID(target) || !meshSecret(ticket) {
+		since, _ := strconv.ParseInt(form.Get("target_since"), 10, 64)
+		if !meshID(target) || !meshSecret(ticket) || s.meshRemoved(target, since) {
 			fail(400, "bad_request")
 			return
 		}
@@ -644,13 +822,46 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 	case "apply":
 		// SingGate commits and reloads before acknowledging join; nothing is staged.
 	case "forget":
-		target, ok := s.meshGet(form.Get("target"))
-		if ok && target.Instance != p.Instance && s.meshApply(target, nil, true) != nil {
+		target := form.Get("target")
+		if !meshID(target) || target == p.Instance || target == id.Instance {
+			fail(400, "bad_request")
+			return
+		}
+		if gone, ok := s.meshGet(target); ok {
+			if err := s.commitMesh(nil, nil, []peerRecord{gone}, true); err == nil {
+				break
+			}
+		}
+		// The expelled panel can send leave before the initiator sends
+		// forget. Record removal even when that link has already gone.
+		c.Lock()
+		store, err := s.readPeerStoreLocked()
+		if err == nil {
+			for _, m := range store.Members {
+				if m.Instance == target {
+					err = errPeer
+				}
+			}
+			if err == nil {
+				if store.Removed == nil {
+					store.Removed = map[string]int64{}
+				}
+				store.Removed[target] = max(store.Removed[target], time.Now().Unix())
+				err = s.savePeerStoreLocked(store)
+			}
+		}
+		c.Unlock()
+		if err != nil {
 			fail(500, "apply_failed")
 			return
 		}
 	case "leave":
-		if s.meshApply(p, nil, true) != nil {
+		if form.Get("all") == "1" {
+			if _, err := s.leaveMesh(r.Context(), &p); err != nil {
+				fail(500, "apply_failed")
+				return
+			}
+		} else if s.commitMesh(nil, nil, []peerRecord{p}, false) != nil {
 			fail(500, "apply_failed")
 			return
 		}

@@ -113,12 +113,13 @@ func peerDial(settings config.Settings) func(context.Context, string, string) (n
 }
 
 type peerMessage struct {
-	Nodes   *[]nodeSummary `json:"nodes,omitempty"`
-	Relay   *clusterRelay  `json:"relay,omitempty"`
-	Sync    *syncBundle    `json:"sync,omitempty"`
-	Key     string         `json:"key,omitempty"`
-	Token   string         `json:"token,omitempty"`
-	Version string         `json:"version,omitempty"`
+	PortChanges []string       `json:"port_changes,omitempty"`
+	Nodes       *[]nodeSummary `json:"nodes,omitempty"`
+	Relay       *clusterRelay  `json:"relay,omitempty"`
+	Sync        *syncBundle    `json:"sync,omitempty"`
+	Key         string         `json:"key,omitempty"`
+	Token       string         `json:"token,omitempty"`
+	Version     string         `json:"version,omitempty"`
 }
 
 func parsePeer(r io.Reader) (peerMessage, error) {
@@ -161,12 +162,19 @@ func (s *Server) callPeerPayload(ctx context.Context, origin, action, token stri
 	if s.cluster.transport != nil {
 		transport = s.cluster.transport
 	}
-	client := http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errPeer }}
+	timeout := 10 * time.Second
+	if action == "sync-config" {
+		timeout = 60 * time.Second
+	}
+	client := http.Client{Transport: transport, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return errPeer }}
 	resp, e := client.Do(req)
 	if e != nil {
 		return empty, errPeer
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 401 {
+		return empty, errMeshPassword
+	}
 	if resp.StatusCode == 403 {
 		return empty, errDenied
 	}
@@ -194,6 +202,9 @@ func (s *Server) callPeerPayload(ctx context.Context, origin, action, token stri
 			}
 		}
 		return reply, nil
+	}
+	if action == "sync-config" {
+		return parsePeerLimit(resp.Body, 32768)
 	}
 	return parsePeer(resp.Body)
 }

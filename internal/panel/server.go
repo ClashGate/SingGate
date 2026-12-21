@@ -102,7 +102,6 @@ type recentAddEntry struct {
 // Server serves the SingGate HTTPS panel, REST API, and subscription endpoint.
 type Server struct {
 	cluster     clusterState
-	bridge      bridgeState
 	fetchSource func(context.Context, string) (string, error)
 	paths       config.Paths
 	distFS      fs.FS
@@ -110,7 +109,6 @@ type Server struct {
 	httpsMode   bool
 
 	meshIdentityMu  sync.Mutex
-	meshApplyMu     sync.Mutex
 	meshTickets     map[string]meshTicket // guarded by cluster mutex
 	stateMu         sync.Mutex
 	inventorySyncMu sync.Mutex
@@ -213,9 +211,6 @@ func (s *Server) registerRoutes() {
 
 	// Authenticated routes
 	s.mux.HandleFunc("GET /api/state", s.requireAuth(false, s.handleGetState))
-	s.mux.HandleFunc("POST /api/bridge/v1/{action}", s.peerBridge)
-	s.mux.HandleFunc("GET /bridge/v1/login", s.bridgeLogin)
-	s.mux.HandleFunc("POST /api/bridge/manage", s.requireAuth(true, s.manageBridge))
 	s.mux.HandleFunc("GET /api/cluster/hello", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("action", "hello"); s.handleMesh(w, r) })
 	s.mux.HandleFunc("POST /api/cluster/{action}", s.handleMesh)
 	s.mux.HandleFunc("POST /api/cluster", s.requireAuth(true, s.handleCluster))
@@ -363,6 +358,15 @@ func (s *Server) currentSession(w http.ResponseWriter, r *http.Request) (string,
 	if !ok {
 		return "", config.Session{}, false
 	}
+	if sess.PeerOrigin != "" {
+		s.cluster.Lock()
+		members, err := s.peersLocked()
+		s.cluster.Unlock()
+		if err != nil || findPeerIndex(members, sess.PeerOrigin) < 0 {
+			s.sessions.Delete(c.Value)
+			return "", config.Session{}, false
+		}
+	}
 	if refreshed && w != nil {
 		http.SetCookie(w, s.sessionCookie(c.Value, int(config.SessionTTL.Seconds())))
 	}
@@ -491,7 +495,7 @@ func (s *Server) handleStaticOrSPA(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// SPA routes fall back to index.html; unknown API or asset paths return 404.
-	if strings.HasPrefix(reqPath, "/api/") || strings.HasPrefix(reqPath, "/assets/") || strings.HasPrefix(reqPath, "/sub/") {
+	if reqPath == "/bridge/v1/login" || strings.HasPrefix(reqPath, "/api/") || strings.HasPrefix(reqPath, "/assets/") || strings.HasPrefix(reqPath, "/sub/") {
 		http.NotFound(w, r)
 		return
 	}

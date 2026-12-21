@@ -2,14 +2,17 @@ package panel
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
@@ -26,10 +29,16 @@ func (r *clusterRelay) valid() bool {
 }
 
 type syncBundle struct {
-	Inbounds      []config.Inbound     `json:"inbounds"`
-	Sources       []config.Source      `json:"sources,omitempty"`
-	Routing       config.Routing       `json:"routing"`
-	ClientRouting config.ClientRouting `json:"client_routing"`
+	Password      string                 `json:"password"`
+	PasswordHash  string                 `json:"password_hash"`
+	AutoUpdate    bool                   `json:"auto_update"`
+	MCPEnabled    bool                   `json:"mcp_enabled"`
+	Lang          string                 `json:"lang"`
+	Custom        *config.CustomSettings `json:"custom,omitempty"`
+	Inbounds      []config.Inbound       `json:"inbounds"`
+	Sources       []config.Source        `json:"sources,omitempty"`
+	Routing       config.Routing         `json:"routing"`
+	ClientRouting config.ClientRouting   `json:"client_routing"`
 }
 
 func clusterTagForOrigin(origin string) string {
@@ -107,7 +116,25 @@ func (s *Server) clusterCompileOptions() config.ClusterCompile {
 	c.Lock()
 	store, err := s.readPeerStoreLocked()
 	c.Unlock()
-	if err != nil || len(store.Members) == 0 {
+	if err != nil {
+		return config.ClusterCompile{}
+	}
+	return store.compileOptions()
+}
+
+// CompileLiveServer is also used by CLI upgrades and certificate changes.
+// A corrupt store must not silently turn a recompile into a cluster removal.
+func CompileLiveServer(paths config.Paths, st config.State, settings config.Settings) ([]byte, error) {
+	s := Server{paths: paths}
+	store, err := s.readPeerStoreLocked()
+	if err != nil {
+		return nil, err
+	}
+	return config.CompileRoutedServer(paths, settings, st.Live, st.LiveSources, st.LiveRouting, store.compileOptions())
+}
+
+func (store peerStore) compileOptions() config.ClusterCompile {
+	if len(store.Members) == 0 {
 		return config.ClusterCompile{}
 	}
 	cc := config.ClusterCompile{Inbound: store.Inbound, Users: map[string]string{}}
@@ -196,11 +223,38 @@ func (s *Server) reloadServerWithCluster() error {
 	if err != nil || len(st.DefaultConfig) > 0 {
 		return errPeer
 	}
-	cc := s.clusterCompileOptions()
+	return s.reloadClusterLocked(st, s.clusterCompileOptions(), false)
+}
+
+// Caller holds stateMu. Publish changed routing/imports or a rebased custom
+// baseline only once the core has successfully loaded the matching config.
+func (s *Server) reloadClusterLocked(st config.State, cc config.ClusterCompile, save bool) error {
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 	if err != nil {
 		return err
 	}
+	oldCfg, err := os.ReadFile(s.paths.ConfigJSON)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if st.CustomActive() {
+		base := newCfg
+		newCfg, err = config.RebaseCustom(st.DefaultConfig, oldCfg, base)
+		if err != nil {
+			return err
+		}
+		st.DefaultConfig = base
+		save = true
+	}
+	return s.installClusterConfig(st, cc, oldCfg, newCfg, func() error {
+		if save {
+			return config.SaveState(s.paths, st)
+		}
+		return nil
+	})
+}
+
+func (s *Server) installClusterConfig(st config.State, cc config.ClusterCompile, oldCfg, newCfg []byte, commit func() error) error {
 	tmpPath := s.paths.ConfigJSON + ".new"
 	if err := config.AtomicWrite(tmpPath, newCfg, 0o640); err != nil {
 		return err
@@ -209,7 +263,6 @@ func (s *Server) reloadServerWithCluster() error {
 	if _, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
 		return err
 	}
-	oldCfg, _ := os.ReadFile(s.paths.ConfigJSON)
 	if err := config.AtomicWrite(s.paths.ConfigJSON, newCfg, 0o640); err != nil {
 		return err
 	}
@@ -224,14 +277,24 @@ func (s *Server) reloadServerWithCluster() error {
 		ports = append(ports, cc.Inbound.Port)
 	}
 	s.ops.OpenFirewall(fwSpecs)
-	if _, err := s.ops.ReloadCore(s.paths, ports); err != nil {
-		if len(oldCfg) > 0 {
-			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
-			_, _ = s.ops.RestartCore()
-		}
-		return err
+	_, err := s.ops.ReloadCore(s.paths, ports)
+	if err == nil {
+		err = commit()
 	}
-	return nil
+	if err == nil {
+		return nil
+	}
+	if oldCfg == nil {
+		_ = os.Remove(s.paths.ConfigJSON)
+	} else {
+		if config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0640) != nil {
+			return errRestore
+		}
+		if _, e := s.ops.RestartCore(); e != nil {
+			return errRestore
+		}
+	}
+	return err
 }
 
 func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
@@ -322,107 +385,186 @@ func (s *Server) syncPeerRelay(ctx context.Context, origin string) (clusterView,
 	return s.clusterStatus()
 }
 
-func (s *Server) applyIncomingSync(token string, bundle *syncBundle) (peerMessage, error) {
-	if bundle == nil {
-		return peerMessage{}, errPeer
+// Only accept a verifier produced by this version's normal password writer.
+func syncHashValid(v string) bool {
+	fields := strings.Split(v, "$")
+	if len(fields) != 4 || fields[0] != "pbkdf2_sha256" || fields[1] != strconv.Itoa(config.PBKDF2Iter) {
+		return false
 	}
-	c := &s.cluster
-	c.Lock()
-	members, e := s.peersLocked()
-	c.Unlock()
-	if e != nil || matchScopedPeer(members, "sync-config", token) < 0 {
-		return peerMessage{}, errPeer
-	}
-	if !config.ValidSources(bundle.Sources) || bundle.ClientRouting.ValidateClient() != nil {
-		return peerMessage{}, errIncompatible
-	}
-
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	st, err := config.LoadState(s.paths)
-	if err != nil || len(st.DefaultConfig) > 0 {
-		return peerMessage{}, errPeer
-	}
-	cc := s.clusterCompileOptions()
-	validTargets := config.ServerTargets(bundle.Sources, cc.Exits...)
-	sanitizedRouting := config.SanitizeRouting(bundle.Routing, validTargets)
-	if sanitizedRouting.Validate(validTargets) != nil {
-		return peerMessage{}, errIncompatible
-	}
-	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, bundle.Inbounds, bundle.Sources, sanitizedRouting, cc)
-	if err != nil {
-		return peerMessage{}, errIncompatible
-	}
-	tmpPath := s.paths.ConfigJSON + ".sync"
-	if err := config.AtomicWrite(tmpPath, newCfg, 0o640); err != nil {
-		return peerMessage{}, errPeer
-	}
-	defer os.Remove(tmpPath)
-	if _, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
-		return peerMessage{}, errIncompatible
-	}
-
-	oldCfg, _ := os.ReadFile(s.paths.ConfigJSON)
-	if err := config.AtomicWrite(s.paths.ConfigJSON, newCfg, 0o640); err != nil {
-		return peerMessage{}, errPeer
-	}
-	var fwSpecs []string
-	var ports []int
-	for _, inb := range bundle.Inbounds {
-		fwSpecs = append(fwSpecs, config.FirewallSpecsForInbound(inb)...)
-		ports = append(ports, inb.Port)
-	}
-	if cc.Inbound != nil && cc.Inbound.Port > 0 {
-		fwSpecs = append(fwSpecs, fmt.Sprintf("%d/tcp", cc.Inbound.Port))
-		ports = append(ports, cc.Inbound.Port)
-	}
-	s.ops.OpenFirewall(fwSpecs)
-	if _, err := s.ops.ReloadCore(s.paths, ports); err != nil {
-		if len(oldCfg) > 0 {
-			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
-			_, _ = s.ops.RestartCore()
-		}
-		return peerMessage{}, errPeer
-	}
-
-	st.Inbounds = config.CloneInbounds(bundle.Inbounds)
-	st.Live = config.CloneInbounds(bundle.Inbounds)
-	st.Sources = cloneSources(bundle.Sources)
-	st.LiveSources = cloneSources(bundle.Sources)
-	st.Routing = sanitizedRouting.Clone()
-	st.LiveRouting = sanitizedRouting.Clone()
-	st.ClientRouting = bundle.ClientRouting.Clone()
-	st.LiveClientRouting = bundle.ClientRouting.Clone()
-	if err := config.SaveState(s.paths, st); err != nil {
-		return peerMessage{}, errPeer
-	}
-	return peerMessage{Version: version.Version}, nil
+	salt, e1 := base64.StdEncoding.DecodeString(fields[2])
+	key, e2 := base64.StdEncoding.DecodeString(fields[3])
+	return e1 == nil && e2 == nil && len(salt) == config.PBKDF2SaltLen && len(key) == config.PBKDF2KeyLen
 }
 
-func (s *Server) syncConfigToPeer(ctx context.Context, origin string) error {
-	c := &s.cluster
-	c.Lock()
-	members, e := s.peersLocked()
-	idx := resolvePeerIndex(members, origin)
-	var target peerRecord
-	if e == nil && idx >= 0 {
-		target = members[idx]
+func (s *Server) syncPorts(st config.State, cc config.ClusterCompile, nodes []config.Inbound) ([]string, error) {
+	live := map[int]bool{}
+	for _, n := range st.Live {
+		live[n.Port] = true
 	}
-	c.Unlock()
-	if e != nil || idx < 0 || target.Product == "clashgate" {
-		return errPeer
+	st.Inbounds = nil
+	used := config.UsedPorts(st)
+	if cc.Inbound != nil {
+		used[cc.Inbound.Port] = true
 	}
-	st, err := config.LoadState(s.paths)
+	names := map[string]bool{"cluster-in": true}
+	ids := map[string]bool{"": true}
+	var changes []string
+	for i, n := range nodes {
+		if !config.IsSupportedProtocol(n.Kind) || !config.NodeNameRe.MatchString(n.Name) || names[n.Name] || ids[n.ID] || n.Port < 1 || n.Port > 65535 {
+			return nil, errIncompatible
+		}
+		names[n.Name], ids[n.ID] = true, true
+		protos := config.ProtosForKind(n.Kind)
+		if used[n.Port] || !live[n.Port] && !s.ops.PortIsAvailable(n.Port, protos) {
+			p, err := config.PickPort(used, protos, s.ops.PortIsAvailable)
+			if err != nil {
+				return nil, err
+			}
+			changes = append(changes, fmt.Sprintf("%s %d → %d", n.Name, n.Port, p))
+			nodes[i].Port = p
+		}
+		used[nodes[i].Port] = true
+	}
+	return changes, nil
+}
+
+func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (peerMessage, error) {
+	var empty peerMessage
+	if b == nil || !validKey(token) {
+		return empty, errPeer
+	}
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	unlock, err := update.AcquireLock(s.paths)
 	if err != nil {
-		return errPeer
+		return empty, err
 	}
-	bundle := &syncBundle{
-		Inbounds:      config.CloneInbounds(st.Live),
-		Sources:       cloneSources(st.LiveSources),
-		Routing:       st.LiveRouting.Clone(),
-		ClientRouting: st.LiveClientRouting.Clone(),
+	defer unlock()
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
+	store, err := s.readPeerStoreLocked()
+	if err != nil || matchScopedPeer(store.Members, "sync-config", token) < 0 || s.isCertTaskRunning() {
+		return empty, errPeer
 	}
-	tok := peerScopedToken("sync-config", digestKey(target.Outgoing), target.IncomingHash)
-	_, err = s.callPeerPayload(ctx, target.Origin, "sync-config", tok, peerMessage{Sync: bundle})
-	return err
+	auth, err := config.LoadPanelAuth(s.paths)
+	now := time.Now()
+	if err != nil || s.sessions.CheckRateLimit(bucket, now) {
+		return empty, errPeer
+	}
+	if b.Password == "" || len(b.Password) > 2048 || !config.VerifyPassword(b.Password, auth.PasswordHash) {
+		s.sessions.RecordLoginFailure(bucket, now)
+		return empty, errMeshPassword
+	}
+	if !syncHashValid(b.PasswordHash) || len(b.Inbounds) > 256 || !config.ValidSources(b.Sources) || b.ClientRouting.ValidateClient() != nil {
+		return empty, errIncompatible
+	}
+	old, err := config.LoadState(s.paths)
+	if err != nil {
+		return empty, err
+	}
+	cc := store.compileOptions()
+	changes, err := s.syncPorts(old, cc, b.Inbounds)
+	if err != nil {
+		return empty, err
+	}
+	// Preserve machine identity, certificate, management listeners, subscription
+	// token, imported member nodes and locally generated API credentials.
+	st := old
+	st.Settings.AutoUpdate, st.Settings.MCPEnabled, st.Settings.Lang = b.AutoUpdate, b.MCPEnabled, b.Lang
+	if b.MCPEnabled && st.Settings.MCPToken == "" {
+		st.Settings.MCPToken = config.TokenHex(32)
+	}
+	st.PendingSubToken = ""
+	st.Inbounds, st.Live = b.Inbounds, config.CloneInbounds(b.Inbounds)
+	st.Sources, st.LiveSources = b.Sources, cloneSources(b.Sources)
+	st.Routing = config.SanitizeRouting(b.Routing, config.ServerTargets(st.Sources, cc.Exits...))
+	st.LiveRouting = st.Routing.Clone()
+	st.ClientRouting, st.LiveClientRouting = b.ClientRouting, b.ClientRouting.Clone()
+	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
+	if err != nil {
+		return empty, errIncompatible
+	}
+	st.DefaultConfig = nil
+	if b.Custom != nil {
+		st.DefaultConfig = newCfg
+		newCfg, err = b.Custom.Apply(newCfg)
+		if err != nil {
+			return empty, errIncompatible
+		}
+	}
+	client, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
+	if err != nil {
+		return empty, errIncompatible
+	}
+	tmp := s.paths.ConfigJSON + ".sync-client"
+	if err = config.AtomicWrite(tmp, client, 0600); err != nil {
+		return empty, err
+	}
+	defer os.Remove(tmp)
+	if _, err = s.ops.ValidateConfig(s.paths, tmp); err != nil {
+		return empty, errIncompatible
+	}
+	oldCfg, err := os.ReadFile(s.paths.ConfigJSON)
+	if err != nil && !os.IsNotExist(err) {
+		return empty, err
+	}
+	auth.PasswordHash = b.PasswordHash
+	err = s.installClusterConfig(st, cc, oldCfg, newCfg, func() error {
+		if err := config.SaveState(s.paths, st); err != nil {
+			return err
+		}
+		if err := config.SavePanelAuth(s.paths, auth); err != nil {
+			if config.SaveState(s.paths, old) != nil {
+				return errRestore
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return empty, err
+	}
+	s.saveClientCopy(client)
+	s.sessions.RevokeAll()
+	return peerMessage{Version: version.Version, PortChanges: changes}, nil
+}
+
+func (s *Server) syncConfigToPeer(ctx context.Context, origin, password string) ([]string, error) {
+	s.cluster.Lock()
+	members, err := s.peersLocked()
+	s.cluster.Unlock()
+	i := resolvePeerIndex(members, origin)
+	if err != nil || i < 0 {
+		return nil, errPeer
+	}
+	p := members[i]
+	if p.Product == "clashgate" {
+		return nil, nil
+	}
+	if password == "" || len(password) > 2048 {
+		return nil, errMeshPassword
+	}
+	// Snapshot under the lock, then release it before contacting another panel.
+	s.stateMu.Lock()
+	st, err := config.LoadState(s.paths)
+	auth, e := config.LoadPanelAuth(s.paths)
+	var custom *config.CustomSettings
+	if err == nil && st.CustomActive() {
+		var live []byte
+		live, err = os.ReadFile(s.paths.ConfigJSON)
+		if err == nil {
+			custom, err = config.ReadCustomSettings(st.DefaultConfig, live)
+		}
+	}
+	s.stateMu.Unlock()
+	if err != nil || e != nil {
+		return nil, errPeer
+	}
+	b := &syncBundle{Inbounds: st.Live, Sources: st.LiveSources, Routing: st.LiveRouting, ClientRouting: st.LiveClientRouting,
+		Password: password, PasswordHash: auth.PasswordHash, AutoUpdate: st.Settings.AutoUpdate, MCPEnabled: st.Settings.MCPEnabled, Lang: st.Settings.Lang, Custom: custom}
+	tok := peerScopedToken("sync-config", digestKey(p.Outgoing), p.IncomingHash)
+	reply, err := s.callPeerPayload(ctx, p.Origin, "sync-config", tok, peerMessage{Sync: b})
+	return reply.PortChanges, err
 }

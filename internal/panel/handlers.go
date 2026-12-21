@@ -687,13 +687,20 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 	}
 
 	// Open-only firewall sync before reloading core.
-	s.ops.OpenFirewall(config.CollectFirewallSpecs(st.Settings, st.Inbounds))
+	specs := config.CollectFirewallSpecs(st.Settings, st.Inbounds)
+	if cc.Inbound != nil {
+		specs = append(specs, fmt.Sprintf("%d/tcp", cc.Inbound.Port))
+	}
+	s.ops.OpenFirewall(specs)
 
 	expectedPorts := make([]int, 0, len(st.Inbounds))
 	for _, n := range st.Inbounds {
 		expectedPorts = append(expectedPorts, n.Port)
 	}
 
+	if cc.Inbound != nil {
+		expectedPorts = append(expectedPorts, cc.Inbound.Port)
+	}
 	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
 		// Roll back config.json and restart core to keep proxy running.
 		if oldCfgErr == nil {

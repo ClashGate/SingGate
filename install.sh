@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# SingGate v0.21 one-click installer
+# SingGate v0.22 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.21/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.22/install.sh | bash
 #
 # Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.21"
+SG_VERSION="0.22"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
@@ -21,7 +21,8 @@ SELF_LINK="/usr/local/bin/singgate"
 CERT_MODE="ip"
 CERT_MODE_SET=0
 DOMAIN=""
-CF_TOKEN=""
+CF_TOKEN="${SG_CF_TOKEN:-}"
+unset SG_CF_TOKEN
 TLS_ENV="production"
 ACME_SERVER=""
 PANEL_PORT=""
@@ -44,7 +45,7 @@ _norm_lang() {
 has_tty() { [[ -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
 
 pick_language() {
-  SG_LANG=$(_norm_lang "${SINGGATE_LANG:-}")
+  SG_LANG=$(_norm_lang "${SG_LANG:-${SINGGATE_LANG:-}}")
   if [[ -n $SG_LANG ]]; then return 0; fi
   local def
   def=$(_norm_lang "${LC_ALL:-}")

@@ -51,7 +51,7 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
-	plan, err := b.Plan(s.paths, st, s.ops.PortIsAvailable)
+	plan, err := b.Plan(s.paths, st, s.ops.PortIsAvailable, s.clusterCompileOptions())
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)

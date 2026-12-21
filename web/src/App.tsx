@@ -91,7 +91,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.20')
+  const [metaVersion, setMetaVersion] = useState('0.22')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -204,7 +204,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.20')
+        setMetaVersion(sess.version || '0.22')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -658,6 +658,7 @@ export function App() {
       return t('+ 添加节点「{name}」（端口 {port}）', { name: item.name, port: item.port ?? 0 })
     }
     if (item.op === 'delete') return t('- 删除节点「{name}」', { name: item.name })
+    if (item.op === 'edit') return t('~ 编辑节点「{name}」', { name: item.name })
     if (item.op === 'reset-password') return t('~ 重置凭证「{name}」', { name: item.name })
     if (item.op === 'reset-sub') return t('~ 更换订阅链接')
     return item.name
@@ -1277,7 +1278,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'cluster' && <ClusterPage csrf={state.csrf} t={t} />}
+              {activeTab === 'cluster' && <ClusterPage csrf={state.csrf} t={t} ingest={ingestState} />}
               {activeTab === 'advanced' && <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />}
               {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
               {(activeTab === 'readable' || (!state.custom_active && activeTab === 'outbounds')) && (

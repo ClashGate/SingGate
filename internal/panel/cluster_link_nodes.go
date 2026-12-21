@@ -2,12 +2,69 @@ package panel
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ClashGate/SingGate/internal/config"
 )
 
+var meshUUID = regexp.MustCompile("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+
+type commonNode struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Server   string `json:"server,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	SNI      string `json:"sni,omitempty"`
+	UUID     string `json:"uuid,omitempty"`
+	Password string `json:"password,omitempty"`
+	CC       string `json:"cc,omitempty"`
+}
+
+func meshViewName(name string) bool {
+	return name != "" && len(name) <= 256 && !strings.ContainsAny(name, "\r\n\x00")
+}
+
+func commonOutbound(n commonNode) (map[string]any, bool) {
+	if !config.NodeNameRe.MatchString(n.Name) || n.Port < 1 || n.Port > 65535 ||
+		(!config.IsValidDomain(n.Server, false) && !config.IsIP(n.Server)) ||
+		len(n.Password) < 1 || len(n.Password) > 256 || strings.ContainsAny(n.Password, "\r\n\x00") {
+		return nil, false
+	}
+	o := map[string]any{"type": n.Kind, "tag": n.Name, "server": n.Server, "server_port": n.Port, "password": n.Password}
+	switch n.Kind {
+	case "shadowsocks":
+		if n.SNI != "" || n.UUID != "" || n.CC != "" {
+			return nil, false
+		}
+		o["method"] = "aes-256-gcm"
+	case "anytls", "hysteria2", "tuic":
+		if !config.IsValidDomain(n.SNI, false) && !config.IsIP(n.SNI) {
+			return nil, false
+		}
+		tlsOptions := map[string]any{"enabled": true, "server_name": n.SNI}
+		if n.Kind != "anytls" {
+			tlsOptions["alpn"] = []string{"h3"}
+		}
+		o["tls"] = tlsOptions
+		if n.Kind == "tuic" {
+			if !meshUUID.MatchString(n.UUID) || !slices.Contains([]string{"bbr", "cubic", "new_reno"}, n.CC) {
+				return nil, false
+			}
+			o["uuid"], o["congestion_control"], o["udp_relay_mode"] = n.UUID, n.CC, "native"
+			o["zero_rtt_handshake"] = false
+		} else if n.UUID != "" || n.CC != "" {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	return o, true
+}
+
 type meshNode struct {
+	Port          int             `json:"port"`
 	Key           string          `json:"key,omitempty"`
 	Name          string          `json:"name"`
 	Kind          string          `json:"kind"`
@@ -38,15 +95,26 @@ type meshNodeClient struct {
 }
 
 func (s *Server) meshExportNodes() ([]meshNode, error) {
-	rep, err := s.bridgeSnapshot()
-	if err != nil {
-		return nil, err
+	st, err := config.LoadState(s.paths)
+	if err != nil || len(st.Live) > maxSummaries {
+		return nil, errPeer
 	}
 	status := s.ops.QueryCoreStatus(s.paths)
-	nodes := make([]meshNode, 0, len(rep.Nodes))
-	for _, n := range rep.Nodes {
-		row := meshNode{Key: "node:" + n.Name, Name: n.Name, Kind: n.Kind, KindLabel: n.Kind}
-		if _, ok := bridgeOutbound(n); ok {
+	nodes := make([]meshNode, 0, len(st.Live))
+	host := config.BaseDomain(st.Settings)
+	for _, local := range st.Live {
+		n := commonNode{Name: local.Name, Kind: string(local.Kind), Port: local.Port, Server: host, Password: local.Password}
+		if local.Kind != config.ProtoShadowsocks {
+			n.SNI = host
+		}
+		if local.Kind == config.ProtoTUIC {
+			n.UUID, n.CC = local.UUID, local.CongestionControl
+			if n.CC == "" {
+				n.CC = "bbr"
+			}
+		}
+		row := meshNode{Port: n.Port, Listening: status.ListeningPorts[n.Port], Key: "node:" + local.ID, Name: n.Name, Kind: n.Kind, KindLabel: n.Kind}
+		if _, ok := commonOutbound(n); ok && local.Obfs == "" {
 			c := &meshNodeClient{Type: n.Kind, Server: n.Server, Port: n.Port, Password: n.Password, SNI: n.SNI, UUID: n.UUID, CC: n.CC, UDP: true}
 			switch n.Kind {
 			case "shadowsocks":
@@ -58,7 +126,6 @@ func (s *Server) meshExportNodes() ([]meshNode, error) {
 				c.ALPN = []string{"h3"}
 			}
 			row.Client = c
-			row.Listening = status.ListeningPorts[n.Port]
 		} else {
 			row.Incompatible = true
 		}
@@ -76,7 +143,7 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 	if err != nil {
 		return peerMessage{}, err
 	}
-	if rep.Nodes == nil || len(*rep.Nodes) > maxSummaries {
+	if !panelVersion.MatchString(rep.Version) || rep.Nodes == nil || len(*rep.Nodes) > maxSummaries {
 		return peerMessage{}, errIncompatible
 	}
 	rows := make([]nodeSummary, 0, len(*rep.Nodes))
@@ -85,7 +152,7 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 		if n.Listening {
 			status = "listening"
 		}
-		row := nodeSummary{Name: n.Name, Protocol: config.ProtocolKind(n.Kind), Status: status, Incompatible: true}
+		row := nodeSummary{Key: n.Key, Name: n.Name, Protocol: config.ProtocolKind(n.Kind), Status: status, Incompatible: true}
 		c := n.Client
 		if c != nil && !n.Incompatible && !n.PendingReload && !n.PendingDelete && !c.SkipVerify && !c.ReduceRTT && c.Obfs == "" && c.Plugin == "" &&
 			(c.UDPRelayMode == "" || c.UDPRelayMode == "native") && (len(c.ALPN) == 0 || len(c.ALPN) == 1 && c.ALPN[0] == "h3") {
@@ -97,8 +164,8 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 			if k == "tuic" && cc == "" {
 				cc = "bbr"
 			}
-			cand := bridgeNode{Name: n.Name, Kind: k, Server: c.Server, Port: c.Port, SNI: c.SNI, UUID: c.UUID, CC: cc, Password: c.Password}
-			if o, ok := bridgeOutbound(cand); ok && k == n.Kind {
+			cand := commonNode{Name: n.Name, Kind: k, Server: c.Server, Port: c.Port, SNI: c.SNI, UUID: c.UUID, CC: cc, Password: c.Password}
+			if o, ok := commonOutbound(cand); ok && k == n.Kind {
 				row.Outbounds = []map[string]any{o}
 				row.Incompatible = false
 			}
