@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.23" src="https://img.shields.io/badge/source-v0.23-1d6fe0" />
+  <img alt="Source: v0.24" src="https://img.shields.io/badge/source-v0.24-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -22,9 +22,9 @@
 - **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
 - **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style rule set; the QR code opens iOS sing-box with the profile name and URL already filled in.
-- **Server and client routing**: route domains and IP prefixes to different exits in the panel; import common server outbounds and HTTPS subscriptions, while client routing downloads lightweight remote `.srs` rule sets.
+- **Server routing and fixed client template**: route domains and IP prefixes to server exits in the panel and import common server outbounds and HTTPS subscriptions; client subscriptions always use the lightweight ACL4SSR remote `.srs` template.
 - **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Import compatible nodes or sync configuration within the same project.
-- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the **Zashboard** runtime dashboard from Home.
+- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the official **sing-box-dashboard** runtime dashboard from Home.
 - **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
 
 ## Install
@@ -88,7 +88,7 @@ Everything is under `/etc/singgate/`:
 ## Acknowledgements
 
 - [sing-box](https://github.com/SagerNet/sing-box) — proxy core and built-in ACME
-- [Zashboard](https://github.com/Zephyruso/zashboard) — runtime dashboard
+- [sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard) — runtime dashboard
 - [React](https://react.dev/) — panel UI
 - [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) — styling
 - [Lucide](https://github.com/lucide-icons/lucide) — icons

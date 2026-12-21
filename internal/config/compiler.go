@@ -359,6 +359,22 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			},
 		}
 	}
+	if settings.SingBoxAPIPort > 0 && settings.ClashAPISecret != "" {
+		dashboard := map[string]any{"enabled": true}
+		if p.DashboardDir != "" {
+			dashboard["path"] = p.DashboardDir
+		}
+		cfg["services"] = []map[string]any{
+			{
+				"type":        "api",
+				"tag":         "singgate-api",
+				"listen":      "127.0.0.1",
+				"listen_port": settings.SingBoxAPIPort,
+				"secret":      settings.ClashAPISecret,
+				"dashboard":   dashboard,
+			},
+		}
+	}
 
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -410,7 +426,11 @@ func buildServerTLS(p Paths, settings Settings, kind ProtocolKind) map[string]an
 func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]byte, error) {
 	return CompileRoutedClient(settings, liveInbounds, ClientRouting{})
 }
-func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy ClientRouting, imported ...ImportedNode) ([]byte, error) {
+
+// CompileRoutedClient always emits the fixed ACL4SSR client template. The
+// policy argument and persisted ClientRouting fields are retained only for
+// state-file and wire compatibility; legacy custom values are ignored.
+func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRouting, imported ...ImportedNode) ([]byte, error) {
 	nodeTags := make([]string, 0, len(liveInbounds)+len(imported))
 	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds)+len(imported))
 	usedTags := map[string]bool{
@@ -553,34 +573,12 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 	}
 	rules := append([]map[string]any{}, prefixRules...)
 	rules = append(rules, clientRegionalRules()...)
-	routeFinal := clientGroupFinal
 	sets := clientRegionalRuleSets()
 	dnsRules := clientDNSRules()
-
-	if policy.Configured() {
-		plan, final, err := policy.compileClient()
-		if err != nil {
-			return nil, err
-		}
-		outbounds = append(outbounds, plan.selectors...)
-		rules = append([]map[string]any{}, prefixRules...)
-		rules = append(rules, plan.rules...)
-		if policy.DisableRegional {
-			dnsRules = nil
-			sets = nil
-		} else {
-			rules = append(rules, clientRegionalRules()...)
-			sets = clientRegionalRuleSets()
-		}
-		sets = append(sets, plan.sets...)
-		if final != "" {
-			routeFinal = final
-		}
-	}
 	rules = append(rules, map[string]any{
 		"action":     "route",
 		"clash_mode": "规则判定",
-		"outbound":   routeFinal,
+		"outbound":   clientGroupFinal,
 	})
 
 	dns := map[string]any{
@@ -644,7 +642,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy Clien
 		"auto_detect_interface":   true,
 		"default_domain_resolver": "local",
 		"default_http_client":     clientHTTPClient,
-		"final":                   routeFinal,
+		"final":                   clientGroupFinal,
 		"rules":                   rules,
 	}
 	if len(sets) > 0 {

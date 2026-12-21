@@ -158,7 +158,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.23')
+  const [metaVersion, setMetaVersion] = useState('0.24')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -288,7 +288,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.23')
+        setMetaVersion(sess.version || '0.24')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -754,7 +754,7 @@ export function App() {
     }
     if (item.op === 'delete') return t('- 删除节点「{name}」', { name: item.name })
     if (item.op === 'edit') return t('~ 编辑节点「{name}」', { name: item.name })
-    if (item.op === 'reset-password') return t('~ 重置凭证「{name}」', { name: item.name })
+    if (item.op === 'reset-password') return t('~ 修改凭证「{name}」', { name: item.name })
     if (item.op === 'reset-sub') return t('~ 更换订阅链接')
     return item.name
   }
@@ -1361,18 +1361,12 @@ export function App() {
           open
           node={editNode ?? undefined}
           busy={busyKey === (editNode ? 'edit-inbound' : 'add-inbound')}
-          resetBusy={!!editNode && busyKey === `rst-${editNode.key}`}
           t={t}
           onClose={() => { setAddModalOpen(false); setEditNode(null) }}
           onSubmit={(payload: AddNodePayload) =>
             editNode
               ? runMutation(`/api/inbounds/${encodeURIComponent(editNode.id)}/edit`, { ...payload }, 'edit-inbound')
               : runMutation('/api/inbounds', { ...payload }, 'add-inbound')
-          }
-          onResetPassword={
-            editNode
-              ? () => runMutation(`/api/inbounds/${editNode.id}/reset`, {}, `rst-${editNode.key}`)
-              : undefined
           }
         />
       )}

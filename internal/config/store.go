@@ -71,8 +71,7 @@ func CloneState(s State) State {
 	s.DefaultConfig = append([]byte(nil), s.DefaultConfig...)
 	s.Inbounds = CloneInbounds(s.Inbounds)
 	s.Live = CloneInbounds(s.Live)
-	s.ClientRouting = s.ClientRouting.Clone()
-	s.LiveClientRouting = s.LiveClientRouting.Clone()
+	NormalizeClientRouting(&s)
 	s.Routing = s.Routing.Clone()
 	s.LiveRouting = s.LiveRouting.Clone()
 	s.Sources = cloneSources(s.Sources)
@@ -99,6 +98,7 @@ func LoadState(p Paths) (State, error) {
 	if st.SchemaVersion == 0 {
 		st.SchemaVersion = 1
 	}
+	NormalizeClientRouting(&st)
 	return st, nil
 }
 
@@ -113,6 +113,7 @@ func SaveState(p Paths, st State) error {
 	if st.Live == nil {
 		st.Live = []Inbound{}
 	}
+	NormalizeClientRouting(&st)
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
@@ -255,9 +256,6 @@ func ComputePending(st State) []PendingItem {
 		if _, ok := liveSources[src.ID]; ok {
 			items = append(items, PendingItem{Op: "delete", Kind: "outbound", Name: src.Name})
 		}
-	}
-	if !reflect.DeepEqual(st.ClientRouting, st.LiveClientRouting) {
-		items = append(items, PendingItem{Op: "client-routing", Kind: "routing", Name: "client"})
 	}
 	if !reflect.DeepEqual(st.Routing, st.LiveRouting) {
 		items = append(items, PendingItem{Op: "routing", Kind: "routing", Name: "server"})

@@ -69,3 +69,55 @@ func TestBackupBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupIgnoresLegacyClientRouting(t *testing.T) {
+	legacy := ClientRouting{
+		Routing: Routing{
+			Groups: []RouteGroup{{Name: "work", Members: []string{"direct"}, Matches: []string{"example.org"}}},
+			Final:  "work",
+		},
+		DisableRegional: true,
+	}
+	st := State{ClientRouting: legacy, LiveClientRouting: legacy}
+	blob, err := ExportBackup(st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := DecodeBackup(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Managed == nil || b.Managed.Client.DisableRegional || len(b.Managed.Client.Groups) != 0 || b.Managed.Client.Final != "" {
+		t.Fatal("export retained legacy client routing")
+	}
+	b.Managed.Server = Routing{Final: "direct"}
+	b.Managed.Client = ClientRouting{Routing: Routing{Final: "missing"}, DisableRegional: true}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archived bytes.Buffer
+	z := gzip.NewWriter(&archived)
+	if _, err = z.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b, err = DecodeBackup(archived.Bytes())
+	if err != nil {
+		t.Fatalf("legacy backup rejected: %v", err)
+	}
+	plan, err := b.Plan(NewPaths(t.TempDir()), State{Settings: Settings{CertMode: CertModeManual}}, func(int, []string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.State.Routing.Final != "direct" || plan.State.LiveRouting.Final != "direct" ||
+		plan.State.ClientRouting.DisableRegional || len(plan.State.ClientRouting.Groups) != 0 || plan.State.ClientRouting.Final != "" ||
+		plan.State.LiveClientRouting.DisableRegional || len(plan.State.LiveClientRouting.Groups) != 0 || plan.State.LiveClientRouting.Final != "" {
+		t.Fatal("restore did not keep server routing and reset client routing")
+	}
+	if !bytes.Contains(plan.Client, []byte("ACL4SSR_ChinaDomain_singbox.srs")) || bytes.Contains(plan.Client, []byte("client:missing")) {
+		t.Fatal("restored client subscription did not use the fixed template")
+	}
+}

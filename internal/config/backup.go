@@ -52,7 +52,7 @@ func ExportBackup(st State, live []byte) ([]byte, error) {
 		}
 		b.Custom = c
 	} else {
-		d := &defaultBackup{Server: st.LiveRouting, Client: st.LiveClientRouting, Nodes: []NodeSpec{}}
+		d := &defaultBackup{Server: st.LiveRouting, Client: ClientRouting{}, Nodes: []NodeSpec{}}
 		for _, n := range st.Live {
 			d.Nodes = append(d.Nodes, NodeSpec{n.Name, n.Kind, n.Port})
 		}
@@ -152,7 +152,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargets(st.LiveSources, cc.Exits...)) != nil || d.Client.ValidateClient() != nil {
+	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargets(st.LiveSources, cc.Exits...)) != nil {
 		return plan, ErrBackup
 	}
 	next := CloneState(st)
@@ -185,8 +185,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 	next.Live = CloneInbounds(next.Inbounds)
 	next.Routing = d.Server.Clone()
 	next.LiveRouting = d.Server.Clone()
-	next.ClientRouting = d.Client.Clone()
-	next.LiveClientRouting = d.Client.Clone()
+	NormalizeClientRouting(&next)
 	var e error
 	plan.Server, e = CompileRoutedServer(p, next.Settings, next.Live, next.LiveSources, next.LiveRouting, cc)
 	if e != nil || len(plan.Server) > MaxCustom {

@@ -6,14 +6,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status for 0.23
+## 0. Status for 0.24
 
-**Current source version is 0.23.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status.
+**Current source version is 0.24.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status.
 
 - The browser panel is re-aligned with ClashGate's shell, home cards, status rail, pending-change panel, settings, About page and management pages. Language stays in the header rather than Settings; **Node converter** is removed from navigation. Custom server editing is opt-in and locked behind **Settings → Advanced features** until enabled.
 - The subscription is a compact sing-box 1.14 native config with ACL4SSR-style policy groups, TUN/mixed inbounds, DNS split routing, cache and 28 remote binary `.srs` rule sets. It uses `http_clients` + `route.default_http_client` rather than the deprecated `download_detour`. The generated config is about 19 KiB instead of the 424 KiB inline Tower export.
 - The subscription QR encodes `sing-box://import-remote-profile?url=…&…#SingGate - <host>`, which opens the iOS sing-box profile form with both URL and name populated.
-- Zashboard uses the current setup fields (`protocol`, `secondaryPath`, `disableUpgradeCore`, `disableTunMode`) through the existing authenticated panel `/clash-api/` HTTPS/WebSocket proxy. No new public port is opened.
+- The runtime control panel is the official `SagerNet/sing-box-dashboard`, served by sing-box's native 1.14 `services` API (`type: "api"`) on a loopback port with the existing API secret. The core downloads the dashboard assets to `<root>/acme/dashboard`. The panel exposes same-origin `/dashboard/` assets and `/singbox-api/` gRPC-Web/WebSocket proxy, and a login-protected `/dashboard-launch` page writes the API URL and secret into the dashboard's browser-local server list before redirecting. No new public port is opened and the secret is never placed in a URL. `zb_url` remains only as a compatible wire field pointing to the launcher.
+- Client routing is no longer configurable: every subscription uses the fixed compact ACL4SSR profile. Legacy client-routing data is ignored, removed from sync/backups, and `/api/client-routing` rejects writes; server routing remains editable through `/api/routing`.
+- Node credentials are edited directly. Omitting the field on an edit keeps the current credential, an empty value generates a random one, and a supplied value is preserved after protocol validation. The separate reset-password interaction is gone.
+- The browser UI continues to follow ClashGate closely across Home, nodes, dialogs, Exits, cluster, certificates, custom server, settings and About. The server-information card no longer spans both columns on wide layouts.
 - Server outbounds accept safe native sing-box JSON, HTTPS subscriptions and common share links (including VLESS, VMess, Shadowsocks, Trojan, Hysteria2, TUIC, AnyTLS, HTTP, SOCKS, Naive and Snell). Insecure TLS, custom detours and file/network override fields remain rejected.
 - The 0.22 cluster behavior below remains current: direct reciprocal AnyTLS exits, one-time quick-open, verified same-project sync, membership rollback, and applied-import refresh. See the end-of-file verification notes.
 - The one-line README entry still runs `main/install-latest.sh`, which installs only the latest published stable tag. A new commit on `main` alone does not change that installed version.
@@ -71,6 +74,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 33 | Removing a member tells the entire cluster to disconnect it. Leaving disconnects this machine from every member. Ignore temporary unreachability when deciding whether a link was revoked. |
 | 34 | Same-project sync requires the current destination password and copies the source password with the applied configuration. Resolve conflicting node ports automatically and show the changes. Exclude mixed peers. SSH authentication is separate from panel sign-in. |
 | 35 | **0.23 UI and usability reset (2026-12-22):** follow ClashGate's interaction and visual language closely, remove the visible node converter, treat custom server editing as an opt-in advanced feature, keep language in the header, fix iOS sing-box QR import, and replace the oversized inline rule export with compact remote ACL4SSR-style sing-box rule sets. |
+| 36 | **0.24 official dashboard and fixed client template (2026-12-22):** use the official SagerNet sing-box-dashboard backed by sing-box's native runtime API instead of Zashboard or MetaCubeXD; keep client routing fixed to the ACL4SSR template; edit node credentials in place; and close the remaining ClashGate UI gaps. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -250,12 +254,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.21 | Native enrollment and direct AnyTLS exits plus quick-open | `internal/panel/cluster_link.go` |
 | 0.22 | Membership rollback and removal, live configuration integrity, same-project sync and stable imports | `internal/panel/cluster_mesh.go`, `web/src/pages/ClusterPage.tsx` |
 | 0.23 | ClashGate-aligned UI, compact ACL4SSR-style sing-box subscription, iOS import QR, Zashboard/outbounds/routing fixes, opt-in custom server | `internal/config/client_template.go`, `web/src`, `internal/panel/zashboard.go` |
+| 0.24 | Official sing-box-dashboard over native runtime API, fixed ACL4SSR client template, direct credential editing, ClashGate-aligned UI | `internal/config/runtime_api.go`, `internal/panel/dashboard.go`, `web/src` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.24 | Replaced Zashboard with the official sing-box-dashboard through sing-box 1.14's native API service and same-origin authenticated proxy; fixed subscriptions to the ACL4SSR template; made credentials directly editable; aligned the remaining UI cards and dialogs with ClashGate. |
 | 0.23 | Re-aligned the React panel with ClashGate, fixed iOS sing-box QR import, Zashboard and outbounds, removed node conversion from navigation, made custom server mode opt-in, and replaced the 424 KiB inline rule export with a ~19 KiB remote `.srs` ACL4SSR-style subscription. |
 | 0.22 | Both projects use the original enrollment UI. Removed residual bridge code. Added verified password sync for SingGate, automatic port adjustment, membership-aware custom mode, rollback and refreshed imports. |
 | 0.21 | Restored native enrollment. Follow-up commits reinstated the latest stable one-line README installer. |
@@ -572,3 +578,13 @@ The separate enrollment introduced in 0.19 and the directory approach in 0.20 mi
 4. The management UI no longer exposes node conversion. Node rows keep edit and delete only; resetting credentials lives inside the edit dialog with confirmation. Server outbound imports retain a strict safety boundary while adding common native and share-link formats.
 5. Custom server mode is disabled by default. `/api/settings` persists `custom_server_enabled`; both state copies expose it, the UI locks navigation until enabled, and `/api/custom` rejects reads or writes while neither the opt-in nor an existing active custom config is present.
 6. Verification: `npm run check-i18n`, `npm run build`, `go vet ./...`, `go test -count=1 ./...` (except the pre-existing Windows POSIX-permission assertion in `TestPeerPairing`) and `go build ./...`; generated client configs and every referenced `.srs` file were checked with official sing-box 1.14.10. A live preview smoke covers the refactored pages and interactions.
+
+### 0.24 official dashboard, fixed routing and direct credentials
+
+1. sing-box 1.14 provides the runtime API as a top-level `services` entry. The compiler emits an `api` service on `127.0.0.1:<singbox_api_port>` with the existing secret and `dashboard: {enabled: true, path: ...}`. The core owns the downloaded dashboard assets under `<root>/acme/dashboard`. Existing state is repaired with a free loopback port at startup, upgrade, state read and Apply without overwriting a live config that has pending drafts.
+2. The panel proxies `/dashboard/*` to the core dashboard assets and `/singbox-api/*` to the core API, including gRPC-Web and WebSocket streams. Authentication stays on the panel session; `/dashboard-launch` writes the external API URL and secret to the dashboard's localStorage server list and redirects to `/dashboard/`. Only the dashboard routes relax CSP for inline scripts, WebSockets and blob workers. The legacy `/clash-api` compatibility proxy remains available.
+3. The loopback API port is included in expected core listeners after startup, reload and upgrade, so a failed dashboard service is detected and triggers the existing restart fallback.
+4. `CompileRoutedClient` always applies the fixed ACL4SSR profile. Legacy `ClientRouting`, including copies inside cluster sync payloads and backups, is ignored and removed. The client-routing API rejects writes while server-side routing remains available.
+5. Node edits accept an optional replacement credential: omitted keeps the existing value, empty regenerates it, and a non-empty value is validated against the protocol and stored. The separate reset-password button and callback are removed.
+6. The UI re-aligns typography, variables, buttons, cards, sidebar, status rail, dark theme, protocol chips, Home, node dialogs, Exits, Cluster, Certificates, Custom server, Settings and About with ClashGate. The server-information card stays within one half-width column. READMEs, About credits and all visible dashboard labels now name the official sing-box-dashboard.
+7. Verification for this source version: `npm run check-i18n`, `npm run build`, targeted `go test -count=1 ./internal/config ./internal/panel ./internal/cli` (skipping the known Windows-only `TestPeerPairing`), `go vet ./...`, `go build ./...`, and `git diff --check`. This is the lightweight source verification requested by the owner; no release archive, live VPS upgrade or full end-to-end traffic test was run.

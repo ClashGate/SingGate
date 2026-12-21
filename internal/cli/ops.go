@@ -349,7 +349,7 @@ func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
 
 func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool) error {
 	// Recompile the live config only when there are no unapplied panel drafts (ClashGate 1.35).
-	cfgChanged := false
+	cfgChanged, _ := ensureRuntimeAPIState(paths)
 	if st, err := config.LoadState(paths); err == nil && !st.CustomActive() {
 		if len(config.ComputePending(st)) > 0 {
 			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
@@ -431,18 +431,24 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 	}
 	used[pPort] = true
 
-	clashPort, err := config.PickPort(used, []string{"tcp"}, func(port int, _ []string) bool {
+	loopbackPort := func(port int, _ []string) bool {
 		ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 		if err != nil {
 			return false
 		}
 		_ = ln.Close()
 		return true
-	})
+	}
+	clashPort, err := config.PickPort(used, []string{"tcp"}, loopbackPort)
 	if err != nil {
 		return err
 	}
 	used[clashPort] = true
+	apiPort, err := config.PickPort(used, []string{"tcp"}, loopbackPort)
+	if err != nil {
+		return err
+	}
+	used[apiPort] = true
 
 	te := config.TLSProduction
 	if strings.EqualFold(*tlsEnv, "staging") {
@@ -464,6 +470,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 		PanelPort:      pPort,
 		ClashAPIPort:   clashPort,
 		ClashAPISecret: config.TokenURLSafe(18),
+		SingBoxAPIPort: apiPort,
 		Lang:           defLang,
 		ListenAddr:     config.ResolveListenAddr(config.Settings{ServerIP: *serverIP, Domain: dom}),
 	}

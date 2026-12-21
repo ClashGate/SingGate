@@ -1,10 +1,15 @@
-import { ArrowLeft, ExternalLink, History, Link2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { ClientState, LangCode } from '../lib/types'
 
 // About page (ClashGate 1.44 / 1.46): version, a short changelog and the projects it is built on.
 // CHANGELOG: newest first, one line per version, at most 8 entries; it must start with the current
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
+  {
+    v: '0.24',
+    zh: '控制面板改用官方 sing-box-dashboard 与 sing-box 原生 API；客户端订阅固定使用 ACL4SSR 模板；节点凭证改为直接编辑；界面继续对齐 ClashGate。',
+    en: 'Switched the runtime panel to the official sing-box-dashboard over the native sing-box API, fixed client subscriptions to the ACL4SSR template, added direct node credential editing, and continued aligning the UI with ClashGate.',
+  },
   {
     v: '0.23',
     zh: '全面重做界面并补齐可用性：轻量 ACL4SSR 订阅、iOS sing-box 二维码导入、修复 Zashboard、出站与分流，节点转换退出界面，自定义服务端默认关闭。',
@@ -40,11 +45,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     zh: '普通模式支持编辑节点草稿，安装脚本与发布包版本一致。',
     en: 'Added managed node draft editing and aligned the installer with release archives.',
   },
-  {
-    v: '0.16',
-    zh: '将 VMess + TLS + WS 替换为更轻量的 VMess + TLS + HTTPUpgrade（适合 CDN 中转），并新增原版 Shadowsocks（aes-256-gcm）入站协议。',
-    en: 'Replaced VMess + TLS + WS with VMess + TLS + HTTPUpgrade (lighter CDN transport) and added classic Shadowsocks (aes-256-gcm).',
-  },
 ]
 
 const CREDITS = [
@@ -61,10 +61,10 @@ const CREDITS = [
     url: 'https://github.com/SagerNet/sing-geosite',
   },
   {
-    name: 'Zashboard',
-    mark: 'ZB',
-    repo: 'Zephyruso/zashboard',
-    url: 'https://github.com/Zephyruso/zashboard',
+    name: 'sing-box-dashboard',
+    mark: 'DB',
+    repo: 'SagerNet/sing-box-dashboard',
+    url: 'https://github.com/SagerNet/sing-box-dashboard',
   },
 ]
 
@@ -120,16 +120,14 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
         <section className="sg-card p-5 sm:p-6 lg:col-span-3">
-          <div className="flex items-center gap-2.5">
-            <History size={16} style={{ color: 'var(--sg-text-secondary)' }} />
-            <h3 className="text-base font-bold tracking-tight">{t('更新日志')}</h3>
-          </div>
+          <h3 className="text-base font-bold tracking-tight">{t('更新日志')}</h3>
           <p className="text-xs mt-1" style={{ color: 'var(--sg-text-muted)' }}>
             {t('最近的重要更新')}
           </p>
           <ol className="sg-timeline mt-5">
-            {CHANGELOG.map((item) => {
-              const current = item.v === state.version
+            {CHANGELOG.map((item, index) => {
+              const hasCurrent = CHANGELOG.some((entry) => entry.v === state.version)
+              const current = item.v === state.version || (index === 0 && !hasCurrent)
               return (
                 <li key={item.v} className={`sg-timeline-item ${current ? 'is-current' : ''}`}>
                   <span className="sg-timeline-dot" aria-hidden="true" />
@@ -148,10 +146,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
 
         <div className="space-y-4 lg:col-span-2">
           <section id="about-friends" className="sg-card p-5 sm:p-6">
-            <div className="flex items-center gap-2.5">
-              <Link2 size={16} style={{ color: 'var(--sg-text-secondary)' }} />
-              <h3 className="text-base font-bold tracking-tight">{t('友链')}</h3>
-            </div>
+            <h3 className="text-base font-bold tracking-tight">{t('友链')}</h3>
             <a
               href="https://github.com/ClashGate/ClashGate"
               target="_blank"
@@ -193,7 +188,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                         ? t('SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')
                         : credit.name === 'sing-geosite'
                           ? t('为订阅配置提供轻量的域名规则集')
-                          : t('SingGate 的实时连接、流量与规则控制面板')}
+                          : t('sing-box 的实时连接、流量与规则控制面板')}
                     </span>
                   </span>
                 </a>

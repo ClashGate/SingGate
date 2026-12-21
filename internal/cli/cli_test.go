@@ -73,6 +73,9 @@ func TestInstallInitCreatesSingleHysteria2Node(t *testing.T) {
 	if len(st.Inbounds) != 1 || len(st.Live) != 1 {
 		t.Fatalf("expected exactly 1 default node, got draft=%d live=%d", len(st.Inbounds), len(st.Live))
 	}
+	if st.Settings.SingBoxAPIPort <= 0 || st.Settings.SingBoxAPIPort == st.Settings.PanelPort || st.Settings.SingBoxAPIPort == st.Settings.ClashAPIPort {
+		t.Fatalf("invalid runtime API port: %+v", st.Settings)
+	}
 	if st.Live[0].Kind != config.ProtoHysteria2 {
 		t.Fatalf("expected default node to be Hysteria2, got %s", st.Live[0].Kind)
 	}

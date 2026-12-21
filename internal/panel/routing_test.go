@@ -93,7 +93,7 @@ func TestServerRouting(t *testing.T) {
 	}
 }
 
-func TestClientRouting(t *testing.T) {
+func TestClientRoutingIsFixed(t *testing.T) {
 	const path = "/api/client-routing"
 	s, p, post, token := routingFixture(t, path)
 	st, err := config.LoadState(p)
@@ -117,44 +117,14 @@ func TestClientRouting(t *testing.T) {
 	if !bytes.Contains(original, []byte("ACL4SSR_ChinaDomain_singbox.srs")) {
 		t.Fatal("default regional policy missing")
 	}
-	post(path, `{"groups":[{"name":"office","members":["direct","proxy"],"matches":["example.org"]}],"disable_regional":true,"final":"office"}`, 200)
+	post(path, `{"groups":[{"name":"office","members":["direct","proxy"],"matches":["example.org"]}],"disable_regional":true,"final":"office"}`, 400)
 	if !bytes.Equal(original, sub()) {
-		t.Fatal("draft leaked")
-	}
-	s.ops.ReloadCore = func(config.Paths, []int) (string, error) { t.Fatal("client edit reloaded core"); return "", nil }
-	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("fixture failure") }
-	post("/api/apply", "{}", 400)
-	if !bytes.Equal(original, sub()) {
-		t.Fatal("validation failure changed subscription")
-	}
-	var candidate []byte
-	s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
-		candidate, err = os.ReadFile(file)
-		if err != nil || bytes.Contains(candidate, []byte("https://raw.githubusercontent.com")) {
-			t.Fatal("unexpected candidate")
-		}
-		if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
-			paths.CoreBin = core
-			if _, e := config.ValidateConfigFile(paths, file); e != nil {
-				t.Fatal("client core check failed", e)
-			}
-			t.Log("sing-box check passed for client")
-		}
-		return "", nil
-	}
-	post("/api/apply", "{}", 200)
-	live := sub()
-	backup, err := os.ReadFile(p.ClientDir + "/singbox.json")
-	if err != nil || !bytes.Equal(candidate, live) || !bytes.Equal(backup, live) || !bytes.Contains(live, []byte("client:office")) || bytes.Contains(live, []byte("ACL4SSR_")) {
-		t.Fatal("wrong live client policy")
-	}
-	post(path, "{}", 200)
-	post("/api/discard", "{}", 200)
-	if !bytes.Equal(live, sub()) {
-		t.Fatal("discard changed subscription")
+		t.Fatal("rejected client routing changed subscription")
 	}
 	st, err = config.LoadState(p)
-	if err != nil || len(config.ComputePending(st)) > 0 || len(st.LiveRouting.Groups) > 0 {
-		t.Fatal("server or draft changed")
+	if err != nil || len(config.ComputePending(st)) > 0 || len(st.LiveRouting.Groups) > 0 ||
+		st.ClientRouting.DisableRegional || len(st.ClientRouting.Groups) > 0 || st.ClientRouting.Final != "" ||
+		st.LiveClientRouting.DisableRegional || len(st.LiveClientRouting.Groups) > 0 || st.LiveClientRouting.Final != "" {
+		t.Fatal("rejected client routing changed state")
 	}
 }

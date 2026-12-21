@@ -1,7 +1,5 @@
 package config
 
-import "strings"
-
 const (
 	acl4ssrRuleSetBase = "https://raw.githubusercontent.com/pengchujin/tower/e84432bc247ccf9dd141a444b445658afaf33b78/Rulesets/ACL4SSR/079be51298965266e62a319d2f5770622314fc10"
 
@@ -168,15 +166,4 @@ func clientGlobalBase(nodes []string) []string {
 		return []string{clientGroupAuto}
 	}
 	return []string{clientOutboundDirect}
-}
-
-func clientClientRoutingTarget(tag string) string {
-	switch strings.TrimSpace(tag) {
-	case "proxy":
-		return clientGroupProxy
-	case "direct":
-		return clientOutboundDirect
-	default:
-		return tag
-	}
 }

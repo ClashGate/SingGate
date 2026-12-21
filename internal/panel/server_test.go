@@ -367,6 +367,59 @@ func TestManagedInboundEditStaysInDraft(t *testing.T) {
 	}
 }
 
+func TestManagedInboundCredentialEdit(t *testing.T) {
+	srv, p, pw, _ := setupTestServer(t)
+	cookie, csrf := loginTestUser(t, srv, pw)
+	post := func(path, body string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.AddCookie(cookie)
+		req.Header.Set("X-CSRF-Token", csrf)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		var reply struct{ Code string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		return reply.Code
+	}
+	before, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := "/api/inbounds/" + before.Live[0].ID + "/edit"
+
+	const chosen = "owner-chosen-secret-24"
+	body := `{"name":"Hysteria2","port":"24443","credential":"` + chosen + `"}`
+	if got := post(route, body); got != CodeInboundEdited {
+		t.Fatalf("explicit edit: %s", got)
+	}
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Inbounds[0].Password != chosen || st.Live[0].Password != before.Live[0].Password {
+		t.Fatal("explicit credential was not stored in the draft only")
+	}
+	if got := post("/api/discard", ""); got != CodeDraftDiscarded {
+		t.Fatalf("discard: %s", got)
+	}
+
+	if got := post(route, `{"credential":""}`); got != CodeInboundEdited {
+		t.Fatalf("blank credential edit: %s", got)
+	}
+	st, err = config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Inbounds[0].Password == "" || st.Inbounds[0].Password == before.Live[0].Password {
+		t.Fatal("blank credential did not generate a new secret")
+	}
+	if got := post(route, `{"credential":"   "}`); got != CodeInvalidCredential {
+		t.Fatalf("whitespace credential: %s", got)
+	}
+}
+
 func TestV010VMessWSStateAndSubscription(t *testing.T) {
 	srv, p, _, token := setupTestServer(t)
 	st, err := config.LoadState(p)

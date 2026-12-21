@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,22 @@ import (
 	"github.com/ClashGate/SingGate/internal/update"
 	"github.com/ClashGate/SingGate/internal/version"
 )
+
+// ClusterInboundPort returns the persisted relay port even when the core is
+// currently stopped, so other loopback services do not collide with it.
+func ClusterInboundPort(p config.Paths) int {
+	raw, err := os.ReadFile(filepath.Join(p.Root, "cluster.json"))
+	if err != nil {
+		return 0
+	}
+	var store struct {
+		Inbound *config.ClusterInbound `json:"inbound"`
+	}
+	if json.Unmarshal(raw, &store) != nil || store.Inbound == nil || store.Inbound.Port <= 0 {
+		return 0
+	}
+	return store.Inbound.Port
+}
 
 type clusterRelay struct {
 	Server      string `json:"server"`
@@ -178,18 +195,7 @@ func (s *Server) ensureClusterInbound(st config.State) (*config.ClusterInbound, 
 		cp := *store.Inbound
 		return &cp, false, nil
 	}
-	used := map[int]bool{
-		80: true, 443: true,
-		st.Settings.PanelPort:    true,
-		st.Settings.ClashAPIPort: true,
-	}
-	for _, n := range st.Inbounds {
-		used[n.Port] = true
-	}
-	for _, n := range st.Live {
-		used[n.Port] = true
-	}
-	port, err := config.PickPort(used, []string{"tcp"}, s.ops.PortIsAvailable)
+	port, err := config.PickPort(config.UsedPorts(st), []string{"tcp"}, s.ops.PortIsAvailable)
 	if err != nil {
 		return nil, false, errPeer
 	}
@@ -457,7 +463,7 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 		s.sessions.RecordLoginFailure(bucket, now)
 		return empty, errMeshPassword
 	}
-	if !syncHashValid(b.PasswordHash) || len(b.Inbounds) > 256 || !config.ValidSources(b.Sources) || b.ClientRouting.ValidateClient() != nil {
+	if !syncHashValid(b.PasswordHash) || len(b.Inbounds) > 256 || !config.ValidSources(b.Sources) {
 		return empty, errIncompatible
 	}
 	old, err := config.LoadState(s.paths)
@@ -481,7 +487,7 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	st.Sources, st.LiveSources = b.Sources, cloneSources(b.Sources)
 	st.Routing = config.SanitizeRouting(b.Routing, config.ServerTargets(st.Sources, cc.Exits...))
 	st.LiveRouting = st.Routing.Clone()
-	st.ClientRouting, st.LiveClientRouting = b.ClientRouting, b.ClientRouting.Clone()
+	config.NormalizeClientRouting(&st)
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 	if err != nil {
 		return empty, errIncompatible
@@ -562,7 +568,7 @@ func (s *Server) syncConfigToPeer(ctx context.Context, origin, password string) 
 	if err != nil || e != nil {
 		return nil, errPeer
 	}
-	b := &syncBundle{Inbounds: st.Live, Sources: st.LiveSources, Routing: st.LiveRouting, ClientRouting: st.LiveClientRouting,
+	b := &syncBundle{Inbounds: st.Live, Sources: st.LiveSources, Routing: st.LiveRouting, ClientRouting: config.ClientRouting{},
 		Password: password, PasswordHash: auth.PasswordHash, AutoUpdate: st.Settings.AutoUpdate, MCPEnabled: st.Settings.MCPEnabled, Lang: st.Settings.Lang, Custom: custom}
 	tok := peerScopedToken("sync-config", digestKey(p.Outgoing), p.IncomingHash)
 	reply, err := s.callPeerPayload(ctx, p.Origin, "sync-config", tok, peerMessage{Sync: b})

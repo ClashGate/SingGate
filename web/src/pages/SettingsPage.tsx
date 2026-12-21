@@ -201,12 +201,12 @@ export function SettingsPage({
       <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('外观皮肤')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{t('皮肤')}</h2>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
               {t('仅改变面板外观，保存在当前浏览器')}
             </p>
           </div>
-          <div role="radiogroup" aria-label={t('外观皮肤')} className="sg-segmented">
+          <div role="radiogroup" aria-label={t('皮肤')} className="sg-segmented">
             {(['default', 'dark'] as ThemeMode[]).map((mode) => (
               <button
                 key={mode}
@@ -246,12 +246,12 @@ export function SettingsPage({
       <section id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[104px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('MCP API')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{t('MCP 接口')}</h2>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
               {t('通过 JSON-RPC（POST /mcp）让 AI 客户端管理面板，默认关闭')}
             </p>
           </div>
-          <Switch checked={mcpEnabled} label={t('MCP API')} busy={mcpBusy} onChange={(next) => void toggleMCP(next)} />
+          <Switch checked={mcpEnabled} label={t('MCP 接口')} busy={mcpBusy} onChange={(next) => void toggleMCP(next)} />
         </div>
         {mcpEnabled && state.settings.mcp_token && (
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">

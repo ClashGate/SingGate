@@ -220,11 +220,7 @@ func (s *Server) meshOffer() (*config.ClusterInbound, error) {
 	if store.Inbound != nil {
 		return store.Inbound, nil
 	}
-	used := map[int]bool{80: true, 443: true, st.Settings.PanelPort: true, st.Settings.ClashAPIPort: true}
-	for _, x := range append(append([]config.Inbound{}, st.Inbounds...), st.Live...) {
-		used[x.Port] = true
-	}
-	p, err := config.PickPort(used, []string{"tcp"}, s.ops.PortIsAvailable)
+	p, err := config.PickPort(config.UsedPorts(st), []string{"tcp"}, s.ops.PortIsAvailable)
 	if err != nil {
 		return nil, errPeer
 	}

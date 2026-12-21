@@ -23,7 +23,6 @@ interface Props {
 
 export function RoutingPage(props: Props) {
   const { t, state } = props
-  const [client, setClient] = useState(false)
   return (
     <div className="space-y-4">
       <section className="sg-card p-4 sm:p-5">
@@ -36,57 +35,22 @@ export function RoutingPage(props: Props) {
               <Route size={16} />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-bold tracking-tight">
-                {client ? t('客户端分流') : t('服务端分流')}
-              </h2>
+              <h2 className="text-base font-bold tracking-tight">{t('服务端分流')}</h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--sg-text-muted)' }}>
-                {client ? t('仅影响订阅。私有地址始终直连，自定义规则优先于内置区域规则。应用后请更新订阅。') : t('从上到下首次匹配生效。勾选出站，首选项为组默认值。保存草稿后再应用配置。')}
+                {t('从上到下首次匹配生效。勾选出站，首选项为组默认值。保存草稿后再应用配置。')}
               </p>
             </div>
           </div>
-          <div
-            className="inline-flex rounded-xl p-1 border shrink-0"
-            role="tablist"
-            aria-label={t('分流')}
-            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-          >
-            {[false, true].map((mode) => {
-              const active = client === mode
-              return (
-                <button
-                  key={String(mode)}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setClient(mode)}
-                  className="h-8 px-3 rounded-lg text-xs font-semibold transition-colors"
-                  style={
-                    active
-                      ? { background: 'var(--sg-surface)', color: 'var(--sg-text)', boxShadow: 'var(--sg-shadow-card)' }
-                      : { color: 'var(--sg-text-secondary)' }
-                  }
-                >
-                  {mode ? t('客户端分流') : t('服务端分流')}
-                </button>
-              )
-            })}
-          </div>
         </div>
       </section>
-      <div hidden={client}>
-        <Editor key={JSON.stringify(state.routing)} {...props} client={false} />
-      </div>
-      <div hidden={!client}>
-        <Editor key={JSON.stringify(state.client_routing)} {...props} client />
-      </div>
+      <Editor key={JSON.stringify(state.routing)} {...props} />
     </div>
   )
 }
 
-function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
-  const targets = client ? ['proxy', 'direct'] : state.route_targets
-  const policy = client ? state.client_routing : state.routing
-  const [disableRegional, setDisableRegional] = useState(state.client_routing.disable_regional ?? false)
+function Editor({ state, t, ingest }: Props) {
+  const targets = state.route_targets
+  const policy = state.routing
   const [groups, setGroups] = useState(policy.groups ?? [])
   const [fallback, setFallback] = useState(policy.final ?? '')
   const [busy, setBusy] = useState(false)
@@ -123,9 +87,8 @@ function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
           matches: group.matches.map((match) => match.trim()).filter(Boolean),
         })),
         final: fallback.trim(),
-        ...(client ? { disable_regional: disableRegional } : {}),
       }
-      const result = await postApi(client ? '/api/client-routing' : '/api/routing', body, state.csrf)
+      const result = await postApi('/api/routing', body, state.csrf)
       if (!result.ok || !result.state) setError(true)
       else ingest(result.state)
     } catch {
@@ -139,25 +102,6 @@ function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
 
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
-      {client && (
-        <section className="sg-card p-4 sm:p-5">
-          <label className="flex items-start gap-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={!disableRegional}
-              onChange={(event) => setDisableRegional(!event.target.checked)}
-            />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">{t('使用内置中国大陆直连及 DNS 规则')}</span>
-              <span className="block mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('仅影响订阅。私有地址始终直连，自定义规则优先于内置区域规则。应用后请更新订阅。')}
-              </span>
-            </span>
-          </label>
-        </section>
-      )}
-
       {groups.length === 0 ? (
         <section
           className="rounded-2xl border border-dashed px-5 py-10 text-center space-y-3"
@@ -324,7 +268,7 @@ function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
               value={fallback}
               onChange={(event) => setFallback(event.target.value)}
             >
-              <option value="">{client ? t('默认使用 proxy') : t('默认直连')}</option>
+              <option value="">{t('默认直连')}</option>
               {fallbackOptions.map((member, index) => (
                 <option key={`${member}-${index}`}>{member}</option>
               ))}
@@ -337,7 +281,6 @@ function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
               onClick={() => {
                 setGroups([])
                 setFallback('')
-                setDisableRegional(false)
               }}
             >
               <RotateCcw size={13} />

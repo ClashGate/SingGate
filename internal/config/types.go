@@ -46,8 +46,10 @@ type Settings struct {
 	PanelPort      int      `json:"panel_port"`
 	ClashAPIPort   int      `json:"clash_api_port"`
 	ClashAPISecret string   `json:"clash_api_secret"`
-	Lang           string   `json:"lang"`
-	ListenAddr     string   `json:"listen_addr,omitempty"`
+	// SingBoxAPIPort is the loopback gRPC-Web API used by the official dashboard.
+	SingBoxAPIPort int    `json:"singbox_api_port,omitempty"`
+	Lang           string `json:"lang"`
+	ListenAddr     string `json:"listen_addr,omitempty"`
 	// AutoUpdate: weekly automatic update of the panel and the sing-box core (v0.03, ClashGate auto_update).
 	AutoUpdate bool `json:"auto_update,omitempty"`
 	// MCP JSON-RPC API (v0.15, off by default).

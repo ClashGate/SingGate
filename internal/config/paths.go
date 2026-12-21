@@ -15,16 +15,17 @@ const (
 
 // Paths holds all runtime file and directory paths under Root.
 type Paths struct {
-	Root        string
-	CoreBin     string
-	SelfBin     string
-	ConfigJSON  string
-	StateJSON   string
-	PanelJSON   string
+	Root           string
+	CoreBin        string
+	SelfBin        string
+	ConfigJSON     string
+	StateJSON      string
+	PanelJSON      string
 	Sessions       string
 	TrafficJSON    string
 	CertFailedJSON string
 	ACMEDir        string
+	DashboardDir   string // sibling temp dir requires the core-writable ACME parent
 	CertsDir       string
 	CertsNewDir    string
 	ClientDir      string
@@ -54,16 +55,17 @@ func NewPaths(root string) Paths {
 		coreBin = filepath.Join(root, "sing-box")
 	}
 	return Paths{
-		Root:        root,
-		CoreBin:     coreBin,
-		SelfBin:     filepath.Join(root, "bin", "singgate"),
-		ConfigJSON:  filepath.Join(root, "config.json"),
-		StateJSON:   filepath.Join(root, "state.json"),
-		PanelJSON:   filepath.Join(root, "panel.json"),
+		Root:           root,
+		CoreBin:        coreBin,
+		SelfBin:        filepath.Join(root, "bin", "singgate"),
+		ConfigJSON:     filepath.Join(root, "config.json"),
+		StateJSON:      filepath.Join(root, "state.json"),
+		PanelJSON:      filepath.Join(root, "panel.json"),
 		Sessions:       filepath.Join(root, "sessions.json"),
 		TrafficJSON:    filepath.Join(root, "traffic.json"),
 		CertFailedJSON: filepath.Join(root, "cert-failed.json"),
 		ACMEDir:        filepath.Join(root, "acme"),
+		DashboardDir:   filepath.Join(root, "acme", "dashboard"),
 		CertsDir:       filepath.Join(root, "certs"),
 		CertsNewDir:    filepath.Join(root, "certs.new"),
 		ClientDir:      filepath.Join(root, "client"),

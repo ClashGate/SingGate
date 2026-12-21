@@ -2,9 +2,6 @@ import { useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
-  CloudDownload,
-  FileJson2,
-  Link2,
   Plus,
   RefreshCw,
   Trash2,
@@ -133,62 +130,60 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
     const refreshing = busyKey === `refresh-${source.id}`
     return (
       <div
-        className="p-4 border-b last:border-b-0"
+        className="p-4 flex flex-wrap items-start justify-between gap-3 transition-colors hover:bg-[var(--sg-surface-hover)]"
         style={{ borderColor: 'var(--sg-border)' }}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-[1_1_13rem]">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-semibold text-sm sg-wrap">{source.name}</span>
-              <span
-                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums"
-                style={{
-                  background: 'var(--sg-surface-muted)',
-                  borderColor: 'var(--sg-border)',
-                  color: 'var(--sg-text-secondary)',
-                }}
-              >
-                {source.tags.length}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {source.remote && (
-              <button
-                type="button"
-                disabled={!!busyKey}
-                onClick={() => void sourceAction(source, 'refresh')}
-                className="sg-btn-secondary sg-btn-sm"
-              >
-                {refreshing ? <Spinner size={13} /> : <RefreshCw size={13} />}
-                {t('刷新订阅')}
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={!!busyKey}
-              onClick={() => void sourceAction(source, 'delete')}
-              className="sg-btn-danger sg-btn-sm"
-            >
-              {deleting ? <Spinner size={13} /> : <Trash2 size={13} />}
-              {deleting ? t('删除中…') : t('移除来源')}
-            </button>
-          </div>
-        </div>
-        <div className="mt-2.5 flex gap-1.5 flex-wrap">
-          {source.tags.map((tag) => (
+        <div className="min-w-0 flex-[1_1_12rem] space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-sm sg-wrap">{source.name}</span>
             <span
-              key={tag}
-              className="text-[11px] font-mono break-all rounded-lg border px-2 py-1"
+              className="px-2 py-0.5 rounded-md text-[11px] font-semibold border tabular-nums"
               style={{
                 background: 'var(--sg-surface-muted)',
                 borderColor: 'var(--sg-border)',
                 color: 'var(--sg-text-secondary)',
               }}
             >
-              {tag}
+              {source.tags.length}
             </span>
-          ))}
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {source.tags.map((tag) => (
+              <span
+                key={tag}
+                className="text-[11px] font-mono break-all rounded-md border px-2 py-0.5"
+                style={{
+                  background: 'var(--sg-surface-muted)',
+                  borderColor: 'var(--sg-border)',
+                  color: 'var(--sg-text-secondary)',
+                }}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {source.remote && (
+            <button
+              type="button"
+              disabled={!!busyKey}
+              onClick={() => void sourceAction(source, 'refresh')}
+              className="sg-btn-secondary sg-btn-sm"
+            >
+              {refreshing ? <Spinner size={13} /> : <RefreshCw size={13} />}
+              {t('刷新订阅')}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!!busyKey}
+            onClick={() => void sourceAction(source, 'delete')}
+            className="sg-btn-danger sg-btn-sm"
+          >
+            {deleting ? <Spinner size={13} /> : <Trash2 size={13} />}
+            {deleting ? t('删除中…') : t('移除来源')}
+          </button>
         </div>
       </div>
     )
@@ -196,56 +191,6 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
 
   return (
     <div className="space-y-4">
-      <section className="sg-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <span
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl shrink-0"
-              style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
-            >
-              <Link2 size={17} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold tracking-tight">{t('服务端出站')}</h2>
-              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('应用后写入服务端配置，默认直连，可在分流页修改。订阅仅在添加和手动刷新时读取。')}
-              </p>
-            </div>
-          </div>
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
-            style={{
-              background: 'var(--sg-surface-muted)',
-              borderColor: 'var(--sg-border)',
-              color: 'var(--sg-text-secondary)',
-            }}
-          >
-            <FileJson2 size={12} />
-            {state.sources.length}
-          </span>
-        </div>
-        {state.route_targets?.filter((tag) => tag.endsWith('|Cluster')).length > 0 && (
-          <div
-            className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-            style={{
-              background: 'var(--sg-live-bg)',
-              borderColor: 'var(--sg-live-border)',
-            }}
-          >
-            <span className="font-semibold" style={{ color: 'var(--sg-live)' }}>
-              {t('已启用互联出站')}
-            </span>
-            {state.route_targets
-              .filter((tag) => tag.endsWith('|Cluster'))
-              .map((tag) => (
-                <code key={tag} className="break-all rounded-md px-2 py-0.5" style={{ background: 'var(--sg-surface)' }}>
-                  {tag}
-                </code>
-              ))}
-          </div>
-        )}
-      </section>
-
       {message && (
         <div
           role="status"
@@ -276,46 +221,65 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <section className="sg-card overflow-hidden">
-          <div className="p-5 sm:p-6 space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg"
-                style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
-              >
-                <FileJson2 size={15} />
-              </span>
-              <h3 className="text-base font-bold tracking-tight">{t('手动导入')}</h3>
-              <span
-                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums"
-                style={{
-                  background: 'var(--sg-surface-muted)',
-                  borderColor: 'var(--sg-border)',
-                  color: 'var(--sg-text-secondary)',
-                }}
-              >
-                {manualSources.length}
-              </span>
-            </div>
+        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-base font-bold tracking-tight">{t('服务端出站')}</h2>
+            <span
+              className="px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-secondary)',
+              }}
+            >
+              {manualSources.length}
+            </span>
+          </div>
+          <div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
               {t('支持 sing-box JSON（HTTP、SOCKS、Naive、Hysteria2、TUIC、AnyTLS）及后三种协议的基础分享链接，最大 512 KiB。')}
             </p>
           </div>
 
-          <div className="border-y" style={{ borderColor: 'var(--sg-border)' }}>
-            {manualSources.length === 0 ? (
-              <div
-                className="px-5 py-7 text-center text-xs"
-                style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-muted)' }}
-              >
-                {t('手动导入')}
-              </div>
-            ) : (
-              manualSources.map((source) => <SourceRow key={source.id} source={source} />)
-            )}
-          </div>
+          {state.route_targets?.filter((tag) => tag.endsWith('|Cluster')).length > 0 && (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+              style={{
+                background: 'var(--sg-live-bg)',
+                borderColor: 'var(--sg-live-border)',
+              }}
+            >
+              <span className="font-semibold" style={{ color: 'var(--sg-live)' }}>
+                {t('已启用互联出站')}
+              </span>
+              {state.route_targets
+                .filter((tag) => tag.endsWith('|Cluster'))
+                .map((tag) => (
+                  <code key={tag} className="break-all rounded-md px-2 py-0.5" style={{ background: 'var(--sg-surface)' }}>
+                    {tag}
+                  </code>
+                ))}
+            </div>
+          )}
 
-          <form onSubmit={(event) => void addManual(event)} className="p-5 sm:p-6 space-y-3.5">
+          {manualSources.length === 0 ? (
+            <div
+              className="py-6 px-4 rounded-2xl border border-dashed text-center text-xs"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-muted)',
+              }}
+            >
+              {t('暂无手动出站，在下方粘贴单节点 JSON 或分享链接即可添加')}
+            </div>
+          ) : (
+            <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+              {manualSources.map((source) => <SourceRow key={source.id} source={source} />)}
+            </div>
+          )}
+
+          <form onSubmit={(event) => void addManual(event)} className="space-y-3">
             <div>
               <label htmlFor="manual-source-name" className="block text-xs font-semibold mb-1.5">
                 {t('来源名称')}
@@ -337,7 +301,7 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
               <textarea
                 id="manual-source-raw"
                 dir="ltr"
-                rows={7}
+                rows={5}
                 spellCheck={false}
                 value={manualRaw}
                 onChange={(event) => setManualRaw(event.target.value)}
@@ -371,47 +335,58 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
           </form>
         </section>
 
-        <section className="sg-card overflow-hidden">
-          <div className="p-5 sm:p-6 space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg"
-                style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
-              >
-                <CloudDownload size={15} />
-              </span>
-              <h3 className="text-base font-bold tracking-tight">{t('外部订阅')}</h3>
-              <span
-                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums"
-                style={{
-                  background: 'var(--sg-surface-muted)',
-                  borderColor: 'var(--sg-border)',
-                  color: 'var(--sg-text-secondary)',
-                }}
-              >
-                {remoteSources.length}
-              </span>
+        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-base font-bold tracking-tight">{t('外部订阅源')}</h2>
+            <span
+              className="px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-secondary)',
+              }}
+            >
+              {remoteSources.length}
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+            {t('添加 HTTP/HTTPS 订阅地址，仅读取并导入其中的服务端出站。订阅仅在添加和手动刷新时更新。')}
+          </p>
+
+          {remoteSources.length === 0 ? (
+            <div
+              className="py-6 px-4 rounded-2xl border border-dashed text-center text-xs"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-muted)',
+              }}
+            >
+              {t('暂无外部订阅源，在下方粘贴 HTTP/HTTPS 订阅链接即可导入')}
             </div>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('应用后写入服务端配置，默认直连，可在分流页修改。订阅仅在添加和手动刷新时读取。')}
-            </p>
-          </div>
+          ) : (
+            <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+              {remoteSources.map((source) => <SourceRow key={source.id} source={source} />)}
+            </div>
+          )}
 
-          <div className="border-y" style={{ borderColor: 'var(--sg-border)' }}>
-            {remoteSources.length === 0 ? (
-              <div
-                className="px-5 py-7 text-center text-xs"
-                style={{ background: 'var(--sg-surface-muted)', color: 'var(--sg-text-muted)' }}
-              >
-                {t('外部订阅')}
-              </div>
-            ) : (
-              remoteSources.map((source) => <SourceRow key={source.id} source={source} />)
-            )}
-          </div>
-
-          <form onSubmit={(event) => void addRemote(event)} className="p-5 sm:p-6 space-y-3.5">
-            <div>
+          <form onSubmit={(event) => void addRemote(event)} className="flex flex-wrap gap-3 items-end">
+            <div className="flex-[3_1_16rem] min-w-0">
+              <label htmlFor="remote-source-url" className="block text-xs font-semibold mb-1.5">
+                {t('订阅链接 (HTTP / HTTPS)')}
+              </label>
+              <input
+                id="remote-source-url"
+                dir="ltr"
+                type="url"
+                autoComplete="off"
+                value={remoteUrl}
+                onChange={(event) => setRemoteUrl(event.target.value)}
+                placeholder="https://example.com/subscription.json"
+                className="sg-input w-full h-10 px-3 text-sm font-mono"
+              />
+            </div>
+            <div className="flex-[1_1_9rem] min-w-0">
               <label htmlFor="remote-source-name" className="block text-xs font-semibold mb-1.5">
                 {t('来源名称')}
               </label>
@@ -425,28 +400,13 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
                 className="sg-input w-full h-10 px-3 text-sm"
               />
             </div>
-            <div>
-              <label htmlFor="remote-source-url" className="block text-xs font-semibold mb-1.5">
-                {t('外部订阅')}
-              </label>
-              <input
-                id="remote-source-url"
-                dir="ltr"
-                type="url"
-                autoComplete="off"
-                value={remoteUrl}
-                onChange={(event) => setRemoteUrl(event.target.value)}
-                placeholder="https://example.com/subscription.json"
-                className="sg-input w-full h-10 px-3 text-sm font-mono"
-              />
-            </div>
             <button
               type="submit"
               disabled={!!busyKey || !remoteName.trim() || !remoteUrl.trim()}
-              className="sg-btn-primary sg-btn-sm"
+              className="sg-btn-primary sg-btn-md shrink-0"
             >
               {busyKey === 'add-remote' ? <Spinner size={13} /> : <Plus size={13} />}
-              {busyKey === 'add-remote' ? t('正在添加…') : t('添加到草稿')}
+              {busyKey === 'add-remote' ? t('导入中…') : t('导入订阅')}
             </button>
           </form>
         </section>

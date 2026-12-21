@@ -250,6 +250,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/core/task", s.requireAuth(false, s.handleCoreTask))
 
 	// Static assets + SPA fallback
+	s.mux.HandleFunc("GET /dashboard", s.handleDashboardRedirect)
+	s.mux.HandleFunc("GET /dashboard/", s.handleDashboardProxy)
+	s.mux.HandleFunc("GET /dashboard-launch", s.requireAuth(false, s.handleDashboardLaunch))
+	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+		s.mux.HandleFunc(m+" /singbox-api/", s.handleSingBoxAPIProxy)
+	}
 	s.mux.HandleFunc("GET /", s.handleStaticOrSPA)
 }
 
@@ -260,7 +266,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", CSPHeader)
+	if isDashboardRoute(r.URL.Path) {
+		w.Header().Set("Content-Security-Policy", dashboardCSPHeader)
+	} else {
+		w.Header().Set("Content-Security-Policy", CSPHeader)
+	}
 
 	s.mux.ServeHTTP(w, r)
 }

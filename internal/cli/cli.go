@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"os/signal"
 	"strings"
@@ -99,6 +100,16 @@ func cmdServe(paths config.Paths, distFS fs.FS, args []string) error {
 
 	if *preview {
 		return runPreviewServer(distFS, *listen)
+	}
+
+	if changed, err := ensureRuntimeAPIState(paths); err != nil {
+		log.Printf("runtime API migration skipped: %v", err)
+	} else if changed {
+		if updated, err := config.LoadState(paths); err == nil {
+			if _, err := config.ReloadOrRestartCore(paths, coreExpectedPorts(paths, updated)); err != nil {
+				log.Printf("runtime API core reload failed: %v", err)
+			}
+		}
 	}
 
 	st, err := config.LoadState(paths)

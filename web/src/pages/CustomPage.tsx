@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileUp, RotateCcw, ShieldAlert } from 'lucide-react'
+import { FileUp, RotateCcw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ApiResult, ClientState } from '../lib/types'
 import { Spinner } from '../components/Spinner'
@@ -71,7 +71,7 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <section className="sg-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1.5">
@@ -99,12 +99,9 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
         </div>
 
         <div className="sg-callout is-warn">
-          <div className="flex items-start gap-2">
-            <ShieldAlert size={15} className="shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p>{t('凭证由系统保管。请勿粘贴密钥或更改监听、文件路径和远程资源。退出后恢复原始配置，未提交的编辑不会保存。')}</p>
-              <p>{t('集群入站的首条直连规则由系统维护，请勿改动。')}</p>
-            </div>
+          <div className="space-y-1">
+            <p>{t('凭证由系统保管。请勿粘贴密钥或更改监听、文件路径和远程资源。退出后恢复原始配置，未提交的编辑不会保存。')}</p>
+            <p>{t('集群入站的首条直连规则由系统维护，请勿改动。')}</p>
           </div>
         </div>
 

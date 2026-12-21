@@ -42,10 +42,57 @@ func TestClientRoutingDefaults(t *testing.T) {
 	if err != nil || !bytes.Equal(raw, original) || len(ComputePending(st)) != 0 {
 		t.Fatal("upgrade changed defaults")
 	}
-	st.ClientRouting.Groups = []RouteGroup{{Name: "office", Members: []string{"direct"}, Matches: []string{"example.org"}}}
-	raw, err = CompileRoutedClient(settings, nodes, st.ClientRouting)
+
+	legacy := ClientRouting{
+		Routing: Routing{
+			Groups: []RouteGroup{{Name: "office", Members: []string{"direct"}, Matches: []string{"example.org"}}},
+			Final:  "office",
+		},
+		DisableRegional: true,
+	}
+	raw, err = CompileRoutedClient(settings, nodes, legacy)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, original) {
+		t.Fatal("legacy client routing changed the fixed template")
+	}
+	st.ClientRouting = legacy
+	st.LiveClientRouting = ClientRouting{Routing: Routing{Final: "missing"}}
+	if len(ComputePending(st)) != 0 {
+		t.Fatal("legacy client routing produced pending work")
+	}
+	legacyPath := NewPaths(t.TempDir())
+	legacyJSON, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyPath.StateJSON, legacyJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadState(legacyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ClientRouting.DisableRegional || len(loaded.ClientRouting.Groups) != 0 || loaded.ClientRouting.Final != "" ||
+		loaded.LiveClientRouting.DisableRegional || len(loaded.LiveClientRouting.Groups) != 0 || loaded.LiveClientRouting.Final != "" {
+		t.Fatal("loaded state retained legacy client routing")
+	}
+	p := NewPaths(t.TempDir())
+	if err := SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(p.StateJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted State
+	if err := json.Unmarshal(saved, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.ClientRouting.DisableRegional || len(persisted.ClientRouting.Groups) != 0 || persisted.ClientRouting.Final != "" ||
+		persisted.LiveClientRouting.DisableRegional || len(persisted.LiveClientRouting.Groups) != 0 || persisted.LiveClientRouting.Final != "" {
+		t.Fatal("saved state retained legacy client routing")
 	}
 	var doc struct {
 		Route struct {
@@ -54,8 +101,8 @@ func TestClientRoutingDefaults(t *testing.T) {
 			Sets  []map[string]any `json:"rule_set"`
 		}
 	}
-	if json.Unmarshal(raw, &doc) != nil || doc.Route.Final != clientGroupFinal || len(doc.Route.Sets) != 29 || len(doc.Route.Rules) != 22 || doc.Route.Rules[5]["outbound"] != "client:office" || doc.Route.Rules[6]["outbound"] != clientGroupDirect || doc.Route.Rules[21]["clash_mode"] != "规则判定" {
-		t.Fatal("incorrect policy order")
+	if json.Unmarshal(raw, &doc) != nil || doc.Route.Final != clientGroupFinal || len(doc.Route.Sets) != 28 || len(doc.Route.Rules) != 21 || doc.Route.Rules[5]["outbound"] != clientGroupDirect || doc.Route.Rules[20]["clash_mode"] != "规则判定" {
+		t.Fatal("incorrect fixed template shape")
 	}
 }
 
@@ -130,30 +177,18 @@ func TestACL4SSRClientTemplateIsLightweightAndValid(t *testing.T) {
 		}
 	}
 
-	policy := ClientRouting{
+	legacy := ClientRouting{
 		Routing: Routing{
 			Groups: []RouteGroup{{Name: "work", Members: []string{"proxy", "direct"}, Matches: []string{"example.net"}}},
 			Final:  "work",
 		},
 		DisableRegional: true,
 	}
-	custom, err := CompileRoutedClient(settings, nodes, policy)
+	fixed, err := CompileRoutedClient(settings, nodes, legacy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(custom, []byte("raw.githubusercontent.com")) || bytes.Contains(custom, []byte("ACL4SSR_")) || !bytes.Contains(custom, []byte("client:work")) || !bytes.Contains(custom, []byte(clientGroupProxy)) || !bytes.Contains(custom, []byte(clientOutboundDirect)) {
-		t.Fatal("disable_regional did not remove regional rules or map client routing targets")
-	}
-	if core != "" {
-		dir := t.TempDir()
-		paths := NewPaths(dir)
-		paths.CoreBin = core
-		path := filepath.Join(dir, "client-custom.json")
-		if err := os.WriteFile(path, custom, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if output, err := ValidateConfigFile(paths, path); err != nil {
-			t.Fatalf("sing-box check failed for custom client policy: %v\n%s", err, output)
-		}
+	if !bytes.Equal(fixed, raw) {
+		t.Fatal("legacy client routing was not ignored")
 	}
 }

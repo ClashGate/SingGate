@@ -1,0 +1,288 @@
+package panel
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/ClashGate/SingGate/internal/config"
+)
+
+const (
+	singBoxAPIBasePath  = "/singbox-api"
+	dashboardBasePath   = "/dashboard/"
+	dashboardLaunchPath = "/dashboard-launch"
+
+	// Official sing-box dashboard uses an inline theme script, a PWA service
+	// worker, and WebSocket streams on the same origin.
+	dashboardCSPHeader = "default-src 'self'; " +
+		"script-src 'self' 'unsafe-inline'; " +
+		"style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:; " +
+		"font-src 'self'; " +
+		"connect-src 'self' ws: wss:; " +
+		"worker-src 'self' blob:; " +
+		"manifest-src 'self'; " +
+		"object-src 'none'; " +
+		"base-uri 'self'; " +
+		"form-action 'self'; " +
+		"frame-ancestors 'none'"
+)
+
+func dashboardAvailable(settings config.Settings) bool {
+	return settings.SingBoxAPIPort > 0 && settings.ClashAPISecret != ""
+}
+
+func dashboardURLs(settings config.Settings) (apiPath, launchURL string, ok bool) {
+	if !dashboardAvailable(settings) {
+		return "", "", false
+	}
+	base := config.PanelBaseURL(settings)
+	if base == "" {
+		return "", "", false
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		return "", "", false
+	}
+	return base + singBoxAPIBasePath, base + dashboardLaunchPath, true
+}
+
+// zashboardURL keeps the existing zb_url wire field name while pointing at
+// the authenticated launcher for the official sing-box dashboard.
+func zashboardURL(settings config.Settings) string {
+	_, launchURL, ok := dashboardURLs(settings)
+	if !ok {
+		return ""
+	}
+	return launchURL
+}
+
+func isDashboardRoute(path string) bool {
+	return path == "/dashboard" || path == dashboardLaunchPath || strings.HasPrefix(path, dashboardBasePath)
+}
+
+func dashboardOptionEnabled(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var enabled bool
+	if json.Unmarshal(raw, &enabled) == nil {
+		return enabled
+	}
+	var path string
+	if json.Unmarshal(raw, &path) == nil {
+		return path != ""
+	}
+	var options struct {
+		Enabled bool `json:"enabled"`
+	}
+	return json.Unmarshal(raw, &options) == nil && options.Enabled
+}
+
+func dashboardServiceConfigured(paths config.Paths, settings config.Settings) bool {
+	if !dashboardAvailable(settings) {
+		return false
+	}
+	raw, err := os.ReadFile(paths.ConfigJSON)
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Services []struct {
+			Type       string          `json:"type"`
+			Listen     string          `json:"listen"`
+			ListenPort int             `json:"listen_port"`
+			Secret     string          `json:"secret"`
+			Dashboard  json.RawMessage `json:"dashboard"`
+		} `json:"services"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return false
+	}
+	for _, svc := range doc.Services {
+		if svc.Type == "api" &&
+			svc.Listen == "127.0.0.1" &&
+			svc.ListenPort == settings.SingBoxAPIPort &&
+			svc.Secret == settings.ClashAPISecret &&
+			dashboardOptionEnabled(svc.Dashboard) {
+			return true
+		}
+	}
+	return false
+}
+
+func stripAccessControlHeaders(header http.Header) {
+	for key := range header {
+		if strings.HasPrefix(strings.ToLower(key), "access-control-") {
+			header.Del(key)
+		}
+	}
+}
+
+func loopbackReverseProxy(port int, stripPrefix string) (*httputil.ReverseProxy, error) {
+	target, err := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
+	if err != nil {
+		return nil, err
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.FlushInterval = -1
+	origDirector := proxy.Director
+	proxy.Director = func(req *http.Request) {
+		origDirector(req)
+		if stripPrefix != "" {
+			trimmed := strings.TrimPrefix(req.URL.Path, stripPrefix)
+			if trimmed == "" {
+				trimmed = "/"
+			}
+			req.URL.Path = trimmed
+		}
+		req.URL.RawPath = ""
+		req.Host = target.Host
+	}
+	// Own CORS headers at the panel gateway. Upstream sing-box responses use a
+	// wildcard, which would otherwise accumulate with panel-set headers.
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		stripAccessControlHeaders(resp.Header)
+		return nil
+	}
+	return proxy, nil
+}
+
+func (s *Server) handleDashboardRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, dashboardBasePath, http.StatusFound)
+}
+
+func (s *Server) handleDashboardProxy(w http.ResponseWriter, r *http.Request) {
+	st, err := config.LoadState(s.paths)
+	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {
+		http.NotFound(w, r)
+		return
+	}
+	proxy, err := loopbackReverseProxy(st.Settings.SingBoxAPIPort, "")
+	if err != nil {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+func (s *Server) handleSingBoxAPIProxy(w http.ResponseWriter, r *http.Request) {
+	st, err := config.LoadState(s.paths)
+	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {
+		http.NotFound(w, r)
+		return
+	}
+	// gRPC-Web streams and WebSockets outlive the panel's regular HTTP write
+	// deadline. Let the upstream request own its connection lifetime.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	proxy, err := loopbackReverseProxy(st.Settings.SingBoxAPIPort, singBoxAPIBasePath)
+	if err != nil {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+func jsonStringLiteral(value string) string {
+	raw, _ := json.Marshal(value)
+	return string(raw)
+}
+
+func (s *Server) handleDashboardLaunch(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+	st, err := config.LoadState(s.paths)
+	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, _, ok := dashboardURLs(st.Settings); !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	body := fmt.Sprintf(`<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>SingGate</title>
+</head>
+<body>
+  <p id="status">正在打开 sing-box dashboard…</p>
+  <script>
+    (() => {
+      const apiUrl = window.location.origin + %s;
+      const secret = %s;
+      const storageKey = "sing-box-dashboard.servers";
+      const id = "singgate";
+      const state = { servers: [], activeId: id };
+      try {
+        const parsed = JSON.parse(localStorage.getItem(storageKey) || "null");
+        if (parsed && Array.isArray(parsed.servers)) {
+          state.servers = parsed.servers.filter((server) =>
+            server && typeof server === "object" &&
+            typeof server.id === "string" &&
+            typeof server.url === "string" && server.url !== ""
+          );
+        }
+      } catch (_) {}
+      const entry = { id, name: "SingGate", url: apiUrl, secret };
+      const index = state.servers.findIndex((server) => server.id === id);
+      if (index >= 0) {
+        state.servers[index] = entry;
+      } else {
+        state.servers.push(entry);
+      }
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(state));
+        window.location.replace(%s);
+      } catch (_) {
+        document.getElementById("status").textContent = "无法写入浏览器存储，请允许本站使用 localStorage 后重试。";
+      }
+    })();
+  </script>
+  <noscript>请启用 JavaScript 以打开 sing-box dashboard。</noscript>
+</body>
+</html>
+`, jsonStringLiteral(singBoxAPIBasePath), jsonStringLiteral(st.Settings.ClashAPISecret), jsonStringLiteral(dashboardBasePath))
+
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	s.writeBytes(w, r, http.StatusOK, "text/html; charset=utf-8", []byte(body), "no-store")
+}
+
+// handleClashAPIProxy reverse-proxies /clash-api/* to sing-box's local Clash API
+// (127.0.0.1:<clash_api_port>). sing-box enforces Bearer / ?token secret auth.
+func (s *Server) handleClashAPIProxy(w http.ResponseWriter, r *http.Request) {
+	st, err := config.LoadState(s.paths)
+	if err != nil || st.Settings.ClashAPIPort <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	// The embedded dashboard is same-origin, but keep the proxy usable by a
+	// separately hosted dashboard on the panel's canonical origin.
+	if origin := r.Header.Get("Origin"); origin != "" && origin == config.PanelBaseURL(st.Settings) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Private-Network", "true")
+		w.Header().Set("Access-Control-Max-Age", "600")
+		w.Header().Set("Vary", "Origin")
+	}
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	proxy, err := loopbackReverseProxy(st.Settings.ClashAPIPort, "/clash-api")
+	if err != nil {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	proxy.ServeHTTP(w, r)
+}

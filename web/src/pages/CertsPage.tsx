@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
-  Info,
   RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
 } from 'lucide-react'
 import { ApiError, fetchCertTask, postApi } from '../lib/api'
 import type { CertMode, CertTaskStatus, ClientState } from '../lib/types'
@@ -171,7 +165,6 @@ export function CertsPage({
           : t('端口模式（HTTP-01）')
 
   const domainDisplay = settings.domain || settings.server_ip || '—'
-  const statusTone = isMissing ? 'danger' : isExpiring ? 'warn' : 'live'
   const statusText = isMissing ? t('未检测到证书') : isExpiring ? t('即将过期') : t('有效')
 
   const isTokenOnlyUpdate =
@@ -287,48 +280,108 @@ export function CertsPage({
   const failureTimeText = failure?.at ? new Date(failure.at * 1000).toLocaleString() : ''
 
   return (
-    <div className="space-y-4">
-      {/* Certificate status overview card */}
-      <section className="sg-card p-5 sm:p-6 space-y-5">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
+    <div id="certs-panel" className="space-y-6">
+      <section id="cert-status-card" className="sg-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap">
-            {statusTone === 'live' ? (
-              <ShieldCheck size={18} style={{ color: 'var(--sg-live)' }} />
-            ) : (
-              <ShieldAlert
-                size={18}
-                style={{ color: statusTone === 'warn' ? 'var(--sg-warn)' : 'var(--sg-danger)' }}
-              />
-            )}
-            <h2 className="text-base font-bold tracking-tight">{t('HTTPS 证书状态')}</h2>
             <span
-              className="px-2.5 py-0.5 text-xs font-semibold rounded-full border"
-              style={
-                statusTone === 'live'
-                  ? {
-                      background: 'var(--sg-live-bg)',
-                      borderColor: 'var(--sg-live-border)',
-                      color: 'var(--sg-live)',
-                    }
-                  : statusTone === 'warn'
-                    ? {
-                        background: 'var(--sg-warn-bg)',
-                        borderColor: 'var(--sg-warn-border)',
-                        color: 'var(--sg-warn)',
-                      }
-                    : {
-                        background: 'var(--sg-danger-bg)',
-                        borderColor: 'var(--sg-danger-border)',
-                        color: 'var(--sg-danger)',
-                      }
-              }
-            >
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{
+                background: isMissing ? 'var(--sg-text-muted)' : isExpiring ? 'var(--sg-warn)' : 'var(--sg-live)',
+              }}
+            />
+            <h2 className="text-base font-bold tracking-tight">{t('HTTPS 证书管理')}</h2>
+            <span className={isMissing ? 'sg-pill' : isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
               {statusText}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {isMissing && (
+          <div className="sg-callout is-warn">
+            {t('当前未配置证书。可在下方选择 Cloudflare DNS、端口模式或手动证书。')}
+          </div>
+        )}
+
+        {!isMissing && settings.cert_mode === 'manual' && (
+          <div
+            className="rounded-xl border px-4 py-3 text-xs leading-relaxed"
+            style={{
+              background: 'var(--sg-live-bg)',
+              borderColor: 'var(--sg-live-border)',
+              color: 'var(--sg-text)',
+            }}
+          >
+            {t('手动证书不会自动续期。更新文件后请点下方「重新校验证书」。')}
+          </div>
+        )}
+
+        {failure && settings.cert_mode !== 'manual' && (
+          <div role="alert" className="sg-callout is-danger space-y-2">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="space-y-1 min-w-0">
+                <div className="font-semibold">
+                  {t('上次证书签发失败（累计 {n} 次）', { n: failure.fails })}
+                </div>
+                <div>{tCode(failure.code)}</div>
+                {failureTimeText && <div className="font-mono tabular-nums opacity-75">{failureTimeText}</div>}
+              </div>
+              {failure.detail && (
+                <button
+                  type="button"
+                  onClick={() => setFailDetailOpen((v) => !v)}
+                  className="sg-btn-secondary sg-btn-sm shrink-0"
+                >
+                  {failDetailOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  {failDetailOpen ? t('收起') : t('详情')}
+                </button>
+              )}
+            </div>
+            {failDetailOpen && failure.detail && (
+              <pre
+                dir="ltr"
+                className="p-3 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all border"
+                style={{
+                  background: 'var(--sg-surface)',
+                  borderColor: 'var(--sg-danger-border)',
+                  color: 'var(--sg-text-secondary)',
+                }}
+              >
+                {failure.detail}
+              </pre>
+            )}
+          </div>
+        )}
+
+        {newPanelUrl && (
+          <div
+            className="rounded-xl border p-3.5 flex items-center justify-between gap-3 flex-wrap text-xs"
+            style={{
+              background: 'var(--sg-live-bg)',
+              borderColor: 'var(--sg-live-border)',
+            }}
+          >
+            <div className="space-y-0.5 min-w-0">
+              <div className="font-semibold" style={{ color: 'var(--sg-live)' }}>
+                {t('新证书已生效，请使用新地址访问面板')}
+              </div>
+              <div dir="ltr" className="font-mono break-all" style={{ color: 'var(--sg-text)' }}>
+                {newPanelUrl}
+              </div>
+            </div>
+            <a
+              href={newPanelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sg-btn-primary sg-btn-sm shrink-0"
+            >
+              {t('打开新面板地址')}
+              <ExternalLink size={13} />
+            </a>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           <div
             className="rounded-xl p-3.5 border"
             style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
@@ -336,7 +389,7 @@ export function CertsPage({
             <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
               {cert.is_ip ? t('IP 地址') : t('域名')}
             </div>
-            <div dir="ltr" className="mt-1.5 text-sm font-semibold font-mono break-all">
+            <div dir="ltr" className="mt-1.5 text-sm font-bold font-mono break-all text-start">
               {domainDisplay}
             </div>
           </div>
@@ -348,7 +401,7 @@ export function CertsPage({
             <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
               {t('当前模式')}
             </div>
-            <div className="mt-1.5 text-sm font-semibold">{modeLabel}</div>
+            <div className="mt-1.5 text-sm font-bold">{modeLabel}</div>
           </div>
 
           <div
@@ -358,7 +411,7 @@ export function CertsPage({
             <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
               {t('颁发者')}
             </div>
-            <div className="mt-1.5 text-sm font-semibold break-all">{cert.issuer || '—'}</div>
+            <div className="mt-1.5 text-sm font-bold break-all">{cert.issuer || '—'}</div>
           </div>
 
           <div
@@ -368,7 +421,7 @@ export function CertsPage({
             <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
               {t('过期时间')}
             </div>
-            <div dir="ltr" className="mt-1.5 text-sm font-semibold font-mono tabular-nums">
+            <div dir="ltr" className="mt-1.5 text-sm font-bold font-mono tabular-nums text-start">
               {cert.expires || '—'}
             </div>
           </div>
@@ -394,7 +447,7 @@ export function CertsPage({
               {t('剩余天数')}
             </div>
             <div
-              className="mt-1.5 text-sm font-semibold tabular-nums"
+              className="mt-1.5 text-sm font-bold tabular-nums"
               style={{ color: isExpiring ? 'var(--sg-warn)' : 'var(--sg-text)' }}
             >
               {days !== null ? t('{n} 天', { n: days }) : '—'}
@@ -403,138 +456,34 @@ export function CertsPage({
         </div>
       </section>
 
-      {/* Latest certificate failure notice (never shown in manual mode) */}
-      {failure && (
-        <section
-          role="alert"
-          className="rounded-2xl border p-4 sm:p-5 space-y-2.5 text-xs"
-          style={{
-            background: 'var(--sg-danger-bg)',
-            borderColor: 'var(--sg-danger-border)',
-          }}
-        >
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <AlertTriangle size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--sg-danger)' }} />
-              <div className="space-y-1 min-w-0">
-                <div className="font-semibold" style={{ color: 'var(--sg-danger)' }}>
-                  {t('上次证书签发失败（累计 {n} 次）', { n: failure.fails })}
-                </div>
-                <div style={{ color: 'var(--sg-text)' }}>{tCode(failure.code)}</div>
-                {failureTimeText && (
-                  <div className="font-mono tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
-                    {failureTimeText}
-                  </div>
-                )}
-              </div>
-            </div>
-            {failure.detail && (
-              <button
-                type="button"
-                onClick={() => setFailDetailOpen((v) => !v)}
-                className="sg-btn-secondary sg-btn-sm shrink-0"
-              >
-                {failDetailOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                {failDetailOpen ? t('收起') : t('详情')}
-              </button>
-            )}
-          </div>
-          {failDetailOpen && failure.detail && (
-            <pre
-              dir="ltr"
-              className="p-3 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all border"
-              style={{
-                background: 'var(--sg-surface)',
-                borderColor: 'var(--sg-border)',
-                color: 'var(--sg-text-secondary)',
-              }}
-            >
-              {failure.detail}
-            </pre>
-          )}
-        </section>
-      )}
-
-      {/* Post domain-change banner with clickable new panel URL */}
-      {newPanelUrl && (
-        <section
-          className="rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap text-xs"
-          style={{
-            background: 'var(--sg-live-bg)',
-            borderColor: 'var(--sg-live-border)',
-          }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--sg-live)' }} />
-            <div className="space-y-0.5 min-w-0">
-              <div className="font-semibold" style={{ color: 'var(--sg-live)' }}>
-                {t('新证书已生效，请使用新地址访问面板')}
-              </div>
-              <div dir="ltr" className="font-mono break-all" style={{ color: 'var(--sg-text)' }}>
-                {newPanelUrl}
-              </div>
-            </div>
-          </div>
-          <a
-            href={newPanelUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="sg-btn-primary sg-btn-sm shrink-0"
-          >
-            {t('打开新面板地址')}
-            <ExternalLink size={13} />
-          </a>
-        </section>
-      )}
-
-      {/* Symmetric 2-column grid: Mode switch + contextual mode guide */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <section className="sg-card p-5 sm:p-6 flex flex-col justify-between gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section id="cert-dns-form-card" className="sg-card p-5 sm:p-6 space-y-4 lg:col-span-6">
           <div className="space-y-4">
-            <h3 className="text-base font-bold tracking-tight">{t('切换证书模式')}</h3>
+            <div>
+              <h3 className="text-base font-bold tracking-tight">{t('切换证书模式')}</h3>
+              <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('切换自动证书模式后会立即重新申请；仅在 DNS 模式下更换 Token 不会重新申请证书。')}
+              </p>
+            </div>
 
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('切换证书模式')}>
-              {MODES.map((m) => {
-                const active = selectedMode === m
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    disabled={taskRunning}
-                    onClick={() => setSelectedMode(m)}
-                    className="h-10 px-3 rounded-xl text-xs font-semibold border transition-all flex items-center justify-between gap-1.5"
-                    style={
-                      active
-                        ? {
-                            background: 'var(--sg-accent)',
-                            color: 'var(--sg-accent-fg)',
-                            borderColor: 'transparent',
-                          }
-                        : {
-                            background: 'var(--sg-surface-muted)',
-                            color: 'var(--sg-text)',
-                            borderColor: 'var(--sg-border)',
-                          }
-                    }
-                  >
-                    <span className="truncate">{modeName(m)}</span>
-                    {m === settings.cert_mode && (
-                      <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                        style={
-                          active
-                            ? { background: 'rgba(255,255,255,0.2)', color: 'var(--sg-accent-fg)' }
-                            : { background: 'var(--sg-surface)', color: 'var(--sg-text-muted)' }
-                        }
-                      >
-                        {t('当前')}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
+            <div>
+              <label htmlFor="cert-mode-select" className="block text-xs font-semibold mb-1.5">
+                {t('目标续证模式')}
+              </label>
+              <select
+                id="cert-mode-select"
+                name="cert_mode"
+                value={selectedMode}
+                disabled={taskRunning}
+                onChange={(event) => setSelectedMode(event.target.value as CertMode)}
+                className="sg-input w-full h-10 px-3 text-sm"
+              >
+                {MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {modeName(m)}{m === settings.cert_mode ? ` · ${t('当前')}` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {selectedMode === 'dns' && !currentHostIsIP && (
@@ -590,170 +539,150 @@ export function CertsPage({
             )}
           </div>
 
-          <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
-              {taskRunning && taskAction === 'mode'
-                ? t('正在签发并验证证书… 已耗时 {s} 秒', { s: taskElapsed })
-                : ''}
-            </span>
-            <button
-              type="button"
-              disabled={!canSubmitMode}
-              onClick={() => void handleModeSubmit()}
-              className="sg-btn-primary sg-btn-md"
-            >
-              {modeBusy || (taskRunning && taskAction === 'mode') ? (
-                <Spinner size={14} />
-              ) : (
-                <RefreshCw size={14} />
-              )}
-              {modeBusy || (taskRunning && taskAction === 'mode')
-                ? t('处理中…')
-                : isTokenOnlyUpdate
-                  ? t('更新 Cloudflare API Token')
-                  : selectedMode === 'manual'
-                    ? t('校验并启用手动证书')
-                    : t('切换模式并签发证书')}
-            </button>
-          </div>
+          {taskRunning && taskAction === 'mode' && (
+            <p className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('正在签发并验证证书… 已耗时 {s} 秒', { s: taskElapsed })}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={!canSubmitMode}
+            onClick={() => void handleModeSubmit()}
+            className="sg-btn-primary w-full h-10"
+          >
+            {modeBusy || (taskRunning && taskAction === 'mode') ? (
+              <Spinner size={14} />
+            ) : (
+              <RefreshCw size={14} />
+            )}
+            {modeBusy || (taskRunning && taskAction === 'mode')
+              ? t('处理中…')
+              : isTokenOnlyUpdate
+                ? t('更新 Cloudflare API Token')
+                : selectedMode === 'manual'
+                  ? settings.cert_mode === 'manual'
+                    ? t('重新校验证书')
+                    : t('校验并启用手动证书')
+                  : t('切换模式并签发证书')}
+          </button>
         </section>
 
-        {/* Contextual mode guide card */}
-        <section className="sg-card p-5 sm:p-6 space-y-3.5">
-          <div className="flex items-center gap-2">
-            <Info size={16} style={{ color: 'var(--sg-text-secondary)' }} />
-            <h3 className="text-base font-bold tracking-tight">
-              {t('{mode}说明', { mode: modeName(selectedMode) })}
-            </h3>
-          </div>
+        <section
+          id={
+            selectedMode === 'manual'
+              ? 'cert-manual-guide-card'
+              : selectedMode === 'port'
+                ? 'cert-port-guide-card'
+                : 'cf-token-guide-card'
+          }
+          className="sg-card p-5 sm:p-6 space-y-3.5 lg:col-span-6"
+        >
+          <h3 className="text-base font-bold tracking-tight">
+            {selectedMode === 'manual'
+              ? t('如何使用自己的证书')
+              : selectedMode === 'port'
+                ? currentHostIsIP
+                  ? t('IP 证书需要准备什么')
+                  : t('端口模式需要准备什么')
+                : selectedMode === 'ip'
+                  ? t('IP 证书需要准备什么')
+                  : t('如何获取 Cloudflare API Token')}
+          </h3>
 
-          <div className="space-y-2.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
-            {selectedMode === 'ip' && (
-              <>
-                <p>
-                  {t(
-                    '直接使用服务器公网 IP 向 Let’s Encrypt 申请 shortlived 短期证书（有效期约 6 天），无需购买域名。'
-                  )}
-                </p>
-                <p>
-                  {t(
-                    '请确保云服务器安全组放行 TCP 80 端口且未被其他程序占用，sing-box 将全自动完成签发与续期。'
-                  )}
-                </p>
-              </>
-            )}
+          {selectedMode === 'manual' && (
+            <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+              <li>{t('准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。', { domain: domainDisplay })}</li>
+              <li>{t('上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。')}</li>
+              <li>{t('点击左侧按钮校验并启用。到期前替换文件并点「重新校验证书」即可。')}</li>
+            </ol>
+          )}
 
-            {selectedMode === 'port' && (
-              <>
-                <p>
-                  {t(
-                    '通过 HTTP-01 验证单域名所有权（不支持 *.example.com 泛域名），证书有效期 90 天并自动续期。'
-                  )}
-                </p>
-                <p>
-                  {t('切换前请先将域名的 A / AAAA 记录解析到本机公网 IP，关闭 CDN 代理小云朵，并保持 TCP 80 放行。')}
-                </p>
-              </>
-            )}
-
-            {selectedMode === 'dns' && (
-              <>
-                <p>
-                  {t(
-                    '通过 Cloudflare DNS-01 接口自动验证域名，无需开放 80 端口，支持泛域名（*.example.com）及开启 CDN 代理的域名。'
-                  )}
-                </p>
-                <ol className="list-decimal list-inside space-y-1">
-                  <li>{t('登录 Cloudflare 控制台 → My Profile → API Tokens → Create Token')}</li>
-                  <li>{t('选择「Edit zone DNS」模板，Zone Resources 指定目标域名')}</li>
-                  <li>{t('复制生成的 Token 填入左侧输入框，保存前会自动校验权限')}</li>
-                </ol>
-              </>
-            )}
-
-            {selectedMode === 'manual' && (
-              <>
-                <p>
-                  {t(
-                    '当前为手动证书模式，不会自动续期。替换 /etc/singgate/certs/ 下的 fullchain.pem 与 privkey.pem 后面板将自动加载。'
-                  )}
-                </p>
-                <p>
-                  {t('请确保证书包含完整证书链、未过期，且与当前域名或 IP 匹配；更换新域名时可将新文件先放到 /etc/singgate/certs.new/。')}
-                </p>
-              </>
-            )}
-
-            <div
-              className="pt-2.5 border-t text-xs"
-              style={{ borderColor: 'var(--sg-border)', color: 'var(--sg-text-muted)' }}
-            >
-              {t(
-                '证书由 sing-box 内核内置 ACME（certificate_providers）自动签发与续期，管理面板每 30 秒自动热加载最新证书，无需重启面板。'
+          {(selectedMode === 'port' || selectedMode === 'ip') && (
+            <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+              {selectedMode === 'ip' || currentHostIsIP ? (
+                <>
+                  <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: domainDisplay })}</li>
+                  <li>{t('证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。')}</li>
+                </>
+              ) : (
+                <>
+                  <li>{t('{domain} 的 A / AAAA 记录需指向本机公网 IP（删除无关 AAAA 记录）。', { domain: domainDisplay })}</li>
+                  <li>{t('Cloudflare 解析请设为灰云（DNS only）。')}</li>
+                </>
               )}
-            </div>
-          </div>
+              <li>{t('放行防火墙 / 安全组 TCP 80 端口，且本机 80 端口未被占用（到期自动续期同样需要）。')}</li>
+            </ol>
+          )}
+
+          {selectedMode === 'dns' && (
+            <>
+              <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+                <li>
+                  {t('打开 Cloudflare Dashboard → My Profile →')}{' '}
+                  <a
+                    href="https://dash.cloudflare.com/profile/api-tokens"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 font-mono break-all"
+                    style={{ color: 'var(--sg-accent)' }}
+                  >
+                    API Tokens
+                  </a>
+                  。
+                </li>
+                <li>
+                  {t('点击')} <b className="font-semibold">Create Token</b> → <b className="font-semibold">Edit zone DNS</b>
+                  {t('，授权当前域名所在 Zone 的')}{' '}
+                  <code className="px-1.5 py-0.5 rounded sg-code font-mono">Zone.DNS Edit</code>。
+                </li>
+                <li>{t('复制生成的 Token（仅显示一次），粘贴到左侧并提交。')}</li>
+              </ol>
+              <div
+                className="rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"
+                style={{
+                  background: 'var(--sg-live-bg)',
+                  borderColor: 'var(--sg-live-border)',
+                  color: 'var(--sg-text-secondary)',
+                }}
+              >
+                {t('无需开放 80 端口；面板与订阅使用非标端口，DNS 记录仍需设为灰云（DNS only）。')}
+              </div>
+            </>
+          )}
         </section>
       </div>
 
       {/* Bottom Card: Change Domain / Switch IP <-> Domain */}
       <section className="sg-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
           <h3 className="text-base font-bold tracking-tight">{t('更换域名 / 切换 IP 与域名')}</h3>
-          <span
-            dir="ltr"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border"
-            style={{
-              background: 'var(--sg-surface-muted)',
-              borderColor: 'var(--sg-border)',
-              color: 'var(--sg-text-muted)',
-            }}
-          >
-            <Terminal size={12} />
-            singgate cert &lt;domain&gt;
-          </span>
+          <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--sg-text-muted)' }}>
+            {t('绑定域名后可获得 90 天 Let’s Encrypt 证书并支持 Cloudflare DNS；切换会重新生成节点与订阅链接。')}
+          </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
           <div className="lg:col-span-4">
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+            <label htmlFor="domain-mode-select" className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
               {t('目标证书模式')}
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5">
-              {MODES.map((m) => {
-                const active = domainMode === m
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    disabled={taskRunning}
-                    onClick={() => selectDomainMode(m)}
-                    className="h-9 px-2.5 rounded-xl text-xs font-semibold border transition-all truncate"
-                    style={
-                      active
-                        ? {
-                            background: 'var(--sg-accent)',
-                            color: 'var(--sg-accent-fg)',
-                            borderColor: 'transparent',
-                          }
-                        : {
-                            background: 'var(--sg-surface-muted)',
-                            color: 'var(--sg-text)',
-                            borderColor: 'var(--sg-border)',
-                          }
-                    }
-                  >
-                    {modeName(m)}
-                  </button>
-                )
-              })}
-            </div>
+            <select
+              id="domain-mode-select"
+              value={domainMode}
+              disabled={taskRunning}
+              onChange={(e) => selectDomainMode(e.target.value as CertMode)}
+              className="sg-input w-full h-10 px-3 text-sm"
+            >
+              {MODES.map((m) => (
+                <option key={m} value={m}>{modeName(m)}</option>
+              ))}
+            </select>
           </div>
 
-          <div className={domainMode === 'dns' ? 'lg:col-span-4' : 'lg:col-span-6'}>
+          <div className={domainMode === 'dns' ? 'lg:col-span-4' : 'lg:col-span-8'}>
             <label
               htmlFor="new-domain-input"
-              className="block text-xs font-medium mb-1.5"
+              className="block text-xs font-semibold mb-1.5"
               style={{ color: 'var(--sg-text-secondary)' }}
             >
               {domainMode === 'ip' ? t('目标公网 IP') : t('目标域名')}
@@ -780,7 +709,7 @@ export function CertsPage({
             <div className="lg:col-span-4">
               <label
                 htmlFor="domain-cf-token"
-                className="block text-xs font-medium mb-1.5"
+                className="block text-xs font-semibold mb-1.5"
                 style={{ color: 'var(--sg-text-secondary)' }}
               >
                 {t('Cloudflare API Token')}
@@ -812,23 +741,6 @@ export function CertsPage({
             </div>
           )}
 
-          {domainMode !== 'dns' && (
-            <div className="lg:col-span-2 flex justify-end">
-              <button
-                type="button"
-                disabled={taskRunning || modeBusy || domainBusy || state.pending_count > 0}
-                onClick={handleDomainSubmit}
-                className="sg-btn-primary sg-btn-md w-full"
-              >
-                {domainBusy || (taskRunning && taskAction === 'domain') ? (
-                  <Spinner size={14} />
-                ) : (
-                  <RefreshCw size={14} />
-                )}
-                {domainBusy || (taskRunning && taskAction === 'domain') ? t('更换中…') : t('开始更换')}
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
@@ -842,21 +754,19 @@ export function CertsPage({
                   )}
           </p>
 
-          {domainMode === 'dns' && (
-            <button
-              type="button"
-              disabled={taskRunning || modeBusy || domainBusy || state.pending_count > 0}
-              onClick={handleDomainSubmit}
-              className="sg-btn-primary sg-btn-md shrink-0"
-            >
-              {domainBusy || (taskRunning && taskAction === 'domain') ? (
-                <Spinner size={14} />
-              ) : (
-                <RefreshCw size={14} />
-              )}
-              {domainBusy || (taskRunning && taskAction === 'domain') ? t('更换中…') : t('开始更换')}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={taskRunning || modeBusy || domainBusy || state.pending_count > 0}
+            onClick={handleDomainSubmit}
+            className="sg-btn-primary sg-btn-md shrink-0"
+          >
+            {domainBusy || (taskRunning && taskAction === 'domain') ? (
+              <Spinner size={14} />
+            ) : (
+              <RefreshCw size={14} />
+            )}
+            {domainBusy || (taskRunning && taskAction === 'domain') ? t('更换中…') : t('开始更换')}
+          </button>
         </div>
       </section>
     </div>

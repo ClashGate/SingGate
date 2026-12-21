@@ -213,6 +213,54 @@ func TestProtocolsAndCompileAndNoInsecure(t *testing.T) {
 	}
 }
 
+func TestUpdateInboundCredentialEditing(t *testing.T) {
+	noProbe := func(int, []string) bool { return true }
+	tuic, err := BuildInbound(AddInboundInput{Kind: "tuic", CongestionControl: "bbr"}, State{}, noProbe)
+	if err != nil {
+		t.Fatalf("BuildInbound: %v", err)
+	}
+	st := State{Inbounds: []Inbound{tuic}}
+
+	renamed, err := UpdateInbound(AddInboundInput{Name: "Renamed"}, st, 0, noProbe)
+	if err != nil {
+		t.Fatalf("UpdateInbound preserve: %v", err)
+	}
+	if renamed.UUID != tuic.UUID || renamed.Password != tuic.Password {
+		t.Fatal("omitted credential rotated the existing node")
+	}
+
+	const chosen = "chosen-password-42"
+	explicit, err := UpdateInbound(AddInboundInput{
+		Name: "Renamed", Credential: chosen, ChangeCredential: true,
+	}, st, 0, noProbe)
+	if err != nil {
+		t.Fatalf("UpdateInbound explicit: %v", err)
+	}
+	if explicit.Password != chosen || explicit.UUID != tuic.UUID {
+		t.Fatalf("explicit credential changed unexpected fields: %+v", explicit)
+	}
+
+	blank, err := UpdateInbound(AddInboundInput{
+		Name: "Renamed", ChangeCredential: true,
+	}, State{Inbounds: []Inbound{explicit}}, 0, noProbe)
+	if err != nil {
+		t.Fatalf("UpdateInbound random: %v", err)
+	}
+	if blank.Password == explicit.Password || blank.Password == "" || blank.UUID != explicit.UUID {
+		t.Fatalf("blank credential did not rotate only the editable password: %+v", blank)
+	}
+
+	vmess, err := BuildInbound(AddInboundInput{Kind: "vmess-httpupgrade"}, State{}, noProbe)
+	if err != nil {
+		t.Fatalf("BuildInbound vmess: %v", err)
+	}
+	if _, err := UpdateInbound(AddInboundInput{
+		Credential: "not-a-uuid", ChangeCredential: true,
+	}, State{Inbounds: []Inbound{vmess}}, 0, noProbe); err == nil {
+		t.Fatal("invalid VMess UUID was accepted")
+	}
+}
+
 func TestIPv6URLBracketing(t *testing.T) {
 	s := Settings{
 		CertMode:  CertModeIP,

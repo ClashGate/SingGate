@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AlertTriangle, KeyRound } from 'lucide-react'
+import { Eye, EyeOff, KeyRound } from 'lucide-react'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind } from '../lib/types'
@@ -12,6 +12,7 @@ export interface AddNodePayload {
   sni: string
   ws_host: string
   ws_path: string
+  credential?: string
   req_id: string
 }
 
@@ -19,11 +20,9 @@ interface AddNodeModalProps {
   open: boolean
   node?: InboundView
   busy: boolean
-  resetBusy?: boolean
   t: (k: string, params?: Record<string, string | number>) => string
   onClose: () => void
   onSubmit: (payload: AddNodePayload) => Promise<boolean>
-  onResetPassword?: () => Promise<boolean>
 }
 
 const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string }> = [
@@ -42,11 +41,9 @@ export function AddNodeModal({
   open,
   node,
   busy,
-  resetBusy,
   t,
   onClose,
   onSubmit,
-  onResetPassword,
 }: AddNodeModalProps) {
   const [kind, setKind] = useState<ProtocolKind>(node?.kind ?? 'hysteria2')
   const [name, setName] = useState(node?.name ?? 'Hysteria2')
@@ -55,8 +52,8 @@ export function AddNodeModal({
   const [sni, setSni] = useState(node?.sni ?? '')
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
-  const [resetConfirm, setResetConfirm] = useState(false)
-  const [resetting, setResetting] = useState(false)
+  const [credential, setCredential] = useState('')
+  const [showCredential, setShowCredential] = useState(false)
   const reqIdRef = useRef('')
 
   const current = PROTOCOLS.find((p) => p.kind === kind) ?? PROTOCOLS[0]
@@ -81,7 +78,7 @@ export function AddNodeModal({
 
   useEffect(() => {
     reqIdRef.current = ''
-  }, [kind, name, port, tuicCC, sni, wsHost, wsPath])
+  }, [kind, name, port, tuicCC, sni, wsHost, wsPath, credential])
 
   const selectKind = (next: ProtocolKind) => {
     const prevDef = current.defaultName
@@ -94,19 +91,7 @@ export function AddNodeModal({
 
   const handleClose = () => {
     if (busy) return
-    setResetConfirm(false)
     onClose()
-  }
-
-  const handleReset = async () => {
-    if (!onResetPassword || resetting) return
-    setResetting(true)
-    try {
-      const ok = await onResetPassword()
-      if (ok) setResetConfirm(false)
-    } finally {
-      setResetting(false)
-    }
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -122,6 +107,7 @@ export function AddNodeModal({
       sni: sni.trim(),
       ws_host: wsHost.trim(),
       ws_path: wsPath.trim(),
+      ...(node ? { credential } : {}),
       req_id: reqIdRef.current,
     })
     if (ok) {
@@ -130,69 +116,70 @@ export function AddNodeModal({
       setSni('')
       setWsHost('')
       setWsPath('')
+      setCredential('')
+      setShowCredential(false)
       setName(current.defaultName)
       onClose()
     }
   }
 
+  const credentialIsUUID = kind === 'vmess-httpupgrade' || kind === 'vmess-ws'
+  const credentialIsPSK = kind === 'snell'
+  const credentialTitle = credentialIsUUID
+    ? t('修改 UUID')
+    : credentialIsPSK
+      ? t('修改预共享密钥')
+      : t('修改密码')
+  const credentialLabel = credentialIsUUID
+    ? t('新 UUID（可选）')
+    : credentialIsPSK
+      ? t('新预共享密钥（可选）')
+      : t('新密码（可选）')
+  const credentialPlaceholder = credentialIsUUID
+    ? t('留空自动生成随机 UUID')
+    : credentialIsPSK
+      ? t('留空自动生成随机密钥')
+      : t('留空自动生成随机密码')
+  const credentialHelp = credentialIsUUID
+    ? t('留空将随机生成新 UUID；输入后以你输入的值为准。应用配置后生效，客户端需要更新订阅。')
+    : t('留空将随机生成新密码；输入后以你输入的密码为准。应用配置后生效，客户端需要更新订阅。')
+
   return (
-    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
+    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-lg" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {node ? (
-          <div
-            className="rounded-xl border px-3.5 py-3 flex flex-wrap items-center gap-2.5"
-            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-          >
-            <span className="font-semibold text-sm">{node.name}</span>
-            <span
-              className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
-              style={{
-                background: 'var(--sg-surface)',
-                borderColor: 'var(--sg-border)',
-                color: 'var(--sg-text-secondary)',
-              }}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-sm text-slate-900 truncate">{node.name}</span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border border-slate-200 bg-white text-slate-600">
+                {node.kind_label}
+              </span>
+            </div>
+            <span className="text-xs tabular-nums text-slate-500">{t('端口')} {port.trim() || node.port}</span>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="node-kind" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              {t('协议类型')}
+            </label>
+            <select
+              id="node-kind"
+              value={kind}
+              onChange={(event) => selectKind(event.target.value as ProtocolKind)}
+              className="sg-input w-full h-10 px-3 text-sm"
             >
-              {node.kind_label}
-            </span>
+              {PROTOCOLS.map((protocol) => (
+                <option key={protocol.kind} value={protocol.kind}>
+                  {protocol.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs font-medium leading-relaxed text-slate-600 flex items-start gap-1.5">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--sg-live)] shrink-0 mt-1.5" />
+              <span><bdi>{current.label}</bdi>：{currentDesc}</span>
+            </p>
           </div>
-        ) : <div>
-          <label className="block text-xs font-medium mb-2" style={{ color: 'var(--sg-text-secondary)' }}>
-            {t('协议类型')}
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label={t('协议类型')}>
-            {PROTOCOLS.map((p) => {
-              const active = p.kind === kind
-              return (
-                <button
-                  key={p.kind}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => selectKind(p.kind)}
-                  className="h-10 px-2 rounded-xl text-xs font-semibold border transition-all truncate"
-                  style={
-                    active
-                      ? {
-                          background: 'var(--sg-accent)',
-                          color: 'var(--sg-accent-fg)',
-                          borderColor: 'transparent',
-                        }
-                      : {
-                          background: 'var(--sg-surface-muted)',
-                          color: 'var(--sg-text)',
-                          borderColor: 'var(--sg-border)',
-                        }
-                  }
-                >
-                  {p.label}
-                </button>
-              )
-            })}
-          </div>
-          <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-            {currentDesc}
-          </p>
-        </div>}
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -293,71 +280,49 @@ export function AddNodeModal({
           </div>
         )}
 
-        {node?.can_reset_password && onResetPassword && (
-          <section
-            className="rounded-xl border p-3.5"
-            style={{
-              background: 'var(--sg-surface-muted)',
-              borderColor: 'var(--sg-border)',
-            }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0 flex-[1_1_14rem]">
-                <span
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0"
-                  style={{ background: 'var(--sg-warn-bg)', color: 'var(--sg-warn)' }}
-                >
-                  <KeyRound size={15} />
-                </span>
-                <div className="min-w-0">
-                  <h4 className="text-sm font-semibold">{t('重置密码')}</h4>
-                  <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                    {t('确定重置节点「{name}」的凭证？点顶部「应用配置」后生效，客户端需要重新更新订阅。', { name: node.name })}
-                  </p>
-                </div>
+        {node && (
+          <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 bg-sky-50 text-sky-700 border border-sky-100">
+                <KeyRound size={15} />
+              </span>
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900">{credentialTitle}</h4>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{credentialHelp}</p>
               </div>
-              {!resetConfirm && (
-                <button
-                  type="button"
-                  disabled={!!busy || resetting || !!resetBusy}
-                  onClick={() => setResetConfirm(true)}
-                  className="sg-btn-secondary sg-btn-sm shrink-0"
-                >
-                  <KeyRound size={13} />
-                  {t('重置密码')}
-                </button>
-              )}
             </div>
-            {resetConfirm && (
-              <div
-                className="mt-3 rounded-lg border px-3 py-2.5"
-                style={{
-                  background: 'var(--sg-warn-bg)',
-                  borderColor: 'var(--sg-warn-border)',
-                }}
-              >
-                <div className="flex items-center justify-end gap-2">
-                  <AlertTriangle size={14} className="me-auto shrink-0" style={{ color: 'var(--sg-warn)' }} />
+            <div>
+              <label htmlFor="node-credential" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {credentialLabel}
+              </label>
+              <div dir="ltr" className="relative">
+                <input
+                  id="node-credential"
+                  type={credentialIsUUID ? 'text' : showCredential ? 'text' : 'password'}
+                  value={credential}
+                  onChange={(event) => setCredential(event.target.value)}
+                  placeholder={credentialPlaceholder}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={credentialIsUUID ? 36 : 128}
+                  className="sg-input w-full h-10 px-3 text-sm font-mono"
+                  style={credentialIsUUID ? undefined : { paddingRight: '2.5rem' }}
+                />
+                {!credentialIsUUID && (
                   <button
                     type="button"
-                    disabled={resetting || !!resetBusy}
-                    onClick={() => setResetConfirm(false)}
-                    className="sg-btn-secondary sg-btn-sm"
+                    onClick={() => setShowCredential((visible) => !visible)}
+                    aria-label={showCredential ? t('隐藏密码') : t('显示密码')}
+                    aria-pressed={showCredential}
+                    title={showCredential ? t('隐藏密码') : t('显示密码')}
+                    className="absolute inset-y-0 right-0 w-10 flex items-center justify-center rounded-r-xl text-slate-400 hover:text-slate-700"
                   >
-                    {t('取消')}
+                    {showCredential ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
-                  <button
-                    type="button"
-                    disabled={resetting || !!resetBusy}
-                    onClick={() => void handleReset()}
-                    className="sg-btn-danger sg-btn-sm"
-                  >
-                    {resetting || resetBusy ? <Spinner size={13} /> : <KeyRound size={13} />}
-                    {resetting || resetBusy ? t('重置中…') : t('确认重置')}
-                  </button>
-                </div>
+                )}
               </div>
-            )}
+            </div>
           </section>
         )}
 
@@ -365,7 +330,7 @@ export function AddNodeModal({
           <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-md">
             {t('取消')}
           </button>
-          <button type="submit" disabled={busy || resetting || !!resetBusy} className="sg-btn-primary sg-btn-md">
+          <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-md">
             {busy && <Spinner size={14} />}
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}
           </button>

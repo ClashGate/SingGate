@@ -9,7 +9,11 @@ import (
 )
 
 func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	var policy *config.ClientRouting
+	if r.URL.Path == "/api/client-routing" {
+		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
+		return
+	}
+	var policy *config.Routing
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 	d.DisallowUnknownFields()
 	if d.Decode(&policy) != nil || policy == nil || d.Decode(new(any)) != io.EOF {
@@ -19,15 +23,9 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
 	if err == nil {
-		if r.URL.Path == "/api/client-routing" {
-			err = policy.ValidateClient()
-			st.ClientRouting = policy.Clone()
-		} else {
-			err = policy.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...))
-			if policy.DisableRegional {
-				err = config.ErrRouting
-			}
-			st.Routing = policy.Routing.Clone()
+		err = policy.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...))
+		if err == nil {
+			st.Routing = policy.Clone()
 		}
 		if err == nil {
 			err = config.SaveState(s.paths, st)

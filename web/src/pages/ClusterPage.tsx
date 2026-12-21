@@ -26,7 +26,7 @@ interface MemberSnapshot {
   nodes?: ClusterMemberView['nodes']
 }
 
-export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: ClientState) => void; t: (key: string) => string }) {
+export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: ClientState) => void; t: (key: string, params?: Record<string, string | number>) => string }) {
   const [view, setView] = useState<ClusterView>()
   const [snapshots, setSnapshots] = useState<Record<string, MemberSnapshot>>({})
   const [origin, setOrigin] = useState('')
@@ -37,6 +37,8 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<{ action: Action; target: string }>()
+  const [addMode, setAddMode] = useState<'deploy' | 'existing'>('deploy')
+  const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     let current = true
@@ -113,7 +115,7 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
       if (action === 'mesh-sync') setNotice(t('已检查集群成员。'))
       if (cluster.pending_mesh) setNotice(action === 'remove' || action === 'leave-all'
         ? t('本机已断开。部分成员未收到通知，恢复在线后请检查集群。')
-        : t('部分成员未能自动互联，恢复在线后可点「检查集群」重试。'))
+        : t('部分成员未能自动互联，恢复在线后可点成员的「检查」重试。'))
       if (action === 'open' && response.url) {
         opening = true
         if (loginWindow && !loginWindow.closed) loginWindow.location.replace(response.url)
@@ -196,6 +198,9 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
   const imported = view?.imported ?? []
   const importedSet = new Set(imported.map(i => `${i.origin}\n${i.node_name}`))
   const time = (seconds?: number) => seconds ? new Date(seconds * 1000).toLocaleString() : '—'
+  const onlineCount = members.filter(member => member.status === 'online').length
+  const unreachableCount = members.filter(member => member.status === 'unreachable').length
+  const waitingCount = members.filter(member => member.status === 'paired').length + (view?.pending_mesh ?? 0)
 
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
@@ -230,26 +235,43 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+        <section
+          className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1' : 'hidden'}`}
+          data-cg-card="cluster-add"
+        >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-base font-bold tracking-tight">{t('添加已有面板')}</h2>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
-                  style={{
-                    background: 'var(--sg-surface-muted)',
-                    borderColor: 'var(--sg-border)',
-                    color: 'var(--sg-text-secondary)',
-                  }}
-                >
-                  {t('已配对成员')} {members.length}
-                </span>
-              </div>
+              <h2 className="text-base font-bold tracking-tight">{t('添加面板到集群')}</h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
                 {t('输入另一台已安装面板的地址与密码，自动建立双向加密互联并加入服务端出站。')}
               </p>
             </div>
+          </div>
+
+          <div
+            className="sg-segmented w-full"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}
+            role="radiogroup"
+            aria-label={t('添加方式')}
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={addMode === 'deploy'}
+              className={addMode === 'deploy' ? 'is-active' : ''}
+              onClick={() => setAddMode('deploy')}
+            >
+              {t('部署新服务器')}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={addMode === 'existing'}
+              className={addMode === 'existing' ? 'is-active' : ''}
+              onClick={() => setAddMode('existing')}
+            >
+              {t('添加已有面板')}
+            </button>
           </div>
 
           <form className="space-y-3.5" onSubmit={event => { event.preventDefault(); void run('add') }}>
@@ -277,33 +299,47 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
               />
             </label>
             <div className="flex gap-2 flex-wrap">
-              <button type="submit" className="sg-btn-primary sg-btn-sm" disabled={!origin.trim() || !code}>
-                {t('添加面板到集群')}
+              <button type="submit" className="sg-btn-primary sg-btn-md" disabled={!origin.trim() || !code}>
+                {t('添加到集群')}
               </button>
-              {members.some(member => member.product) && (
-                <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => void run('mesh-sync')}>
-                  {t('检查集群')}
-                </button>
-              )}
-              {members.length > 0 && (
-                <button
-                  type="button"
-                  className="sg-btn-secondary sg-btn-sm"
-                  onClick={() => setConfirm({ action: 'leave-all', target: '' })}
-                >
-                  {t('退出集群')}
-                </button>
-              )}
             </div>
           </form>
         </section>
 
-        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
-          <div>
-            <h2 className="text-base font-bold tracking-tight">{t('SSH 一键部署新服务器')}</h2>
+        <section
+          className={`${addMode === 'deploy' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1' : 'hidden'}`}
+          data-cg-card="cluster-deploy"
+        >
+          <div className="min-w-0">
+            <h2 className="text-base font-bold tracking-tight">{t('添加面板到集群')}</h2>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
               {t('通过 SSH 在新 Linux VPS 上运行 SingGate 安装脚本（TOFU 主机密钥校验，密码不进入命令行）。')}
             </p>
+          </div>
+          <div
+            className="sg-segmented w-full"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}
+            role="radiogroup"
+            aria-label={t('添加方式')}
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={addMode === 'deploy'}
+              className={addMode === 'deploy' ? 'is-active' : ''}
+              onClick={() => setAddMode('deploy')}
+            >
+              {t('部署新服务器')}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={addMode === 'existing'}
+              className={addMode === 'existing' ? 'is-active' : ''}
+              onClick={() => setAddMode('existing')}
+            >
+              {t('添加已有面板')}
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block text-xs font-semibold min-w-0">
@@ -390,306 +426,283 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
             </pre>
           )}
         </section>
-      </div>
 
-      {confirm?.action === 'leave-all' && (
-        <section
-          className="rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
-          style={{
-            background: 'var(--sg-warn-bg)',
-            borderColor: 'var(--sg-warn-border)',
-          }}
-        >
-          <p className="text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
-            {t('退出集群并断开本机与所有成员的互联？')}
-          </p>
-          <div className="flex gap-2">
-            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => setConfirm(undefined)}>
-              {t('取消')}
-            </button>
-            <button type="button" className="sg-btn-danger sg-btn-sm" onClick={() => void run('leave-all')}>
-              {t('确认操作')}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {imported.length > 0 && (
-        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold">{t('已导入订阅的成员节点')}</h3>
-            <span
-              className="px-2 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
-              style={{
-                background: 'var(--sg-surface-muted)',
-                borderColor: 'var(--sg-border)',
-                color: 'var(--sg-text-secondary)',
-              }}
-            >
-              {imported.length}
-            </span>
-          </div>
-          <div className="divide-y rounded-xl border" style={{ borderColor: 'var(--sg-border)' }}>
-            {imported.map(item => (
-              <div key={`${item.origin}:${item.node_name}`} className="p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <strong className="break-all text-sm">{item.tag}</strong>
-                  <span
-                    className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
-                    style={{
-                      background: 'var(--sg-surface-muted)',
-                      borderColor: 'var(--sg-border)',
-                      color: 'var(--sg-text-secondary)',
-                    }}
-                  >
-                    {item.protocol}
+      <section
+        className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-2 lg:row-start-1"
+        data-cg-card="cluster-members"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-base font-bold tracking-tight">{t('集群成员')}</h2>
+              {(members.length > 0 || waitingCount > 0) && (
+                <div className="sg-node-sum">
+                  <span className={`sg-node-count is-live ${onlineCount ? '' : 'is-zero'}`}>
+                    <span className="sg-node-dot" />
+                    {t('正常')} <bdi dir="ltr">{onlineCount}</bdi>
                   </span>
-                  <span className="text-xs break-all" style={{ color: 'var(--sg-text-muted)' }}>{item.origin}</span>
-                </div>
-                <div className="flex gap-2">
-                  {item.share_uri && (
-                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(item.share_uri!)}>
-                      {t('复制链接')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="sg-btn-secondary sg-btn-sm"
-                    onClick={() => run('unimport-node', item.origin, { node_name: item.node_name })}
-                  >
-                    {t('移出订阅')}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {members.length === 0 && view && (
-        <section
-          className="rounded-2xl border border-dashed px-5 py-8 text-center text-sm"
-          style={{
-            background: 'var(--sg-surface-muted)',
-            borderColor: 'var(--sg-border-strong)',
-            color: 'var(--sg-text-muted)',
-          }}
-        >
-          {t('尚未配对任何成员面板。')}
-        </section>
-      )}
-
-      {members.map(member => {
-        const snap = snapshots[member.origin]
-        const status = snap?.status ?? member.status
-        const inventory = snap?.inventory ?? member.inventory
-        const nodes = snap?.nodes ?? member.nodes
-        const memberConfirm = confirm && confirm.target === member.origin ? confirm : undefined
-        const healthy = status === 'online'
-        return (
-          <section key={member.origin} className="sg-card overflow-hidden min-w-0">
-            <div className="p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`sg-live-dot ${healthy ? 'is-ok' : 'is-warn'}`} />
-                    <strong className="break-all text-base font-bold">
-                      {member.origin}
-                    </strong>
-                    {member.product === 'clashgate' && (
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
-                        style={{
-                          background: 'var(--sg-surface-muted)',
-                          borderColor: 'var(--sg-border)',
-                          color: 'var(--sg-text-secondary)',
-                        }}
-                      >
-                        ClashGate
-                      </span>
-                    )}
-                    <span
-                      className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
-                      style={
-                        healthy
-                          ? { background: 'var(--sg-live-bg)', borderColor: 'var(--sg-live-border)', color: 'var(--sg-live)' }
-                          : { background: 'var(--sg-warn-bg)', borderColor: 'var(--sg-warn-border)', color: 'var(--sg-warn)' }
-                      }
-                    >
-                      {healthy ? t('面板可达') : status === 'unreachable' ? t('面板不可达') : t('已配对，尚未检查')}
+                  {unreachableCount > 0 && (
+                    <span className="sg-node-count is-warn">
+                      <span className="sg-node-dot" />
+                      {t('异常')} <bdi dir="ltr">{unreachableCount}</bdi>
                     </span>
-                  </div>
-                  <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                    {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
-                  </p>
+                  )}
+                  {waitingCount > 0 && (
+                    <span className="sg-node-count is-wait">
+                      <span className="sg-node-dot" />
+                      {t('等待互联')} <bdi dir="ltr">{waitingCount}</bdi>
+                    </span>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('open', member.origin)}>
-                    {t('免密打开面板')}
-                  </button>
-                  <a
-                    className="sg-btn-secondary sg-btn-sm"
-                    href={member.origin + '/login'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    referrerPolicy="no-referrer"
-                  >
-                    {t('打开对方登录页')}
-                  </a>
-                </div>
-              </div>
+              )}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('成员之间自动保持双向加密互联。')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="sg-btn-secondary sg-btn-sm shrink-0"
+            onClick={() => void run('mesh-sync')}
+          >
+            {t('检查')}
+          </button>
+        </div>
 
-              <div
-                className="rounded-xl border overflow-hidden"
-                style={{ borderColor: 'var(--sg-border)' }}
-              >
-                <div
-                  className="px-4 py-3 flex flex-wrap items-start justify-between gap-3 border-b"
-                  style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-                >
-                  <div className="min-w-0">
-                    <h3 className="font-semibold text-sm">{t('成员节点清单')}</h3>
-                    <p className="mt-0.5 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                      {t('每次手动刷新获取成员已应用节点快照，可复制链接或导入本机订阅。')}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('inventory', member.origin)}>
-                      {t('刷新对方节点')}
-                    </button>
-                    {member.sharing ? (
-                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('revoke-inventory', member.origin)}>
-                        {t('撤销清单授权')}
+        {members.length === 0 && (
+          <div
+            className="py-6 px-4 rounded-2xl border border-dashed text-center text-xs"
+            style={{
+              background: 'var(--sg-surface-muted)',
+              borderColor: 'var(--sg-border)',
+              color: 'var(--sg-text-muted)',
+            }}
+          >
+            {view ? t('本机还没有加入集群') : t('加载中…')}
+          </div>
+        )}
+
+        {members.length > 0 && (
+          <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+            {members.map(member => {
+              const snap = snapshots[member.origin]
+              const status = snap?.status ?? member.status
+              const inventory = snap?.inventory ?? member.inventory
+              const nodes = snap?.nodes ?? member.nodes
+              const memberConfirm = confirm && confirm.target === member.origin ? confirm : undefined
+              const healthy = status === 'online'
+              const detailsOpen = !!openDetails[member.origin]
+              return (
+                <div key={member.origin} className="p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`sg-live-dot ${healthy ? 'is-ok' : status === 'unreachable' ? 'is-bad' : 'is-warn'}`} />
+                        <strong className="break-all text-sm font-bold">
+                          {member.origin}
+                        </strong>
+                        {member.product === 'clashgate' && (
+                          <span
+                            className="px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                            style={{
+                              background: 'var(--sg-surface-muted)',
+                              borderColor: 'var(--sg-border)',
+                              color: 'var(--sg-text-secondary)',
+                            }}
+                          >
+                            ClashGate
+                          </span>
+                        )}
+                        {!healthy && (
+                          <span
+                            className="px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                            style={{ background: 'var(--sg-warn-bg)', borderColor: 'var(--sg-warn-border)', color: 'var(--sg-warn)' }}
+                          >
+                            {status === 'unreachable' ? t('面板不可达') : t('已配对，尚未检查')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
+                      </p>
+                      {member.relay_tag && (
+                        <p className="text-xs font-mono break-all" style={{ color: 'var(--sg-text-secondary)' }}>
+                          {t('已启用互联出站')}: {member.relay_tag}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('open', member.origin)}>
+                        {t('打开面板')}
                       </button>
-                    ) : (
+                      <a
+                        className="sg-btn-secondary sg-btn-sm"
+                        href={member.origin + '/login'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
+                      >
+                        {t('打开对方登录页')}
+                      </a>
+                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('check', member.origin)}>
+                        {t('检查')}
+                      </button>
+                      {member.product !== 'clashgate' && (
+                        <button
+                          type="button"
+                          className="sg-btn-secondary sg-btn-sm"
+                          onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
+                        >
+                          {t('更新')}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="sg-btn-secondary sg-btn-sm"
-                        onClick={() => setConfirm({ action: 'grant-inventory', target: member.origin })}
+                        className="sg-btn-danger sg-btn-sm"
+                        onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
                       >
-                        {t('共享本机节点清单')}
+                        {member.product ? t('移除成员') : t('退出配对')}
                       </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="sg-btn-secondary sg-btn-sm"
+                      aria-expanded={detailsOpen}
+                      onClick={() => setOpenDetails(prev => ({ ...prev, [member.origin]: !prev[member.origin] }))}
+                    >
+                      {detailsOpen ? t('收起节点与更多操作') : t('查看节点与更多操作')}
+                    </button>
+                    {nodes && nodes.length > 0 && (
+                      <span className="sg-pill">{t('{n} 个节点', { n: nodes.length })}</span>
                     )}
                   </div>
-                </div>
-                <div className="p-4 space-y-3">
-                  <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                    {member.sharing ? t('对方可以读取本机节点清单。') : t('本机节点清单未共享。')}
-                  </p>
-                  <div role="status" className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                    {inventory === 'denied' && t('对方未授权读取节点清单')}
-                    {inventory === 'unreachable' && t('无法连接对方面板')}
-                    {inventory === 'incompatible' && t('对方版本过旧或清单不兼容')}
-                    {inventory === 'ok' && !nodes?.length && t('对方暂无已应用节点')}
-                  </div>
-                  {nodes && nodes.length > 0 && (
-                    <div className="space-y-2">
-                      {nodes.map(node => {
-                        const isImported = importedSet.has(`${member.origin}\n${node.name}`)
-                        return (
-                          <div
-                            key={node.name}
-                            className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3"
-                            style={{ borderColor: 'var(--sg-border)' }}
-                          >
-                            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                              <strong className="break-all text-sm">{node.name}</strong>
-                              <span
-                                className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
-                                style={{
-                                  background: 'var(--sg-surface-muted)',
-                                  borderColor: 'var(--sg-border)',
-                                  color: 'var(--sg-text-secondary)',
-                                }}
-                              >
-                                {node.protocol}
-                              </span>
-                              {node.incompatible && (
-                                <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>{t('不兼容')}</span>
-                              )}
-                              <span className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                                {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {node.share_uri && (
-                                <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
-                                  {t('复制链接')}
-                                </button>
-                              )}
-                              {node.outbounds && node.outbounds.length > 0 && (
-                                isImported ? (
-                                  <button
-                                    type="button"
-                                    className="sg-btn-secondary sg-btn-sm"
-                                    onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
-                                  >
-                                    {t('移出订阅')}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="sg-btn-primary sg-btn-sm"
-                                    onClick={() => run('import-node', member.origin, { node_name: node.name })}
-                                  >
-                                    {t('加入订阅')}
-                                  </button>
-                                )
-                              )}
-                            </div>
+
+                  {detailsOpen && (
+                    <div
+                      className="rounded-xl border overflow-hidden"
+                      style={{ borderColor: 'var(--sg-border)' }}
+                    >
+                      <div
+                        className="px-4 py-3 flex flex-wrap items-start justify-between gap-3 border-b"
+                        style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+                      >
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-sm">{t('成员节点清单')}</h3>
+                          <p className="mt-0.5 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                            {t('每次手动刷新获取成员已应用节点快照，可复制链接或导入本机订阅。')}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('inventory', member.origin)}>
+                            {t('刷新对方节点')}
+                          </button>
+                          {member.sharing ? (
+                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('revoke-inventory', member.origin)}>
+                              {t('撤销清单授权')}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="sg-btn-secondary sg-btn-sm"
+                              onClick={() => setConfirm({ action: 'grant-inventory', target: member.origin })}
+                            >
+                              {t('共享本机节点清单')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="p-4 space-y-3">
+                        <p className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
+                          {member.sharing ? t('对方可以读取本机节点清单。') : t('本机节点清单未共享。')}
+                        </p>
+                        <div role="status" className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                          {inventory === 'denied' && t('对方未授权读取节点清单')}
+                          {inventory === 'unreachable' && t('无法连接对方面板')}
+                          {inventory === 'incompatible' && t('对方版本过旧或清单不兼容')}
+                          {inventory === 'ok' && !nodes?.length && t('对方暂无已应用节点')}
+                        </div>
+                        {nodes && nodes.length > 0 && (
+                          <div className="space-y-2">
+                            {nodes.map(node => {
+                              const isImported = importedSet.has(`${member.origin}\n${node.name}`)
+                              return (
+                                <div
+                                  key={node.name}
+                                  className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3"
+                                  style={{ borderColor: 'var(--sg-border)' }}
+                                >
+                                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                    <strong className="break-all text-sm">{node.name}</strong>
+                                    <span
+                                      className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
+                                      style={{
+                                        background: 'var(--sg-surface-muted)',
+                                        borderColor: 'var(--sg-border)',
+                                        color: 'var(--sg-text-secondary)',
+                                      }}
+                                    >
+                                      {node.protocol}
+                                    </span>
+                                    {node.incompatible && (
+                                      <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>{t('不兼容')}</span>
+                                    )}
+                                    <span className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                                      {node.status === 'listening' ? t('正在监听') : node.status === 'not-listening' ? t('未在监听') : t('监听状态未知')}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {node.share_uri && (
+                                      <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(node.share_uri!)}>
+                                        {t('复制链接')}
+                                      </button>
+                                    )}
+                                    {node.outbounds && node.outbounds.length > 0 && (
+                                      isImported ? (
+                                        <button
+                                          type="button"
+                                          className="sg-btn-secondary sg-btn-sm"
+                                          onClick={() => run('unimport-node', member.origin, { node_name: node.name })}
+                                        >
+                                          {t('移出订阅')}
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="sg-btn-primary sg-btn-sm"
+                                          onClick={() => run('import-node', member.origin, { node_name: node.name })}
+                                        >
+                                          {t('加入订阅')}
+                                        </button>
+                                      )
+                                    )}
+                                  </div>
+                                </div>
+                              )
+                            })}
                           </div>
-                        )
-                      })}
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t" style={{ borderColor: 'var(--sg-border)' }}>
+                          {!member.product && (
+                            <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('sync-relay', member.origin)}>
+                              {t('同步互联出站')}
+                            </button>
+                          )}
+                          {member.product !== 'clashgate' && (
+                            <button
+                              type="button"
+                              className="sg-btn-secondary sg-btn-sm"
+                              onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
+                            >
+                              {t('同步配置到此成员')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   )}
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                {member.relay_tag && (
-                  <p className="text-xs font-mono" style={{ color: 'var(--sg-text-secondary)' }}>
-                    {t('已启用互联出站')}: {member.relay_tag}
-                  </p>
-                )}
-                <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                  {t('移除成员会通知全群断开与该成员的互联。')}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="sg-btn-primary sg-btn-sm" onClick={() => run('check', member.origin)}>
-                    {t('检查成员健康状态')}
-                  </button>
-                  {!member.product && (
-                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => run('sync-relay', member.origin)}>
-                      {t('同步互联出站')}
-                    </button>
-                  )}
-                  {member.product !== 'clashgate' && (
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm"
-                      onClick={() => { setSyncPassword(''); setConfirm({ action: 'sync-config', target: member.origin }) }}
-                    >
-                      {t('同步配置到此成员')}
-                    </button>
-                  )}
-                  {member.product !== 'clashgate' && (
-                    <button
-                      type="button"
-                      className="sg-btn-secondary sg-btn-sm"
-                      onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
-                    >
-                      {t('远程升级')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="sg-btn-secondary sg-btn-sm"
-                    onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
-                  >
-                    {member.product ? t('移除成员') : t('退出配对')}
-                  </button>
-                </div>
-              </div>
 
               {memberConfirm && (
                 <div
@@ -739,11 +752,100 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
                     </button>
                   </div>
                 </div>
-              )}
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {confirm?.action === 'leave-all' && (
+          <div
+            className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3"
+            style={{
+              background: 'var(--sg-warn-bg)',
+              borderColor: 'var(--sg-warn-border)',
+            }}
+          >
+            <p className="text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
+              {t('退出集群并断开本机与所有成员的互联？')}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => setConfirm(undefined)}>
+                {t('取消')}
+              </button>
+              <button type="button" className="sg-btn-danger sg-btn-sm" onClick={() => void run('leave-all')}>
+                {t('确认操作')}
+              </button>
             </div>
-          </section>
-        )
-      })}
+          </div>
+        )}
+
+        {members.length > 0 && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className="sg-btn-danger sg-btn-sm"
+              onClick={() => setConfirm({ action: 'leave-all', target: '' })}
+            >
+              {t('退出集群')}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {imported.length > 0 && (
+        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0 lg:col-start-1 lg:row-start-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold">{t('已导入订阅的成员节点')}</h3>
+            <span
+              className="px-2 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
+              style={{
+                background: 'var(--sg-surface-muted)',
+                borderColor: 'var(--sg-border)',
+                color: 'var(--sg-text-secondary)',
+              }}
+            >
+              {imported.length}
+            </span>
+          </div>
+          <div className="divide-y rounded-xl border" style={{ borderColor: 'var(--sg-border)' }}>
+            {imported.map(item => (
+              <div key={`${item.origin}:${item.node_name}`} className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <strong className="break-all text-sm">{item.tag}</strong>
+                  <span
+                    className="font-mono text-[11px] px-2 py-0.5 rounded-md border"
+                    style={{
+                      background: 'var(--sg-surface-muted)',
+                      borderColor: 'var(--sg-border)',
+                      color: 'var(--sg-text-secondary)',
+                    }}
+                  >
+                    {item.protocol}
+                  </span>
+                  <span className="text-xs break-all" style={{ color: 'var(--sg-text-muted)' }}>{item.origin}</span>
+                </div>
+                <div className="flex gap-2">
+                  {item.share_uri && (
+                    <button type="button" className="sg-btn-secondary sg-btn-sm" onClick={() => copyLink(item.share_uri!)}>
+                      {t('复制链接')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="sg-btn-secondary sg-btn-sm"
+                    onClick={() => run('unimport-node', item.origin, { node_name: item.node_name })}
+                  >
+                    {t('移出订阅')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      </div>
     </fieldset>
   )
 }

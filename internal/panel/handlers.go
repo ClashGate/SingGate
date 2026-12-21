@@ -271,8 +271,13 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		PendingItems:     pendingItems,
 		Updates:          s.buildUpdatesView(coreSt.Version),
 		RepoURL:          version.RepoURL,
-		ZbURL:            zashboardURL(st.Settings),
-		ClashAPISecret:   st.Settings.ClashAPISecret,
+		ZbURL: func() string {
+			if !dashboardServiceConfigured(s.paths, st.Settings) {
+				return ""
+			}
+			return zashboardURL(st.Settings)
+		}(),
+		ClashAPISecret: st.Settings.ClashAPISecret,
 	}
 }
 
@@ -412,7 +417,25 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, tok string
 }
 
 func (s *Server) handleGetState(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.ensureRuntimeAPIState()
 	s.writeJSON(w, r, http.StatusOK, s.buildClientState(sess.CSRF))
+}
+
+func (s *Server) ensureRuntimeAPIState() {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		return
+	}
+	reserved := make([]int, 0, 1)
+	if p := ClusterInboundPort(s.paths); p > 0 {
+		reserved = append(reserved, p)
+	}
+	changed, err := config.EnsureRuntimeAPI(&st, s.ops.PortIsAvailable, reserved...)
+	if err == nil && changed {
+		_ = config.SaveState(s.paths, st)
+	}
 }
 
 func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
@@ -427,19 +450,25 @@ func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ st
 }
 
 type inboundInput struct {
-	Kind              string `json:"kind"`
-	Name              string `json:"name"`
-	Port              string `json:"port"`
-	CongestionControl string `json:"tuic_cc"`
-	SNI               string `json:"sni"`
-	WSHost            string `json:"ws_host"`
-	WSPath            string `json:"ws_path"`
-	ReqID             string `json:"req_id"`
+	Kind              string  `json:"kind"`
+	Name              string  `json:"name"`
+	Port              string  `json:"port"`
+	CongestionControl string  `json:"tuic_cc"`
+	SNI               string  `json:"sni"`
+	WSHost            string  `json:"ws_host"`
+	WSPath            string  `json:"ws_path"`
+	Credential        *string `json:"credential"`
+	ReqID             string  `json:"req_id"`
 }
 
 func (b inboundInput) settings() config.AddInboundInput {
-	return config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
+	input := config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
 		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath}
+	if b.Credential != nil {
+		input.Credential = *b.Credential
+		input.ChangeCredential = true
+	}
+	return input
 }
 
 func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
@@ -631,35 +660,20 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
+	reserved := make([]int, 0, 1)
+	if p := ClusterInboundPort(s.paths); p > 0 {
+		reserved = append(reserved, p)
+	}
+	if _, err := config.EnsureRuntimeAPI(&st, s.ops.PortIsAvailable, reserved...); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
 
 	clientRaw, err := config.CompileRoutedClient(st.Settings, st.Inbounds, st.ClientRouting, st.ImportedNodes...)
-	if err == nil && (st.ClientRouting.Configured() || st.LiveClientRouting.Configured()) {
-		// Check privately before changing either live snapshot. Do not return
-		// validator output, which may include subscription credentials.
-		candidate := s.paths.ConfigJSON + ".client-check"
-		if err = config.AtomicWrite(candidate, clientRaw, 0600); err == nil {
-			_, err = s.ops.ValidateConfig(s.paths, candidate)
-			_ = os.Remove(candidate)
-		}
-	}
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, "", sess.CSRF)
-		return
-	}
-	pending := config.ComputePending(st)
-	if len(pending) == 1 && pending[0].Op == "client-routing" {
-		st.LiveClientRouting = st.ClientRouting.Clone()
-		err = config.SaveState(s.paths, st)
-		if err == nil {
-			s.saveClientCopy(clientRaw)
-		}
-		s.stateMu.Unlock()
-		if err != nil {
-			s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
-			return
-		}
-		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
 		return
 	}
 	cc := s.clusterCompileOptions()
@@ -706,6 +720,9 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 
 	if cc.Inbound != nil {
 		expectedPorts = append(expectedPorts, cc.Inbound.Port)
+	}
+	if p := st.Settings.SingBoxAPIPort; p > 0 {
+		expectedPorts = append(expectedPorts, p)
 	}
 	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
 		// Roll back config.json and restart core to keep proxy running.

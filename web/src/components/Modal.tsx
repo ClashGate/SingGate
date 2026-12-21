@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
@@ -23,6 +23,7 @@ export function Modal({
   children,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
 
   useEffect(() => {
     if (!open) return
@@ -47,7 +48,7 @@ export function Modal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 backdrop-blur-[3px]"
+          className="sg-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -60,20 +61,19 @@ export function Modal({
             ref={panelRef}
             role="dialog"
             aria-modal="true"
+            aria-labelledby={titleId}
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.985, y: 4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={{ opacity: 0, scale: 0.985, y: 4 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl p-6 outline-none`}
-            style={{
-              background: 'var(--sg-surface)',
-              boxShadow: 'var(--sg-shadow-modal)',
-            }}
+            className={`sg-modal-panel w-full ${maxWidth} rounded-2xl p-6 outline-none`}
           >
-            <div className="flex items-start justify-between gap-3 mb-4">
+            <div className="flex items-start justify-between gap-2 mb-4">
               <div className="min-w-0">
-                <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+                <h3 id={titleId} className="sg-modal-title text-base font-bold tracking-tight">
+                  {title}
+                </h3>
                 {subtitle && (
                   <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
                     {subtitle}
@@ -84,8 +84,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label={closeLabel}
-                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--sg-surface-muted)]"
-                style={{ color: 'var(--sg-text-muted)' }}
+                className="sg-modal-close"
               >
                 <X size={16} />
               </button>

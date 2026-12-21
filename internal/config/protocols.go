@@ -19,6 +19,7 @@ import (
 
 var (
 	NodeNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,48}$`)
+	UUIDRe     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 	AnyTLSFingerprintPool = []string{"chrome", "safari", "firefox", "ios"}
 
@@ -275,6 +276,8 @@ type AddInboundInput struct {
 	SNI               string
 	WSHost            string
 	WSPath            string
+	Credential        string
+	ChangeCredential  bool
 }
 
 // BuildInbound validates input, allocates a port if blank, and generates a new Inbound with secure defaults.
@@ -286,11 +289,25 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 	return configureInbound(in, st, Inbound{Kind: kind}, portCheck)
 }
 
-// UpdateInbound changes managed settings without replacing the node or its credentials.
+// UpdateInbound changes managed settings without replacing the node or its
+// identity. When ChangeCredential is requested, an empty value regenerates the
+// node's editable password (or UUID for VMess), and a non-empty value becomes
+// that credential exactly.
 func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port int, protos []string) bool) (Inbound, error) {
 	current := st.Inbounds[index]
 	if !IsSupportedProtocol(current.Kind) || (in.Kind != "" && ProtocolKind(in.Kind) != current.Kind) {
 		return Inbound{}, NewValidationError("invalid_protocol", nil)
+	}
+	if in.ChangeCredential {
+		if in.Credential == "" {
+			current = rotateEditableCredential(current)
+		} else {
+			var err error
+			current, err = setInboundCredential(current, in.Credential)
+			if err != nil {
+				return Inbound{}, err
+			}
+		}
 	}
 	if strings.TrimSpace(in.Name) == "" {
 		in.Name = current.Name
@@ -302,10 +319,66 @@ func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port 
 	return configureInbound(in, st, current, portCheck)
 }
 
+func rotateEditableCredential(inb Inbound) Inbound {
+	switch inb.Kind {
+	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
+		inb.Password = TokenURLSafe(18)
+	case ProtoSnell:
+		inb.PSK = TokenURLSafe(18)
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
+		inb.UUID = NewUUIDv4()
+	}
+	return inb
+}
+
+func setInboundCredential(inb Inbound, credential string) (Inbound, error) {
+	switch inb.Kind {
+	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
+		if !validInboundSecret(credential) {
+			return Inbound{}, NewValidationError("invalid_credential", nil)
+		}
+		inb.Password = credential
+	case ProtoSnell:
+		if !validInboundSecret(credential) {
+			return Inbound{}, NewValidationError("invalid_credential", nil)
+		}
+		inb.PSK = credential
+	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
+		if !UUIDRe.MatchString(credential) {
+			return Inbound{}, NewValidationError("invalid_uuid", nil)
+		}
+		inb.UUID = strings.ToLower(credential)
+	default:
+		return Inbound{}, NewValidationError("invalid_protocol", nil)
+	}
+	return inb, nil
+}
+
+func validInboundSecret(value string) bool {
+	if len(value) == 0 || len(value) > 128 || strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < 0x20 || char == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(port int, protos []string) bool) (Inbound, error) {
 	kind := inb.Kind
 	creating := inb.ID == ""
-	usedPorts := UsedPorts(st)
+	portState := st
+	if !creating {
+		portState.Live = make([]Inbound, 0, len(st.Live))
+		for _, n := range st.Live {
+			if n.ID != inb.ID {
+				portState.Live = append(portState.Live, n)
+			}
+		}
+	}
+	usedPorts := UsedPorts(portState)
 	livePorts := make(map[int]bool, len(st.Live))
 	for _, n := range st.Live {
 		livePorts[n.Port] = true
@@ -484,7 +557,7 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 	return cp
 }
 
-// UsedPorts returns ports reserved by the system, panel, Clash API, and current draft inbounds.
+// UsedPorts returns ports reserved by the system, panel, runtime APIs, and current inbounds.
 func UsedPorts(st State) map[int]bool {
 	used := map[int]bool{
 		80:  true,
@@ -496,7 +569,13 @@ func UsedPorts(st State) map[int]bool {
 	if st.Settings.ClashAPIPort > 0 {
 		used[st.Settings.ClashAPIPort] = true
 	}
+	if st.Settings.SingBoxAPIPort > 0 {
+		used[st.Settings.SingBoxAPIPort] = true
+	}
 	for _, n := range st.Inbounds {
+		used[n.Port] = true
+	}
+	for _, n := range st.Live {
 		used[n.Port] = true
 	}
 	return used
