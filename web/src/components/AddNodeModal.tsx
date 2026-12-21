@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Modal } from './Modal'
+import { Spinner } from './Spinner'
+import type { ProtocolKind } from '../lib/types'
+
+export interface AddNodePayload {
+  kind: ProtocolKind
+  name: string
+  port: string
+  tuic_cc: string
+  sni: string
+  ws_host: string
+  ws_path: string
+  req_id: string
+}
+
+interface AddNodeModalProps {
+  open: boolean
+  busy: boolean
+  t: (k: string, params?: Record<string, string | number>) => string
+  onClose: () => void
+  onSubmit: (payload: AddNodePayload) => Promise<boolean>
+}
+
+const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string }> = [
+  { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2' },
+  { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC' },
+  { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS' },
+  { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy' },
+  { kind: 'snell', label: 'Snell v6', defaultName: 'Snell' },
+  { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS' },
+  { kind: 'vmess-ws', label: 'VMess + WS', defaultName: 'VMess-WS' },
+  { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
+]
+
+export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalProps) {
+  const [kind, setKind] = useState<ProtocolKind>('hysteria2')
+  const [name, setName] = useState('Hysteria2')
+  const [port, setPort] = useState('')
+  const [tuicCC, setTuicCC] = useState('bbr')
+  const [sni, setSni] = useState('')
+  const [wsHost, setWsHost] = useState('')
+  const [wsPath, setWsPath] = useState('')
+  const reqIdRef = useRef('')
+
+  const current = PROTOCOLS.find((p) => p.kind === kind) ?? PROTOCOLS[0]
+  const currentDesc =
+    kind === 'hysteria2'
+      ? t('高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，无需混淆')
+      : kind === 'tuic'
+        ? t('低延迟 QUIC / UDP 协议，原生 UDP 转发，关闭 0-RTT 重放风险')
+        : kind === 'anytls'
+          ? t('新一代 TCP TLS 协议，内置随机填充方案与客户端指纹伪装')
+          : kind === 'naive'
+            ? t('复用本机证书，同时支持 HTTP/2（TCP）与 HTTP/3（QUIC），高隐蔽流量特征')
+            : kind === 'snell'
+              ? t('sing-box 1.14 原生 Snell v6 协议，预共享密钥加密并启用默认流量整形')
+              : kind === 'shadowtls'
+                ? t('外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）')
+                : kind === 'vmess-ws'
+                  ? t('标准 TLS + WebSocket 传输，支持套 Cloudflare 等 CDN 中转')
+                  : t('基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密')
+
+  useEffect(() => {
+    reqIdRef.current = ''
+  }, [kind, name, port, tuicCC, sni, wsHost, wsPath])
+
+  const selectKind = (next: ProtocolKind) => {
+    const prevDef = current.defaultName
+    const nextProto = PROTOCOLS.find((p) => p.kind === next) ?? PROTOCOLS[0]
+    if (!name.trim() || name.trim() === prevDef) {
+      setName(nextProto.defaultName)
+    }
+    setKind(next)
+  }
+
+  const handleClose = () => {
+    if (busy) return
+    onClose()
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!reqIdRef.current) {
+      reqIdRef.current = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    }
+    const ok = await onSubmit({
+      kind,
+      name: name.trim() || current.defaultName,
+      port: port.trim(),
+      tuic_cc: tuicCC,
+      sni: sni.trim(),
+      ws_host: wsHost.trim(),
+      ws_path: wsPath.trim(),
+      req_id: reqIdRef.current,
+    })
+    if (ok) {
+      reqIdRef.current = ''
+      setPort('')
+      setSni('')
+      setWsHost('')
+      setWsPath('')
+      setName(current.defaultName)
+      onClose()
+    }
+  }
+
+  return (
+    <Modal open={open} title={t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium mb-2" style={{ color: 'var(--sg-text-secondary)' }}>
+            {t('协议类型')}
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label={t('协议类型')}>
+            {PROTOCOLS.map((p) => {
+              const active = p.kind === kind
+              return (
+                <button
+                  key={p.kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => selectKind(p.kind)}
+                  className="h-10 px-2 rounded-xl text-xs font-semibold border transition-all truncate"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--sg-accent)',
+                          color: 'var(--sg-accent-fg)',
+                          borderColor: 'transparent',
+                        }
+                      : {
+                          background: 'var(--sg-surface-muted)',
+                          color: 'var(--sg-text)',
+                          borderColor: 'var(--sg-border)',
+                        }
+                  }
+                >
+                  {p.label}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+            {currentDesc}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="node-name" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+              {t('节点名称')}
+            </label>
+            <input
+              id="node-name"
+              data-autofocus
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('默认 {name}', { name: current.defaultName })}
+              className="sg-input w-full h-10 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="node-port" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+              {t('监听端口')}
+            </label>
+            <input
+              id="node-port"
+              type="text"
+              inputMode="numeric"
+              value={port}
+              onChange={(e) => setPort(e.target.value)}
+              placeholder={t('留空随机端口')}
+              className="sg-input w-full h-10 px-3 text-sm font-mono tabular-nums"
+            />
+          </div>
+        </div>
+
+        {kind === 'tuic' && (
+          <div>
+            <label htmlFor="tuic-cc" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+              {t('拥塞控制')}
+            </label>
+            <select
+              id="tuic-cc"
+              value={tuicCC}
+              onChange={(e) => setTuicCC(e.target.value)}
+              className="sg-input w-full h-10 px-3 text-sm"
+            >
+              <option value="bbr">{t('bbr（默认）')}</option>
+              <option value="cubic">cubic</option>
+              <option value="new_reno">new_reno</option>
+            </select>
+          </div>
+        )}
+
+        {kind === 'shadowtls' && (
+          <div>
+            <label htmlFor="st-sni" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+              {t('握手伪装域名（SNI，可选）')}
+            </label>
+            <input
+              id="st-sni"
+              dir="ltr"
+              type="text"
+              value={sni}
+              onChange={(e) => setSni(e.target.value)}
+              placeholder={t('留空随机（如 www.microsoft.com）')}
+              className="sg-input w-full h-10 px-3 text-sm font-mono"
+            />
+          </div>
+        )}
+
+        {kind === 'vmess-ws' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ws-host" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                {t('CDN / WS Host（可选）')}
+              </label>
+              <input
+                id="ws-host"
+                dir="ltr"
+                type="text"
+                value={wsHost}
+                onChange={(e) => setWsHost(e.target.value)}
+                placeholder={t('留空默认使用面板域名')}
+                className="sg-input w-full h-10 px-3 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="ws-path" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                {t('WebSocket 路径（可选）')}
+              </label>
+              <input
+                id="ws-path"
+                dir="ltr"
+                type="text"
+                value={wsPath}
+                onChange={(e) => setWsPath(e.target.value)}
+                placeholder={t('留空自动生成随机路径')}
+                className="sg-input w-full h-10 px-3 text-sm font-mono"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" onClick={handleClose} className="sg-btn-secondary sg-btn-md">
+            {t('取消')}
+          </button>
+          <button type="submit" disabled={busy} className="sg-btn-primary sg-btn-md">
+            {busy && <Spinner size={14} />}
+            {busy ? t('正在添加…') : t('添加入站节点')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

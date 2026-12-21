@@ -1,0 +1,627 @@
+#!/usr/bin/env bash
+# SingboxGate v0.03 one-click installer
+#
+#   curl -fsSL https://raw.githubusercontent.com/SingboxGate/SingboxGate/main/install.sh | bash
+#
+# Installs sing-box (>= 1.14) + SingboxGate (Go binary with embedded React panel).
+# Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
+set -Eeuo pipefail
+
+SG_VERSION="0.03"
+REPO_OWNER="${REPO_OWNER:-SingboxGate}"
+REPO_NAME="${REPO_NAME:-SingboxGate}"
+REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
+SINGBOX_MIN_MINOR="14"
+
+ROOT_DIR="/etc/singboxgate"
+CORE_BIN="$ROOT_DIR/sing-box"
+SELF_BIN="$ROOT_DIR/bin/singboxgate"
+SELF_LINK="/usr/local/bin/singboxgate"
+
+CERT_MODE="ip"
+CERT_MODE_SET=0
+DOMAIN=""
+CF_TOKEN=""
+TLS_ENV="production"
+ACME_SERVER=""
+PANEL_PORT=""
+LOCAL_BINARY=""
+SINGBOX_VERSION=""
+PKG_MGR=""
+SERVER_IP=""
+SG_LANG=""
+STEP=0
+TOTAL=9
+
+# ------------------------------------------------------------------ i18n (zh / en)
+_norm_lang() {
+  case "${1:-}" in
+    en|EN|en_*|en-*) echo en ;;
+    zh|ZH|zh_*|zh-*) echo zh ;;
+  esac
+}
+
+has_tty() { [[ -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
+
+pick_language() {
+  SG_LANG=$(_norm_lang "${SINGBOXGATE_LANG:-}")
+  if [[ -n $SG_LANG ]]; then return 0; fi
+  local def
+  def=$(_norm_lang "${LC_ALL:-}")
+  [[ -n $def ]] || def=$(_norm_lang "${LANG:-}")
+  def=${def:-zh}
+  SG_LANG=$def
+  if has_tty; then
+    local n=1 c=""
+    [[ $def == en ]] && n=2
+    printf '\n\033[1mLanguage / 语言\033[0m\n  1) 中文\n  2) English\n' >/dev/tty
+    while :; do
+      printf '[1/2] (Enter = %s): ' "$n" >/dev/tty
+      read -r c </dev/tty || true
+      case "${c:-$n}" in
+        1) SG_LANG=zh; break ;;
+        2) SG_LANG=en; break ;;
+      esac
+    done
+  fi
+}
+
+L() {
+  if [[ $SG_LANG == en ]]; then
+    printf '%s' "$2"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+log() { printf '\033[1;34m[%d/%d]\033[0m %s\n' "$((++STEP))" "$TOTAL" "$1"; }
+info() { printf '    %s\n' "$1"; }
+warn() { printf '\033[1;33m%s\033[0m%s\n' "$(L '警告：' 'Warning: ')" "$1" >&2; }
+die() {
+  local msg="$1"
+  if [[ -n $CF_TOKEN ]]; then msg=${msg//"$CF_TOKEN"/***} ; fi
+  printf '\033[1;31m%s\033[0m%s\n' "$(L '错误：' 'Error: ')" "$msg" >&2
+  exit 1
+}
+
+ask() {
+  local prompt="$1" def="${2:-}" ans=""
+  printf '%s' "$prompt" >/dev/tty
+  read -r ans </dev/tty || true
+  printf '%s' "${ans:-$def}"
+}
+
+ask_secret() {
+  local prompt="$1" ans=""
+  printf '%s' "$prompt" >/dev/tty
+  read -rs ans </dev/tty || true
+  printf '\n' >/dev/tty
+  printf '%s' "$ans"
+}
+
+# ------------------------------------------------------------------ validation helpers
+DOMAIN_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+WILDCARD_DOMAIN_RE='^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+IPV4_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+
+is_ipv4() {
+  local ip="${1:-}" IFS=. o octs
+  [[ $ip =~ $IPV4_RE ]] || return 1
+  read -r -a octs <<<"$ip"
+  for o in "${octs[@]}"; do
+    [[ $o == 0 || $o != 0* ]] || return 1
+    ((10#$o <= 255)) || return 1
+  done
+}
+
+is_ipv6() {
+  local ip="${1:-}" rest g n=0 parts=() IFS=:
+  [[ $ip == *:* && $ip =~ ^[0-9A-Fa-f:]+$ && $ip != *:::* ]] || return 1
+  rest=${ip#*::}
+  [[ $rest != *::* ]] || return 1
+  [[ $ip != :* || $ip == ::* ]] || return 1
+  [[ $ip != *: || $ip == *:: ]] || return 1
+  read -r -a parts <<<"$ip"
+  for g in "${parts[@]}"; do
+    [[ -z $g ]] && continue
+    [[ $g =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1
+    n=$((n + 1))
+  done
+  if [[ $ip == *::* ]]; then ((n <= 7)); else ((n == 8)); fi
+}
+
+is_ip() { is_ipv4 "${1:-}" || is_ipv6 "${1:-}"; }
+
+is_public_ip() {
+  local ip="${1:-}" low a b
+  is_ip "$ip" || return 1
+  low=${ip,,}
+  if is_ipv4 "$low"; then
+    IFS=. read -r a b _ _ <<<"$low"
+    ((a == 0 || a == 10 || a == 127 || a >= 224)) && return 1
+    ((a == 100 && b >= 64 && b <= 127)) && return 1
+    ((a == 169 && b == 254)) && return 1
+    ((a == 172 && b >= 16 && b <= 31)) && return 1
+    ((a == 192 && b == 168)) && return 1
+    return 0
+  fi
+  [[ $low == :: || $low == ::1 || $low == fc* || $low == fd* || $low == fe[89ab]* || $low == ff* || $low == 2001:db8:* || $low == ::ffff:* ]] && return 1
+  return 0
+}
+
+normalize_host() {
+  local d="${1:-}"
+  d="${d#"${d%%[![:space:]]*}"}"
+  d="${d%"${d##*[![:space:]]}"}"
+  if [[ $d == \[*\] ]]; then
+    local inner="${d#[}"
+    inner="${inner%]}"
+    [[ $inner == *:* ]] && d="$inner"
+  fi
+  printf '%s' "${d,,}"
+}
+
+detect_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo amd64 ;;
+    aarch64|arm64) echo arm64 ;;
+    *) die "$(L "不支持的 CPU 架构：$(uname -m)" "Unsupported CPU architecture: $(uname -m)")" ;;
+  esac
+}
+
+# ------------------------------------------------------------------ parse flags
+parse_args() {
+  while (($#)); do
+    case "$1" in
+      --cert-mode) CERT_MODE="$2"; CERT_MODE_SET=1; shift 2 ;;
+      --domain|-d) DOMAIN="$2"; shift 2 ;;
+      --cf-token)  CF_TOKEN="$2"; shift 2 ;;
+      --panel-port) PANEL_PORT="$2"; shift 2 ;;
+      --staging)   TLS_ENV="staging"; shift ;;
+      --production) TLS_ENV="production"; shift ;;
+      --acme-server) ACME_SERVER="$2"; shift 2 ;;
+      --binary)    LOCAL_BINARY="$2"; shift 2 ;;
+      --singbox-version) SINGBOX_VERSION="$2"; shift 2 ;;
+      --lang)      SG_LANG=$(_norm_lang "$2"); shift 2 ;;
+      -h|--help)
+        printf 'SingboxGate v%s installer\n' "$SG_VERSION"
+        exit 0 ;;
+      *) shift ;;
+    esac
+  done
+}
+
+# ------------------------------------------------------------------ environment checks
+check_os() {
+  [[ $EUID -eq 0 ]] || die "$(L '请以 root 身份运行（可执行 sudo -i 后重试）' 'Please run as root (try sudo -i first)')"
+  [[ "$(uname -s)" == Linux ]] || die "$(L '仅支持 Linux 系统' 'Linux only')"
+  command -v systemctl >/dev/null 2>&1 || die "$(L '需要 systemd 作为服务管理器' 'systemd is required')"
+  if command -v apt-get >/dev/null 2>&1; then PKG_MGR=apt
+  elif command -v dnf >/dev/null 2>&1; then PKG_MGR=dnf
+  elif command -v yum >/dev/null 2>&1; then PKG_MGR=yum
+  else die "$(L '需要支持 apt / dnf / yum 的主流 Linux 发行版' 'Requires apt, dnf, or yum')"
+  fi
+}
+
+check_existing() {
+  [[ -f $ROOT_DIR/state.json ]] || return 0
+  if has_tty; then
+    local ans
+    ans=$(ask "$(L '检测到已安装 SingboxGate，是否卸载后重新安装？节点与密码会重新生成 [y/N]：' 'SingboxGate is already installed. Uninstall and reinstall? Nodes and password will be regenerated [y/N]: ')" n)
+    [[ $ans == [yY]* ]] || { printf '%s\n' "$(L '已取消。运行 singboxgate 查看现有安装。' 'Cancelled. Run singboxgate to manage the existing install.')"; exit 0; }
+    if [[ -x $SELF_BIN ]]; then
+      "$SELF_BIN" uninstall --yes >/dev/null 2>&1 || true
+    else
+      systemctl disable --now singboxgate singboxgate-core >/dev/null 2>&1 || true
+      rm -rf "$ROOT_DIR"
+    fi
+  else
+    die "$(L '检测到已安装 SingboxGate，请在终端中运行重装或先卸载' 'SingboxGate is already installed; uninstall first or run interactively')"
+  fi
+}
+
+interactive_setup() {
+  has_tty || return 0
+  if ((!CERT_MODE_SET)); then
+    printf '\n\033[1mSingboxGate v%s\033[0m\n\n' "$SG_VERSION" >/dev/tty
+    printf '%s\n' "$(L '请选择 HTTPS 证书方式：' 'Choose HTTPS certificate mode:')" >/dev/tty
+    printf '  1) %s\n' "$(L 'IP 证书模式（默认）：免域名、免 Cloudflare，直接用本机公网 IP 申请（需放行 TCP 80）' 'IP certificate (default): no domain or Cloudflare needed; uses public IP (requires TCP 80)')" >/dev/tty
+    printf '  2) %s\n' "$(L '端口模式：使用域名通过 HTTP-01 自动申请（需将域名解析到本机并放行 TCP 80）' 'Port mode: domain HTTP-01 via port 80 (point DNS here and open TCP 80)')" >/dev/tty
+    printf '  3) %s\n' "$(L 'DNS API 模式：使用 Cloudflare API Token（无需 80 端口，支持 *.泛域名）' 'DNS API mode: Cloudflare API Token (no port 80 needed, supports *.wildcards)')" >/dev/tty
+    printf '  4) %s\n' "$(L '手动证书模式：使用自备证书文件（/etc/singboxgate/certs/）' 'Manual certificate: bring your own cert files (/etc/singboxgate/certs/)')" >/dev/tty
+    local c
+    while :; do
+      c=$(ask "$(L '请输入 [1/2/3/4]（回车默认 1）：' 'Choose [1/2/3/4] (Enter = 1): ')" 1)
+      case "$c" in
+        1) CERT_MODE=ip; break ;;
+        2) CERT_MODE=port; break ;;
+        3) CERT_MODE=dns; break ;;
+        4) CERT_MODE=manual; break ;;
+      esac
+    done
+  fi
+
+  case "$CERT_MODE" in
+    ip) ;;
+    port)
+      while :; do
+        [[ -n $DOMAIN ]] && DOMAIN=$(normalize_host "$DOMAIN")
+        if [[ -n $DOMAIN && $DOMAIN =~ $DOMAIN_RE ]]; then break; fi
+        [[ -n $DOMAIN ]] && printf '%s\n' "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")" >/dev/tty
+        DOMAIN=$(ask "$(L '请输入域名（需已将 A / AAAA 记录解析到本机）：' 'Enter domain (A / AAAA pointing to this server): ')" '')
+      done ;;
+    dns)
+      while :; do
+        [[ -n $DOMAIN ]] && DOMAIN=$(normalize_host "$DOMAIN")
+        if [[ -n $DOMAIN && $DOMAIN =~ $WILDCARD_DOMAIN_RE ]]; then break; fi
+        [[ -n $DOMAIN ]] && printf '%s\n' "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")" >/dev/tty
+        DOMAIN=$(ask "$(L '请输入域名（如 example.com 或 *.example.com）：' 'Enter domain (e.g. example.com or *.example.com): ')" '')
+      done
+      while [[ -z $CF_TOKEN || $CF_TOKEN =~ [[:space:]\"\'] ]]; do
+        [[ -n $CF_TOKEN ]] && printf '%s\n' "$(L 'API Token 不能包含空格或引号' 'API Token cannot contain spaces or quotes')" >/dev/tty
+        CF_TOKEN=$(ask_secret "$(L '请输入 Cloudflare API Token（输入不回显，需 Zone.DNS 编辑权限）：' 'Enter Cloudflare API Token (hidden input, Zone.DNS Edit permission): ')")
+      done ;;
+    manual)
+      while :; do
+        [[ -n $DOMAIN ]] && DOMAIN=$(normalize_host "$DOMAIN")
+        if [[ -n $DOMAIN ]] && (is_ip "$DOMAIN" || [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]]); then break; fi
+        [[ -n $DOMAIN ]] && printf '%s\n' "$(L "域名或 IP 格式不正确：$DOMAIN" "Invalid domain or IP: $DOMAIN")" >/dev/tty
+        DOMAIN=$(ask "$(L '请输入证书对应的域名或 IP：' 'Enter domain or IP covered by your certificate: ')" '')
+      done ;;
+    *) die "$(L "不支持的证书模式：$CERT_MODE" "Unsupported cert mode: $CERT_MODE")" ;;
+  esac
+}
+
+install_deps() {
+  log "$(L '安装基础依赖' 'Installing dependencies')"
+  local missing=()
+  for c in curl gzip tar openssl; do command -v "$c" >/dev/null 2>&1 || missing+=("$c"); done
+  if ! command -v ss >/dev/null 2>&1; then
+    [[ $PKG_MGR == apt ]] && missing+=(iproute2) || missing+=(iproute)
+  fi
+  if ! command -v getent >/dev/null 2>&1; then
+    [[ $PKG_MGR == apt ]] && missing+=(libc-bin) || missing+=(glibc-common)
+  fi
+  if ((${#missing[@]})); then
+    info "$PKG_MGR: ${missing[*]}"
+    if [[ $PKG_MGR == apt ]]; then
+      apt-get update -qq >/dev/null 2>&1 || die "$(L 'apt-get update 失败' 'apt-get update failed')"
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}" ca-certificates >/dev/null 2>&1 || die "$(L '依赖安装失败' 'Failed to install dependencies')"
+    else
+      "$PKG_MGR" install -y -q "${missing[@]}" ca-certificates >/dev/null 2>&1 || die "$(L '依赖安装失败' 'Failed to install dependencies')"
+    fi
+  fi
+}
+
+detect_ip() {
+  log "$(L '探测服务器公网 IP' 'Detecting public IP')"
+  local u ip
+  for u in https://api.ipify.org https://ifconfig.me https://ipv4.icanhazip.com; do
+    ip=$(curl -fsS -4 --max-time 6 "$u" 2>/dev/null | tr -d '[:space:]') || continue
+    if is_ipv4 "$ip"; then SERVER_IP="$ip"; break; fi
+  done
+  if [[ -z $SERVER_IP ]]; then
+    for u in https://api64.ipify.org https://ipv6.icanhazip.com https://ifconfig.co; do
+      ip=$(curl -fsS -6 --max-time 6 "$u" 2>/dev/null | tr -d '[:space:]') || continue
+      if is_ipv6 "$ip"; then SERVER_IP="$ip"; break; fi
+    done
+  fi
+  [[ -n $SERVER_IP ]] || die "$(L '无法自动探测公网 IP，请检查服务器网络' 'Could not detect public IP')"
+  info "$SERVER_IP"
+  if [[ $CERT_MODE == ip && -z $DOMAIN ]]; then
+    DOMAIN="$SERVER_IP"
+  fi
+  DOMAIN=$(normalize_host "$DOMAIN")
+}
+
+preflight_checks() {
+  log "$(L '检查端口与证书前置条件' 'Running certificate preflight checks')"
+  case "$CERT_MODE" in
+    ip)
+      is_ip "$DOMAIN" || die "$(L "IP 证书模式需要公网 IP：$DOMAIN" "IP certificate mode requires a public IP: $DOMAIN")"
+      if [[ -z $ACME_SERVER ]] && ! is_public_ip "$DOMAIN"; then
+        die "$(L "不支持内网或保留 IP：$DOMAIN" "Private/reserved IP not supported: $DOMAIN")"
+      fi
+      local busy
+      busy=$(ss -Hltnp 'sport = :80' 2>/dev/null || true)
+      [[ -z $busy ]] || die "$(L '80 端口已被其他程序占用，IP 证书需要 80 端口完成 HTTP-01 验证' 'Port 80 is busy; IP certificate needs TCP 80 for HTTP-01')" ;;
+    port)
+      [[ $DOMAIN =~ $DOMAIN_RE ]] || die "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")"
+      local busy
+      busy=$(ss -Hltnp 'sport = :80' 2>/dev/null || true)
+      [[ -z $busy ]] || die "$(L '80 端口已被其他程序占用，请释放 80 端口或改用 DNS API 模式' 'Port 80 is busy; free TCP 80 or use DNS API mode')"
+      if [[ -z $ACME_SERVER ]]; then
+        local ips v6 mine6 bad6="" a
+        ips=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
+        v6=$(getent ahostsv6 "$DOMAIN" 2>/dev/null | awk '$1 !~ /^::ffff:/ {print $1}' | sort -u || true)
+        mine6=$(ip -6 addr show scope global 2>/dev/null | awk '/inet6/{sub(/\/.*/, "", $2); print tolower($2)}' || true)
+        for a in $v6; do grep -qixF "$a" <<<"$mine6" || bad6+="$a "; done
+        if [[ $SERVER_IP == *:* ]]; then
+          grep -qixF "$SERVER_IP" <<<"$v6" || die "$(L "域名 $DOMAIN 没有 AAAA 记录指向本机 $SERVER_IP" "Domain $DOMAIN has no AAAA record pointing to $SERVER_IP")"
+        else
+          [[ " $ips " == *" $SERVER_IP "* ]] || die "$(L "域名 $DOMAIN 未解析到本机 $SERVER_IP（当前：${ips:-无}），Cloudflare 请设为灰云" "Domain $DOMAIN does not resolve to $SERVER_IP (got: ${ips:-none}); disable Cloudflare proxy")"
+          [[ -z $bad6 ]] || die "$(L "域名 $DOMAIN 存在非本机的 AAAA 记录（${bad6% }），请先删除" "Domain $DOMAIN has unrelated AAAA record(s): ${bad6% }")"
+        fi
+        info "$(L "域名解析正常：$DOMAIN -> $SERVER_IP" "DNS OK: $DOMAIN -> $SERVER_IP")"
+      fi ;;
+    dns)
+      [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]] || die "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")"
+      [[ -n $CF_TOKEN ]] || die "$(L 'DNS API 模式需要 Cloudflare API Token' 'Cloudflare API Token is required for DNS mode')"
+      if [[ -z $ACME_SERVER ]]; then
+        local check_dom="${DOMAIN#\*.}" found=0 code
+        while [[ $check_dom == *.* ]]; do
+          code=$(curl -sS --max-time 15 -o /tmp/sg-cf-check.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones?name=$check_dom&per_page=1" 2>/dev/null || echo 000)
+          if [[ $code == 401 || $code == 403 ]]; then
+            rm -f /tmp/sg-cf-check.json
+            die "$(L 'Cloudflare API Token 无效或缺少 Zone.DNS 编辑权限' 'Invalid Cloudflare API Token or missing Zone.DNS permission')"
+          fi
+          if [[ $code == 200 ]] && grep -q '"id"' /tmp/sg-cf-check.json 2>/dev/null; then
+            found=1; break
+          fi
+          check_dom="${check_dom#*.}"
+        done
+        rm -f /tmp/sg-cf-check.json
+        ((found)) || die "$(L "该 Cloudflare Token 找不到域名 $DOMAIN 所在的 Zone" "Cloudflare Token cannot access the zone for $DOMAIN")"
+        info "$(L 'Cloudflare Token 校验通过' 'Cloudflare Token verified')"
+      fi ;;
+    manual)
+      is_ip "$DOMAIN" || [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]] || die "$(L "域名或 IP 格式不正确：$DOMAIN" "Invalid domain or IP: $DOMAIN")" ;;
+  esac
+}
+
+install_binaries() {
+  log "$(L '安装 sing-box 与 SingboxGate 二进制' 'Installing sing-box and SingboxGate binaries')"
+  local arch tag ver tmp url
+  arch=$(detect_arch)
+
+  # Ensure sing-box system user and directories
+  local nologin=/usr/sbin/nologin
+  [[ -x $nologin ]] || nologin=/sbin/nologin
+  id sing-box >/dev/null 2>&1 || useradd --system --no-create-home --shell "$nologin" sing-box
+  install -d -m 755 "$ROOT_DIR" "$ROOT_DIR/bin"
+  install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/acme"
+  install -d -m 750 -o root -g sing-box "$ROOT_DIR/certs"
+  install -d -m 700 -o root -g root "$ROOT_DIR/client"
+
+  # 1. Install sing-box (>= 1.14.0)
+  if [[ -n $SINGBOX_VERSION ]]; then
+    ver="${SINGBOX_VERSION#v}"
+  else
+    tag=$(curl -fsSIL --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' \
+      "https://github.com/SagerNet/sing-box/releases/latest" 2>/dev/null || true)
+    ver="${tag##*/tag/v}"
+    [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "$(L '无法获取 sing-box 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest sing-box version from GitHub')"
+  fi
+  local minor
+  minor=$(cut -d. -f2 <<<"$ver")
+  ((10#$minor >= SINGBOX_MIN_MINOR)) || die "$(L "需要 sing-box 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "sing-box 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
+
+  tmp=$(mktemp -d /tmp/sg-core.XXXXXX)
+  url="https://github.com/SagerNet/sing-box/releases/download/v${ver}/sing-box-${ver}-linux-${arch}.tar.gz"
+  curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
+    || { rm -rf "$tmp"; die "$(L "下载 sing-box 失败：$url" "Failed to download sing-box: $url")"; }
+  local sb_found
+  sb_found=$(find "$tmp" -type f -name sing-box | head -n1)
+  [[ -n $sb_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 sing-box 可执行文件' 'sing-box binary not found in archive')"; }
+  install -m 755 "$sb_found" "$CORE_BIN"
+  rm -rf "$tmp"
+  "$CORE_BIN" version >/dev/null 2>&1 || die "$(L '下载的 sing-box 无法运行' 'Downloaded sing-box binary cannot execute')"
+  info "sing-box v${ver} -> $CORE_BIN"
+
+  # 2. Install SingboxGate binary (from --binary or GitHub Releases)
+  if [[ -n $LOCAL_BINARY ]]; then
+    [[ -f $LOCAL_BINARY ]] || die "$(L "本地二进制不存在：$LOCAL_BINARY" "Local binary not found: $LOCAL_BINARY")"
+    install -m 755 "$LOCAL_BINARY" "$SELF_BIN"
+  else
+    tmp=$(mktemp -d /tmp/sg-bin.XXXXXX)
+    url="https://github.com/${REPO_SLUG}/releases/latest/download/singboxgate-linux-${arch}.tar.gz"
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
+      || { rm -rf "$tmp"; die "$(L "下载 SingboxGate 失败：$url" "Failed to download SingboxGate: $url")"; }
+    local sg_found
+    sg_found=$(find "$tmp" -type f -name singboxgate | head -n1)
+    [[ -n $sg_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 singboxgate 可执行文件' 'singboxgate binary not found in archive')"; }
+    install -m 755 "$sg_found" "$SELF_BIN"
+    rm -rf "$tmp"
+  fi
+  ln -sfn "$SELF_BIN" "$SELF_LINK"
+  if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+    install -m 755 "${BASH_SOURCE[0]}" "$ROOT_DIR/install.sh" 2>/dev/null || true
+  fi
+  info "singboxgate v${SG_VERSION} -> $SELF_BIN"
+}
+
+prepare_manual_cert() {
+  [[ $CERT_MODE == manual ]] || return 0
+  log "$(L '校验手动证书' 'Validating manual certificate')"
+  while :; do
+    if "$SELF_BIN" verify-cert --domain "$DOMAIN" 2>/dev/null; then
+      chown root:sing-box "$ROOT_DIR/certs/fullchain.pem" "$ROOT_DIR/certs/privkey.pem" 2>/dev/null || true
+      chmod 640 "$ROOT_DIR/certs/fullchain.pem" "$ROOT_DIR/certs/privkey.pem"
+      info "$(L '手动证书校验通过' 'Manual certificate verified')"
+      return 0
+    fi
+    if ! has_tty; then
+      die "$(L "请先将 fullchain.pem 与 privkey.pem 放入 $ROOT_DIR/certs/" "Place valid fullchain.pem and privkey.pem in $ROOT_DIR/certs/")"
+    fi
+    printf '\n%s \033[1;36m%s/certs/\033[0m (fullchain.pem & privkey.pem)\n' \
+      "$(L '请将证书与私钥放入' 'Place certificate chain and private key into')" "$ROOT_DIR" >/dev/tty
+    local ans
+    ans=$(ask "$(L '放好后按回车检测（输入 q 取消安装）：' 'Press Enter to check (or q to cancel): ')" '')
+    [[ $ans != [qQ]* ]] || { printf '%s\n' "$(L '已取消安装。' 'Installation cancelled.')"; exit 0; }
+  done
+}
+
+write_systemd_units() {
+  cat > /etc/systemd/system/singboxgate-core.service <<'EOF'
+[Unit]
+Description=sing-box proxy server - SingboxGate
+Documentation=https://sing-box.sagernet.org/en/docs/
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sing-box
+Group=sing-box
+WorkingDirectory=/etc/singboxgate
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ExecStartPre=/etc/singboxgate/sing-box check -c /etc/singboxgate/config.json
+ExecStart=/etc/singboxgate/sing-box run -c /etc/singboxgate/config.json
+ExecReload=/bin/sh -c 'kill -HUP $MAINPID'
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  cat > /etc/systemd/system/singboxgate.service <<'EOF'
+[Unit]
+Description=SingboxGate HTTPS web panel
+After=network-online.target singboxgate-core.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/etc/singboxgate
+ExecStart=/etc/singboxgate/bin/singboxgate serve
+Restart=on-failure
+RestartSec=3
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 644 /etc/systemd/system/singboxgate-core.service /etc/systemd/system/singboxgate.service
+  systemctl daemon-reload
+}
+
+open_firewall_ports() {
+  local specs=("$@")
+  ((${#specs[@]})) || return 0
+  if command -v ufw >/dev/null 2>&1 && LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
+    local st
+    st=$(LC_ALL=C ufw status 2>/dev/null || true)
+    local p
+    for p in "${specs[@]}"; do
+      grep -qE "^${p}[[:space:]]+ALLOW" <<<"$st" && continue
+      ufw allow "$p" >/dev/null 2>&1 || true
+    done
+    info "$(L "已通过 ufw 放行：${specs[*]}" "Allowed via ufw: ${specs[*]}")"
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    local p
+    for p in "${specs[@]}"; do
+      firewall-cmd --permanent --query-port="$p" >/dev/null 2>&1 && continue
+      firewall-cmd --permanent --add-port="$p" >/dev/null 2>&1 || true
+    done
+    firewall-cmd --reload >/dev/null 2>&1 || true
+    info "$(L "已通过 firewalld 放行：${specs[*]}" "Allowed via firewalld: ${specs[*]}")"
+  fi
+}
+
+cleanup_failed_install() {
+  systemctl disable --now singboxgate singboxgate-core >/dev/null 2>&1 || true
+  rm -f "$ROOT_DIR/state.json" "$ROOT_DIR/panel.json" "$ROOT_DIR/config.json"
+}
+
+json_str() {
+  sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$2" | head -n1
+}
+
+json_num() {
+  sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p" "$2" | head -n1
+}
+
+main() {
+  parse_args "$@"
+  pick_language
+  check_os
+  interactive_setup
+  check_existing
+  install_deps
+  detect_ip
+  preflight_checks
+  install_binaries
+  prepare_manual_cert
+
+  log "$(L '生成初始配置与默认 Hysteria2 节点' 'Generating initial config and default Hysteria2 node')"
+  local summary_file
+  summary_file=$(mktemp /tmp/sg-summary.XXXXXX)
+  chmod 600 "$summary_file"
+  trap 'rm -f "$summary_file"' EXIT
+
+  local init_args=(
+    --cert-mode "$CERT_MODE"
+    --domain "$DOMAIN"
+    --server-ip "$SERVER_IP"
+    --tls "$TLS_ENV"
+    --lang "$SG_LANG"
+    --out-secrets "$summary_file"
+  )
+  [[ -n $PANEL_PORT ]] && init_args+=(--panel-port "$PANEL_PORT")
+  [[ -n $ACME_SERVER ]] && init_args+=(--acme-server "$ACME_SERVER")
+
+  SG_CF_TOKEN="$CF_TOKEN" "$SELF_BIN" install-init "${init_args[@]}" \
+    || { cleanup_failed_install; die "$(L '初始化配置失败' 'Failed to initialize config')"; }
+  chown root:sing-box "$ROOT_DIR/config.json" 2>/dev/null || true
+  chmod 640 "$ROOT_DIR/config.json"
+
+  local p_port n_port fw_specs=()
+  p_port=$(json_num panel_port "$summary_file")
+  n_port=$(json_num node_port "$summary_file")
+  [[ $CERT_MODE == ip || $CERT_MODE == port ]] && fw_specs+=(80/tcp)
+  fw_specs+=("${p_port}/tcp" "${n_port}/udp")
+
+  log "$(L '配置系统服务与防火墙' 'Configuring systemd services and firewall')"
+  write_systemd_units
+  open_firewall_ports "${fw_specs[@]}"
+
+  # Start sing-box core and wait until a real HTTPS certificate is issued (never use temp/self-signed certs).
+  log "$(L '启动 sing-box 并等待证书签发' 'Starting sing-box and waiting for HTTPS certificate')"
+  systemctl enable --now singboxgate-core >/dev/null 2>&1 \
+    || { cleanup_failed_install; journalctl -u singboxgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
+
+  if [[ $CERT_MODE != manual ]]; then
+    local cert_out=""
+    if ! cert_out=$("$SELF_BIN" wait-cert --timeout 120 2>&1); then
+      cleanup_failed_install
+      if [[ -n $CF_TOKEN ]]; then cert_out=${cert_out//"$CF_TOKEN"/***} ; fi
+      printf '%s\n' "$cert_out" | tail -n 15 >&2
+      die "$(L 'HTTPS 证书申请失败，安装已停止（未残留配置，修复后可直接重跑安装命令）' 'HTTPS certificate issuance failed; installation aborted cleanly so you can fix and re-run')"
+    fi
+    info "$(L 'HTTPS 证书已就绪' 'HTTPS certificate is ready')"
+  fi
+
+  log "$(L '启动管理面板并校验服务状态' 'Starting panel and verifying services')"
+  systemctl enable --now singboxgate >/dev/null 2>&1 \
+    || die "$(L '管理面板启动失败' 'Failed to start panel service')"
+
+  "$SELF_BIN" verify || {
+    journalctl -u singboxgate -n 20 --no-pager >&2 || true
+    die "$(L '安装后健康检查未通过' 'Post-install verification failed')"
+  }
+
+  local panel_url sub_url pass
+  panel_url=$(json_str panel_url "$summary_file")
+  sub_url=$(json_str sub_url "$summary_file")
+  pass=$(json_str password "$summary_file")
+
+  printf '\n\033[1;32m✔ %s (SingboxGate v%s)\033[0m\n' "$(L '安装完成' 'Installation complete')" "$SG_VERSION"
+  printf '%s %s\n' "$(L '请在云服务商防火墙放行端口：' 'Open these ports in your cloud firewall:')" "${fw_specs[*]}"
+  printf '%s \033[1;36m%s\033[0m\n' "$(L '管理面板：' 'Panel URL:')" "$panel_url"
+  printf '%s admin\n' "$(L '用户名：' 'Username:')"
+  printf '%s %s%s\n' "$(L '密码：' 'Password:')" "$pass" "$(L '（仅显示一次）' ' (shown once)')"
+  printf '%s \033[1;36m%s\033[0m\n' "$(L '订阅链接：' 'Subscription:')" "$sub_url"
+  if [[ $TLS_ENV == staging && $CERT_MODE != manual ]]; then
+    warn "$(L '当前为 Let'\''s Encrypt 测试证书（staging），客户端可能拒绝连接' 'Using Let'\''s Encrypt staging certificate; clients may reject it')"
+  fi
+  printf '%s \033[1msingboxgate\033[0m %s\n' "$(L '运行' 'Run')" "$(L '打开管理菜单' 'to open the management menu')"
+}
+
+main "$@"

@@ -1,0 +1,176 @@
+export type CertMode = 'ip' | 'port' | 'dns' | 'manual'
+export type ProtocolKind =
+  | 'hysteria2'
+  | 'tuic'
+  | 'anytls'
+  | 'naive'
+  | 'snell'
+  | 'shadowtls'
+  | 'vmess-ws'
+  | 'mixed'
+export type TabKey = 'home' | 'nodes' | 'certs' | 'settings' | 'about'
+export type ThemeMode = 'default' | 'dark'
+export type LangCode = 'zh' | 'en'
+
+export interface PublicSettings {
+  cert_mode: CertMode
+  domain: string
+  server_ip: string
+  tls_env: 'production' | 'staging'
+  panel_port: number
+  has_cf_token?: boolean
+  cf_token?: string
+  auto_update?: boolean
+}
+
+export interface StatusView {
+  active: string
+  live_total: number
+  live_up: number
+  inbound_total: number
+  inbound_listening: number
+  uptime_s: number | null
+  traffic_up_bytes: number
+  traffic_down_bytes: number
+  traffic_total_bytes: number
+  traffic_display: string
+}
+
+export interface CertInfo {
+  present: boolean
+  valid: boolean
+  cert_path?: string
+  key_path?: string
+  issuer: string
+  subject: string
+  not_after: number
+  expires: string
+  days_left: number | null
+  hours_left: number | null
+  is_ip: boolean
+  warn_days: number
+  error?: string
+}
+
+export interface CertFailure {
+  at: number
+  mode: CertMode
+  fails: number
+  code: string
+  detail?: string
+}
+
+export interface CertTaskStatus {
+  ok: boolean
+  running: boolean
+  done: boolean
+  elapsed: number
+  action: string
+  code: string
+  params?: Record<string, string | number>
+  detail?: string
+  state?: ClientState
+}
+
+export interface HostInfo {
+  ipv4?: string
+  ipv6?: string
+  ip_stack?: 'dual' | 'ipv4' | 'ipv6' | ''
+  os_name?: string
+  hostname?: string
+  sys_uptime_s: number
+}
+
+export interface InboundView {
+  id: string
+  key: string
+  name: string
+  kind: ProtocolKind
+  kind_label: string
+  port: number
+  congestion_control?: string
+  sni?: string
+  ws_host?: string
+  ws_path?: string
+  listening: boolean
+  pending_reload: boolean
+  pending_delete: boolean
+  can_reset_password: boolean
+  share_uri: string
+  outbound_json: string
+  traffic_up_bytes: number
+  traffic_down_bytes: number
+  traffic_total_bytes: number
+  traffic_display: string
+}
+
+export interface PendingItem {
+  op: 'add' | 'delete' | 'reset-password' | 'reset-sub' | string
+  kind: string
+  name: string
+  port?: number
+}
+
+export interface ClientState {
+  version: string
+  core_version: string
+  csrf: string
+  default_lang: LangCode
+  panel_url: string
+  sub_url: string
+  settings: PublicSettings
+  status: StatusView
+  cert: CertInfo
+  cert_failure?: CertFailure | null
+  host_info: HostInfo
+  inbounds: InboundView[]
+  all_outbounds_json: string
+  pending_count: number
+  pending_items: PendingItem[]
+  updates: UpdatesView
+  repo_url: string
+}
+
+export interface UpdateSlot {
+  checked_at: number
+  current: string
+  latest: string
+  has_update: boolean
+}
+
+export interface UpdatesView {
+  core: UpdateSlot
+  panel: UpdateSlot
+  upgrading: boolean
+}
+
+export interface UpgradeStatus {
+  state: string
+  rc: number
+  started_at: number
+  finished_at?: number
+  from?: string
+  version: string
+  core_failed?: boolean
+  stale?: boolean
+  tail?: string
+}
+
+export interface SessionResponse {
+  authenticated: boolean
+  csrf?: string
+  version: string
+  core_version: string
+  default_lang: LangCode
+}
+
+export interface ApiResult {
+  ok: boolean
+  running?: boolean
+  code: string
+  params?: Record<string, string | number>
+  detail?: string
+  csrf?: string
+  state?: ClientState
+  update_available?: boolean
+}

@@ -1,0 +1,156 @@
+package config
+
+// CertMode identifies how HTTPS certificates are obtained.
+type CertMode string
+
+const (
+	CertModeIP     CertMode = "ip"
+	CertModePort   CertMode = "port"
+	CertModeDNS    CertMode = "dns"
+	CertModeManual CertMode = "manual"
+)
+
+// TLSEnv controls which ACME CA endpoint sing-box contacts.
+type TLSEnv string
+
+const (
+	TLSProduction TLSEnv = "production"
+	TLSStaging    TLSEnv = "staging"
+)
+
+// ProtocolKind identifies supported inbound protocols.
+type ProtocolKind string
+
+const (
+	ProtoHysteria2 ProtocolKind = "hysteria2"
+	ProtoTUIC      ProtocolKind = "tuic"
+	ProtoAnyTLS    ProtocolKind = "anytls"
+	ProtoNaive     ProtocolKind = "naive"
+	ProtoSnell     ProtocolKind = "snell"
+	ProtoShadowTLS ProtocolKind = "shadowtls"
+	ProtoVMessWS   ProtocolKind = "vmess-ws"
+	ProtoMixed     ProtocolKind = "mixed"
+)
+
+// Settings holds persisted server and certificate settings in state.json.
+type Settings struct {
+	CertMode       CertMode `json:"cert_mode"`
+	Domain         string   `json:"domain"`
+	ServerIP       string   `json:"server_ip"`
+	TLSEnv         TLSEnv   `json:"tls_env"`
+	ACMEServer     string   `json:"acme_server,omitempty"`
+	CFToken        string   `json:"cf_token,omitempty"`
+	Email          string   `json:"email,omitempty"`
+	PanelPort      int      `json:"panel_port"`
+	ClashAPIPort   int      `json:"clash_api_port"`
+	ClashAPISecret string   `json:"clash_api_secret"`
+	Lang           string   `json:"lang"`
+	ListenAddr     string   `json:"listen_addr,omitempty"`
+	// AutoUpdate: weekly automatic update of the panel and the sing-box core (v0.03, ClashGate auto_update).
+	AutoUpdate bool `json:"auto_update,omitempty"`
+}
+
+// Inbound represents one managed proxy inbound node.
+type Inbound struct {
+	ID                string       `json:"id"`
+	Kind              ProtocolKind `json:"kind"`
+	Name              string       `json:"name"`
+	Port              int          `json:"port"`
+	Created           int64        `json:"created"`
+	Password          string       `json:"password,omitempty"`
+	Username          string       `json:"username,omitempty"`
+	UUID              string       `json:"uuid,omitempty"`
+	PSK               string       `json:"psk,omitempty"`
+	SNI               string       `json:"sni,omitempty"`
+	InnerPassword     string       `json:"inner_password,omitempty"`
+	WSHost            string       `json:"ws_host,omitempty"`
+	WSPath            string       `json:"ws_path,omitempty"`
+	CongestionControl string       `json:"congestion_control,omitempty"`
+	Obfs              string       `json:"obfs,omitempty"`
+	ObfsPassword      string       `json:"obfs_password,omitempty"`
+	PaddingScheme     []string     `json:"padding_scheme,omitempty"`
+	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
+}
+
+// State is the authoritative state stored in state.json.
+// Inbounds is the draft; Live is the currently running baseline served to clients.
+type State struct {
+	SchemaVersion   int       `json:"schema_version"`
+	Settings        Settings  `json:"settings"`
+	Inbounds        []Inbound `json:"inbounds"`
+	Live            []Inbound `json:"live"`
+	PendingSubToken string    `json:"pending_sub_token,omitempty"`
+}
+
+// PanelAuth is stored in panel.json (0600).
+type PanelAuth struct {
+	Username     string `json:"username"`
+	PasswordHash string `json:"password_hash"`
+	SubToken     string `json:"sub_token"`
+	PanelPort    int    `json:"panel_port"`
+}
+
+// Session represents one signed-in browser session persisted in sessions.json.
+type Session struct {
+	CSRF string `json:"csrf"`
+	Exp  int64  `json:"exp"`
+}
+
+// NodeTraffic holds accumulated traffic for a single inbound tag.
+type NodeTraffic struct {
+	Up   uint64 `json:"up"`
+	Down uint64 `json:"down"`
+}
+
+// TrafficStore persists cumulative counters across sing-box SIGHUP reloads/restarts.
+type TrafficStore struct {
+	TotalUp      uint64                 `json:"total_up"`
+	TotalDown    uint64                 `json:"total_down"`
+	LastCoreUp   uint64                 `json:"last_core_up"`
+	LastCoreDown uint64                 `json:"last_core_down"`
+	ByNode       map[string]NodeTraffic `json:"by_node"`
+}
+
+// PendingItem describes one unapplied draft change compared to Live.
+type PendingItem struct {
+	Op   string `json:"op"` // "add", "delete", "reset-password", "reset-sub"
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Port int    `json:"port,omitempty"`
+}
+
+// CertInfo describes the active HTTPS certificate metadata.
+type CertInfo struct {
+	Present   bool   `json:"present"`
+	Valid     bool   `json:"valid"`
+	CertPath  string `json:"cert_path,omitempty"`
+	KeyPath   string `json:"key_path,omitempty"`
+	Issuer    string `json:"issuer"`
+	Subject   string `json:"subject"`
+	NotAfter  int64  `json:"not_after"`
+	Expires   string `json:"expires"`
+	DaysLeft  *int   `json:"days_left"`
+	HoursLeft *int   `json:"hours_left"`
+	IsIP      bool   `json:"is_ip"`
+	WarnDays  int    `json:"warn_days"`
+	Error     string `json:"error,omitempty"`
+}
+
+// CertFailure persists the latest ACME/certificate issuance or switch failure in cert-failed.json.
+type CertFailure struct {
+	At     int64    `json:"at"`
+	Mode   CertMode `json:"mode"`
+	Fails  int      `json:"fails"`
+	Code   string   `json:"code"`
+	Detail string   `json:"detail,omitempty"`
+}
+
+// HostInfo holds public network and host metadata shown on the Home page.
+type HostInfo struct {
+	IPv4       string `json:"ipv4,omitempty"`
+	IPv6       string `json:"ipv6,omitempty"`
+	IPStack    string `json:"ip_stack,omitempty"` // "dual", "ipv4", "ipv6"
+	OSName     string `json:"os_name,omitempty"`
+	Hostname   string `json:"hostname,omitempty"`
+	SysUptimeS int64  `json:"sys_uptime_s"`
+}

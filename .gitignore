@@ -1,0 +1,21 @@
+# Build outputs
+/singboxgate
+/singboxgate.exe
+/bin/
+/dist/
+*.test
+*.out
+
+# Frontend dependencies & local caches
+web/node_modules/
+web/.vite/
+web/dist/
+!web/dist/.gitkeep
+*.tsbuildinfo
+
+# Test & local runtime caches
+tests/.cache/
+.scratch/
+*.log
+.DS_Store
+Thumbs.db

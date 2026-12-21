@@ -1,0 +1,1034 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/SingboxGate/SingboxGate/internal/config"
+	"github.com/SingboxGate/SingboxGate/internal/panel"
+	"github.com/SingboxGate/SingboxGate/internal/update"
+	"github.com/SingboxGate/SingboxGate/internal/version"
+)
+
+func cmdStatus(paths config.Paths, pr printer) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	coreSt := config.QueryCoreStatus(paths)
+	panelAct := systemdActive(config.PanelService)
+	certInfo := config.InspectCert(paths, st.Settings)
+
+	pr.printf("运行状态（SingboxGate v%s）", version.Version)
+	pr.printf("  统一目录：%s", paths.Root)
+	pr.printf("  sing-box 内核：%s  %s", formatSvcState(coreSt.Active, pr), coreSt.Version)
+	pr.printf("  管理面板：%s（%s，端口 %d）", formatSvcState(panelAct, pr), config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
+	pr.printf("  证书模式：%s", certModeLabel(st.Settings.CertMode, pr))
+	if config.IsIP(st.Settings.Domain) {
+		pr.printf("  IP：%s", st.Settings.Domain)
+	} else {
+		pr.printf("  域名：%s", st.Settings.Domain)
+	}
+	if certInfo.Present && certInfo.DaysLeft != nil {
+		pr.printf("  证书到期：%s（%s，剩余 %d 天）", certInfo.Expires, certInfo.Issuer, *certInfo.DaysLeft)
+		if *certInfo.DaysLeft < certInfo.WarnDays {
+			pr.printf("  证书即将到期：请检查 sing-box 自动续期日志")
+		}
+	} else {
+		pr.printf("  证书：缺失")
+	}
+
+	pr.printf("  节点端口：")
+	for _, n := range st.Live {
+		stText := pr.t("未监听")
+		if coreSt.ListeningPorts[n.Port] {
+			stText = pr.t("监听中")
+		}
+		fmt.Printf("    %-18s %-6d %s\n", n.Name, n.Port, stText)
+	}
+	return nil
+}
+
+func cmdInfo(paths config.Paths, pr printer) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		return err
+	}
+
+	pr.printf("节点分享链接（已生效）：")
+	if len(st.Live) == 0 {
+		pr.printf("  （暂无已生效节点）")
+	} else {
+		for _, n := range st.Live {
+			fmt.Printf("  [%s] %s\n", n.Name, config.BuildShareURI(n, st.Settings))
+		}
+	}
+	pr.printf("客户端配置备份：%s", filepath.Join(paths.ClientDir, "singbox.json"))
+	pr.printf("管理面板：%s（端口 %d，用户名 admin）", config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
+	if subURL := config.SubscriptionURL(st.Settings, auth.SubToken); subURL != "" {
+		pr.printf("订阅链接：%s", subURL)
+	}
+	return nil
+}
+
+func cmdSub(paths config.Paths, pr printer) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		return err
+	}
+	if auth.SubToken == "" {
+		return errors.New(pr.t("未找到订阅 token，可执行 singboxgate reset-sub 生成"))
+	}
+	pr.printf("sing-box 订阅链接（链接即凭证，请勿外泄）：")
+	fmt.Printf("  %s\n", config.SubscriptionURL(st.Settings, auth.SubToken))
+	return nil
+}
+
+func cmdResetSub(paths config.Paths, pr printer, confirm bool) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	if confirm {
+		ans := strings.ToLower(pr.prompt("确定更换订阅链接？旧链接会立即失效 [y/N]："))
+		if !strings.HasPrefix(ans, "y") {
+			pr.printf("已取消")
+			return nil
+		}
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		return err
+	}
+	auth.SubToken = config.TokenHex(24)
+	if err := config.SavePanelAuth(paths, auth); err != nil {
+		return err
+	}
+	// Drop any pending panel link rotation so Apply won't overwrite this CLI change later.
+	if st.PendingSubToken != "" {
+		st.PendingSubToken = ""
+		_ = config.SaveState(paths, st)
+	}
+	restartPanelIfRunning()
+	pr.printf("新的订阅链接（旧链接已失效）：")
+	fmt.Printf("  %s\n", config.SubscriptionURL(st.Settings, auth.SubToken))
+	return nil
+}
+
+func cmdResetPassword(paths config.Paths, pr printer, confirm bool) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	if confirm {
+		ans := strings.ToLower(pr.prompt("确定重置面板密码？当前登录会话将失效 [y/N]："))
+		if !strings.HasPrefix(ans, "y") {
+			pr.printf("已取消")
+			return nil
+		}
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		return err
+	}
+	newPass := config.TokenURLSafe(12)
+	hash, err := config.HashPassword(newPass)
+	if err != nil {
+		return err
+	}
+	auth.PasswordHash = hash
+	if err := config.SavePanelAuth(paths, auth); err != nil {
+		return err
+	}
+	// Invalidate all browser sessions immediately.
+	_ = os.Remove(paths.Sessions)
+	restartPanelIfRunning()
+	pr.printf("管理面板：%s\n用户名：admin\n新密码：%s", config.PanelBaseURL(st.Settings), newPass)
+	return nil
+}
+
+func cmdRestart(paths config.Paths, pr printer) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	pr.printf("正在校验配置并重启 sing-box 内核…")
+	if out, err := config.ValidateConfigFile(paths, paths.ConfigJSON); err != nil {
+		return fmt.Errorf("%s\n%s", pr.t("配置校验未通过，未重启："), out)
+	}
+	if out, err := config.RestartCore(); err != nil {
+		return fmt.Errorf("%s %s", pr.t("重启失败："), out)
+	}
+	time.Sleep(1 * time.Second)
+	coreSt := config.QueryCoreStatus(paths)
+	pr.printf("sing-box 内核已重启（状态：%s）", formatSvcState(coreSt.Active, pr))
+	return nil
+}
+
+func cmdLog() error {
+	if runtime.GOOS != "linux" {
+		fmt.Println("journalctl is available on Linux systemd hosts.")
+		return nil
+	}
+	out, err := exec.Command("journalctl", "-u", config.CoreService, "-u", config.PanelService, "-n", "80", "--no-pager").CombinedOutput()
+	fmt.Print(panel.RedactPathForLog(string(out)))
+	return err
+}
+
+func cmdLang(paths config.Paths, pr printer, arg string) error {
+	target := strings.ToLower(strings.TrimSpace(arg))
+	if target == "" {
+		fmt.Println("1) 中文 (zh)")
+		fmt.Println("2) English (en)")
+		c := pr.prompt("[1/2]: ")
+		if c == "2" {
+			target = "en"
+		} else {
+			target = "zh"
+		}
+	}
+	if target != "zh" && target != "en" {
+		return errors.New(pr.t("不支持的语言（仅支持 zh 或 en）"))
+	}
+	if config.IsInstalled(paths) {
+		st, err := config.LoadState(paths)
+		if err == nil {
+			st.Settings.Lang = target
+			if err := config.SaveState(paths, st); err != nil {
+				return err
+			}
+		}
+	}
+	newPr := printer{lang: target}
+	label := "中文"
+	if target == "en" {
+		label = "English"
+	}
+	newPr.printf("已切换命令行语言为：%s", label)
+	return nil
+}
+
+func cmdUninstall(paths config.Paths, pr printer, yes bool) error {
+	if !yes {
+		ans := strings.ToLower(pr.prompt("确定卸载 SingboxGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]："))
+		if !strings.HasPrefix(ans, "y") {
+			pr.printf("已取消")
+			return nil
+		}
+	}
+	pr.printf("正在卸载 SingboxGate…")
+	if runtime.GOOS == "linux" {
+		_ = exec.Command("systemctl", "disable", "--now", config.PanelService).Run()
+		_ = exec.Command("systemctl", "disable", "--now", config.CoreService).Run()
+		_ = os.Remove("/etc/systemd/system/" + config.PanelService + ".service")
+		_ = os.Remove("/etc/systemd/system/" + config.CoreService + ".service")
+		_ = exec.Command("systemctl", "daemon-reload").Run()
+		_ = os.Remove("/usr/local/bin/singboxgate")
+	}
+	// Never touch ufw / firewalld rules on uninstall.
+	if paths.Root != "" && paths.Root != "/" {
+		if err := os.RemoveAll(paths.Root); err != nil {
+			return err
+		}
+	}
+	pr.printf("已卸载 SingboxGate。")
+	return nil
+}
+
+// cmdUpdate copies ClashGate's `clashgate update` (do_update): one run at a time, the sing-box core
+// first (skipped when already the latest; a failure never stops the panel update and is reported to the
+// panel through core-update-failed), then the SingboxGate binary, then the live config is recompiled and
+// the services restarted. The panel's 升级 button and auto update run this detached.
+func cmdUpdate(paths config.Paths, pr printer) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	release, err := update.AcquireLock(paths)
+	if err != nil {
+		return errors.New(pr.t("另一个更新任务正在运行，请稍后再试"))
+	}
+	defer release()
+	pr.printf("正在检查并更新 SingboxGate 与 sing-box…")
+
+	// 1. sing-box core
+	coreUpdated := false
+	if res, err := update.UpdateCore(paths, update.CoreOptions{}); err != nil {
+		pr.printf("sing-box 更新失败（已跳过，继续更新面板）：%s", err.Error())
+		update.MarkCoreFailed(paths, err.Error())
+	} else {
+		update.ClearCoreFailed(paths)
+		if res.Changed {
+			coreUpdated = true
+			from := res.From
+			if from == "" {
+				from = "-"
+			}
+			pr.printf("sing-box 已更新：%s -> %s", from, res.To)
+		} else {
+			pr.printf("sing-box 已是最新版本：%s", res.To)
+		}
+	}
+
+	// 2. SingboxGate binary from GitHub Releases
+	selfUpdated := false
+	if res, err := update.UpdateSelf(paths, update.PanelSlug()); err != nil {
+		pr.printf("SingboxGate 面板更新失败：%s", err.Error())
+	} else if res.Changed {
+		selfUpdated = true
+		pr.printf("SingboxGate 面板已更新：v%s -> v%s", res.From, res.To)
+	} else {
+		pr.printf("SingboxGate 面板已是最新版本：v%s", version.Version)
+	}
+
+	// 3. A new binary finishes the update itself, so the config is compiled by the new version.
+	// Keep `update-finish [--core-updated]` stable: the previous version calls it on the next one.
+	if selfUpdated && runtime.GOOS == "linux" {
+		args := []string{"update-finish"}
+		if coreUpdated {
+			args = append(args, "--core-updated")
+		}
+		cmd := exec.Command(paths.SelfBin, args...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err == nil {
+			return nil
+		}
+	}
+	return finishUpdate(paths, pr, coreUpdated, selfUpdated)
+}
+
+// cmdUpdateFinish is called by the previous binary after it installed this one.
+func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
+	fs := flag.NewFlagSet("update-finish", flag.ContinueOnError)
+	coreUpdated := fs.Bool("core-updated", false, "the sing-box core binary was replaced")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	return finishUpdate(paths, pr, *coreUpdated, true)
+}
+
+func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool) error {
+	// Recompile the live config only when there are no unapplied panel drafts (ClashGate 1.35).
+	cfgChanged := false
+	if st, err := config.LoadState(paths); err == nil {
+		if len(config.ComputePending(st)) > 0 {
+			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
+		} else if compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live); err == nil {
+			old, _ := os.ReadFile(paths.ConfigJSON)
+			if !bytes.Equal(old, compiled) {
+				tmpPath := paths.ConfigJSON + ".new"
+				if config.AtomicWrite(tmpPath, compiled, 0o640) == nil {
+					if out, err := config.ValidateConfigFile(paths, tmpPath); err == nil {
+						cfgChanged = os.Rename(tmpPath, paths.ConfigJSON) == nil
+					} else {
+						_ = os.Remove(tmpPath)
+						pr.printf("新配置未通过校验（sing-box check），已保留当前配置：%s", out)
+					}
+				}
+			}
+		}
+	}
+
+	if runtime.GOOS == "linux" {
+		// A new core binary needs a restart. Otherwise reload only when the config changed:
+		// a sing-box reload drops every connection.
+		if coreUpdated || systemdActive(config.CoreService) != "active" {
+			if _, err := update.RestartCoreAndWait(paths); err != nil && coreUpdated && update.RestoreOldCore(paths) {
+				_, _ = config.RestartCore()
+				update.MarkCoreFailed(paths, "new core did not start")
+				pr.printf("新内核启动失败，已恢复原内核")
+			}
+		} else if cfgChanged {
+			_ = exec.Command("systemctl", "reload", config.CoreService).Run()
+		}
+		update.DropOldCore(paths)
+		if restartPanel {
+			restartPanelIfRunning()
+		}
+	}
+	pr.printf("更新完成。")
+	return nil
+}
+
+// cmdInstallInit initializes state.json, panel.json, config.json, and 1 default Hysteria2 node.
+// Called by install.sh; sensitive values like CF_TOKEN are read from SG_CF_TOKEN env var (never CLI flags).
+func cmdInstallInit(paths config.Paths, args []string) error {
+	fs := flag.NewFlagSet("install-init", flag.ContinueOnError)
+	certMode := fs.String("cert-mode", "ip", "ip|port|dns|manual")
+	domain := fs.String("domain", "", "domain or public IP")
+	serverIP := fs.String("server-ip", "", "detected server public IP")
+	tlsEnv := fs.String("tls", "production", "production|staging")
+	acmeServer := fs.String("acme-server", "", "custom ACME directory URL")
+	email := fs.String("email", "", "ACME email")
+	panelPort := fs.Int("panel-port", 0, "panel HTTPS port")
+	lang := fs.String("lang", "zh", "default language zh|en")
+	outFile := fs.String("out-secrets", "", "0600 JSON output file for one-time install summary")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cfToken := strings.TrimSpace(os.Getenv("SG_CF_TOKEN"))
+	cm := config.CertMode(strings.ToLower(strings.TrimSpace(*certMode)))
+	if cm != config.CertModeIP && cm != config.CertModePort && cm != config.CertModeDNS && cm != config.CertModeManual {
+		return fmt.Errorf("invalid cert mode: %s", *certMode)
+	}
+	dom := strings.TrimSpace(*domain)
+	if dom == "" {
+		dom = strings.TrimSpace(*serverIP)
+	}
+	if dom == "" {
+		return errors.New("domain or server-ip is required")
+	}
+
+	used := map[int]bool{80: true, 443: true}
+	pPort := *panelPort
+	if pPort <= 0 {
+		p, err := config.PickPort(used, []string{"tcp"}, config.PortIsAvailable)
+		if err != nil {
+			return err
+		}
+		pPort = p
+	}
+	used[pPort] = true
+
+	clashPort, err := config.PickPort(used, []string{"tcp"}, func(port int, _ []string) bool {
+		ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			return false
+		}
+		_ = ln.Close()
+		return true
+	})
+	if err != nil {
+		return err
+	}
+	used[clashPort] = true
+
+	te := config.TLSProduction
+	if strings.EqualFold(*tlsEnv, "staging") {
+		te = config.TLSStaging
+	}
+	defLang := "zh"
+	if strings.EqualFold(*lang, "en") {
+		defLang = "en"
+	}
+
+	settings := config.Settings{
+		CertMode:       cm,
+		Domain:         dom,
+		ServerIP:       strings.TrimSpace(*serverIP),
+		TLSEnv:         te,
+		ACMEServer:     strings.TrimSpace(*acmeServer),
+		CFToken:        cfToken,
+		Email:          strings.TrimSpace(*email),
+		PanelPort:      pPort,
+		ClashAPIPort:   clashPort,
+		ClashAPISecret: config.TokenURLSafe(18),
+		Lang:           defLang,
+		ListenAddr:     config.ResolveListenAddr(config.Settings{ServerIP: *serverIP, Domain: dom}),
+	}
+
+	st := config.State{
+		SchemaVersion: 1,
+		Settings:      settings,
+		Inbounds:      []config.Inbound{},
+		Live:          []config.Inbound{},
+	}
+
+	// Owner decision: fresh install creates exactly 1 Hysteria2 node by default.
+	hy2, err := config.BuildInbound(config.AddInboundInput{
+		Kind: string(config.ProtoHysteria2),
+	}, st, config.PortIsAvailable)
+	if err != nil {
+		return fmt.Errorf("create default Hysteria2 node: %w", err)
+	}
+	st.Inbounds = []config.Inbound{hy2}
+	st.Live = config.CloneInbounds(st.Inbounds)
+
+	rawPass := config.TokenURLSafe(12)
+	pwHash, err := config.HashPassword(rawPass)
+	if err != nil {
+		return err
+	}
+	subTok := config.TokenHex(24)
+
+	if err := os.MkdirAll(paths.Root, 0o755); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(paths.ACMEDir, 0o750); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(paths.CertsDir, 0o750); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(paths.ClientDir, 0o700); err != nil {
+		return err
+	}
+
+	compiled, err := config.CompileServerConfig(paths, st.Settings, st.Live)
+	if err != nil {
+		return err
+	}
+	if err := config.AtomicWrite(paths.ConfigJSON, compiled, 0o640); err != nil {
+		return err
+	}
+	if out, err := config.ValidateConfigFile(paths, paths.ConfigJSON); err != nil {
+		return fmt.Errorf("sing-box check failed: %v\n%s", err, out)
+	}
+	if err := config.SaveState(paths, st); err != nil {
+		return err
+	}
+	if err := config.SavePanelAuth(paths, config.PanelAuth{
+		Username:     "admin",
+		PasswordHash: pwHash,
+		SubToken:     subTok,
+		PanelPort:    pPort,
+	}); err != nil {
+		return err
+	}
+	if cliRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
+		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), cliRaw, 0o600)
+	}
+
+	summary := map[string]any{
+		"panel_port": pPort,
+		"panel_url":  config.PanelBaseURL(settings),
+		"sub_url":    config.SubscriptionURL(settings, subTok),
+		"sub_token":  subTok,
+		"username":   "admin",
+		"password":   rawPass,
+		"node_name":  hy2.Name,
+		"node_port":  hy2.Port,
+		"fw_specs":   config.CollectFirewallSpecs(settings, st.Live),
+	}
+	sumBytes, _ := json.MarshalIndent(summary, "", "  ")
+	if *outFile != "" {
+		return config.AtomicWrite(*outFile, append(sumBytes, '\n'), 0o600)
+	}
+	fmt.Println(string(sumBytes))
+	return nil
+}
+
+// cmdWaitCert blocks until sing-box ACME obtains a valid certificate or times out / core fails.
+func cmdWaitCert(paths config.Paths, args []string) error {
+	fs := flag.NewFlagSet("wait-cert", flag.ContinueOnError)
+	timeoutSec := fs.Int("timeout", 120, "wait timeout in seconds")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	_, logOut, err := config.WaitForACMECert(paths, st.Settings, time.Duration(*timeoutSec)*time.Second)
+	if err != nil {
+		if logOut != "" {
+			return fmt.Errorf("%w:\n%s", err, logOut)
+		}
+		return err
+	}
+	return nil
+}
+
+// cmdVerifyCert validates manual certificate files under /etc/singboxgate/certs/.
+func cmdVerifyCert(paths config.Paths, args []string) error {
+	fs := flag.NewFlagSet("verify-cert", flag.ContinueOnError)
+	domain := fs.String("domain", "", "domain or IP")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	config.AutoDiscoverManualCert(paths.CertsDir)
+	_, err := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), strings.TrimSpace(*domain))
+	return err
+}
+
+// cmdCert switches certificate mode and/or domain/IP safely:
+// refuses if pending drafts exist, obtains & verifies the new cert FIRST (full rollback on failure),
+// then regenerates 1 default Hysteria2 node and rotates the subscription token (keeping panel password & port).
+func cmdCert(paths config.Paths, pr printer, domainArg string) error {
+	if !config.IsInstalled(paths) {
+		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
+	}
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	if len(config.ComputePending(st)) > 0 {
+		return errors.New(pr.t("面板存在未应用的草稿，请先在面板应用或丢弃后再更换证书"))
+	}
+
+	pr.printf("当前证书：%s（%s）", config.BaseDomain(st.Settings), certModeLabel(st.Settings.CertMode, pr))
+	pr.printf("请选择新的证书方式：")
+	pr.printf("  1) IP 证书（HTTP-01，无需域名，占用 80 端口）")
+	pr.printf("  2) 端口模式（HTTP-01，单域名，需解析到本机并开放 80 端口）")
+	pr.printf("  3) Cloudflare DNS（DNS-01，支持泛域名，无需 80 端口）")
+	pr.printf("  4) 手动证书（自行上传 fullchain.pem 与 privkey.pem）")
+
+	var mode config.CertMode
+	switch pr.prompt("请选择 [1-4]：") {
+	case "1":
+		mode = config.CertModeIP
+	case "2":
+		mode = config.CertModePort
+	case "3":
+		mode = config.CertModeDNS
+	case "4":
+		mode = config.CertModeManual
+	default:
+		return errors.New(pr.t("无效选项"))
+	}
+
+	target := config.NormalizeHost(domainArg)
+	if mode == config.CertModeIP {
+		if target == "" {
+			target = config.NormalizeHost(st.Settings.ServerIP)
+			if target == "" {
+				hi := config.GetHostInfo(st.Settings)
+				if hi.IPv4 != "" {
+					target = hi.IPv4
+				} else if hi.IPv6 != "" {
+					target = hi.IPv6
+				}
+			}
+		}
+		if target == "" {
+			target = config.NormalizeHost(pr.prompt("请输入新的域名（或 IP）："))
+		}
+		if !config.IsIP(target) {
+			return errors.New(pr.t("域名或 IP 格式无效"))
+		}
+	} else {
+		if target == "" {
+			target = config.NormalizeHost(pr.prompt("请输入新的域名（或 IP）："))
+		}
+		switch mode {
+		case config.CertModePort:
+			if strings.HasPrefix(target, "*.") {
+				return errors.New(pr.t("泛域名 *.xxx 仅支持 Cloudflare DNS 或手动证书模式"))
+			}
+			if !config.IsValidDomain(target, false) {
+				return errors.New(pr.t("域名或 IP 格式无效"))
+			}
+		case config.CertModeDNS:
+			if config.IsIP(target) {
+				return errors.New(pr.t("IP 地址无法使用 DNS-01 模式"))
+			}
+			if !config.IsValidDomain(target, true) {
+				return errors.New(pr.t("域名或 IP 格式无效"))
+			}
+		case config.CertModeManual:
+			if !config.IsIP(target) && !config.IsValidDomain(target, true) {
+				return errors.New(pr.t("域名或 IP 格式无效"))
+			}
+		}
+	}
+
+	if strings.EqualFold(target, st.Settings.Domain) && mode == st.Settings.CertMode && mode != config.CertModeManual {
+		pr.printf("当前无变更（域名与证书模式均未改变）")
+		return nil
+	}
+
+	cfToken := ""
+	if mode == config.CertModeDNS {
+		if st.Settings.CFToken != "" {
+			cfToken = strings.TrimSpace(pr.prompt("请输入 Cloudflare API Token（留空复用已保存的 Token）："))
+			if cfToken == "" {
+				cfToken = st.Settings.CFToken
+			}
+		} else {
+			cfToken = strings.TrimSpace(pr.prompt("请输入 Cloudflare API Token："))
+		}
+		if !config.ValidateCFTokenFormat(cfToken) {
+			return errors.New(pr.t("需要提供有效的 Cloudflare API Token"))
+		}
+		pr.printf("正在验证 Cloudflare API Token…")
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		errCode, errDetail := config.CheckCloudflareToken(ctx, cfToken, target)
+		cancel()
+		if errCode != "" {
+			msg := errCode
+			if errDetail != "" {
+				msg += " (" + errDetail + ")"
+			}
+			return fmt.Errorf(pr.t("Cloudflare Token 校验失败：%s"), msg)
+		}
+	}
+
+	if mode == config.CertModePort {
+		if resolved, matched := config.CheckDNSPointsHere(target, st.Settings); !matched {
+			resStr := strings.Join(resolved, ", ")
+			if resStr == "" {
+				resStr = "-"
+			}
+			return fmt.Errorf(pr.t("域名 %s 未解析到本机公网 IP（当前解析：%s）"), target, resStr)
+		}
+	}
+
+	if (mode == config.CertModeIP || mode == config.CertModePort) &&
+		st.Settings.CertMode != config.CertModeIP && st.Settings.CertMode != config.CertModePort {
+		if !config.PortIsAvailable(80, []string{"tcp"}) {
+			return errors.New(pr.t("TCP 80 端口当前已被占用，无法进行 HTTP-01 验证"))
+		}
+	}
+
+	useCertsNew := false
+	if mode == config.CertModeManual {
+		_ = os.MkdirAll(paths.CertsNewDir, 0o750)
+		pr.printf("请将新证书放入 %s（或 %s）并命名为 fullchain.pem 和 privkey.pem，然后按回车继续…", paths.CertsNewDir, paths.CertsDir)
+		ans := strings.ToLower(pr.prompt("确认继续？ [y/N]："))
+		if !strings.HasPrefix(ans, "y") {
+			pr.printf("已取消")
+			return nil
+		}
+		config.AutoDiscoverManualCert(paths.CertsNewDir)
+		newCrt := filepath.Join(paths.CertsNewDir, "fullchain.pem")
+		newKey := filepath.Join(paths.CertsNewDir, "privkey.pem")
+		if _, err := config.ValidateCertPair(newCrt, newKey, target); err == nil {
+			useCertsNew = true
+		} else {
+			config.AutoDiscoverManualCert(paths.CertsDir)
+			if _, err2 := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), target); err2 != nil {
+				return fmt.Errorf(pr.t("手动证书校验失败：%s"), err2.Error())
+			}
+		}
+	} else {
+		pr.printf("将切换到：%s（%s）", target, certModeLabel(mode, pr))
+		pr.printf("提示：新证书签发成功后，节点将重置为 1 个默认 Hysteria2 节点并更换订阅链接（保留面板密码与端口）；若签发失败则原配置保持不变。")
+		ans := strings.ToLower(pr.prompt("确认继续？ [y/N]："))
+		if !strings.HasPrefix(ans, "y") {
+			pr.printf("已取消")
+			return nil
+		}
+	}
+
+	// Backup before touching anything
+	oldCfg, oldCfgErr := os.ReadFile(paths.ConfigJSON)
+	oldCrt, oldCrtErr := os.ReadFile(paths.ManualCertPath())
+	oldKey, oldKeyErr := os.ReadFile(paths.ManualKeyPath())
+	rollback := func() {
+		if useCertsNew {
+			if oldCrtErr == nil {
+				_ = config.AtomicWrite(paths.ManualCertPath(), oldCrt, 0o640)
+			}
+			if oldKeyErr == nil {
+				_ = config.AtomicWrite(paths.ManualKeyPath(), oldKey, 0o640)
+			}
+		}
+		if oldCfgErr == nil {
+			_ = config.AtomicWrite(paths.ConfigJSON, oldCfg, 0o640)
+		}
+		_, _ = config.RestartCore()
+	}
+
+	if useCertsNew {
+		b1, err1 := os.ReadFile(filepath.Join(paths.CertsNewDir, "fullchain.pem"))
+		b2, err2 := os.ReadFile(filepath.Join(paths.CertsNewDir, "privkey.pem"))
+		if err1 != nil || err2 != nil {
+			return fmt.Errorf(pr.t("手动证书校验失败：%s"), "certs.new read failed")
+		}
+		if err := config.AtomicWrite(paths.ManualCertPath(), b1, 0o640); err != nil {
+			rollback()
+			return err
+		}
+		if err := config.AtomicWrite(paths.ManualKeyPath(), b2, 0o640); err != nil {
+			rollback()
+			return err
+		}
+	}
+
+	candSettings := st.Settings
+	candSettings.CertMode = mode
+	candSettings.Domain = target
+	if mode == config.CertModeIP {
+		candSettings.ServerIP = target
+	}
+	if mode == config.CertModeDNS {
+		candSettings.CFToken = cfToken
+	}
+
+	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
+	probeCfg, err := config.CompileServerConfig(paths, candSettings, st.Live)
+	if err != nil {
+		rollback()
+		return err
+	}
+	tmpCfg := paths.ConfigJSON + ".new"
+	if err := config.AtomicWrite(tmpCfg, probeCfg, 0o640); err != nil {
+		rollback()
+		return err
+	}
+	if out, err := config.ValidateConfigFile(paths, tmpCfg); err != nil {
+		_ = os.Remove(tmpCfg)
+		rollback()
+		return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
+	}
+	if err := os.Rename(tmpCfg, paths.ConfigJSON); err != nil {
+		_ = os.Remove(tmpCfg)
+		rollback()
+		return err
+	}
+	if mode == config.CertModeIP || mode == config.CertModePort {
+		config.OpenFirewall([]string{"80/tcp"})
+	}
+	expectedLive := make([]int, 0, len(st.Live))
+	for _, n := range st.Live {
+		expectedLive = append(expectedLive, n.Port)
+	}
+	if out, err := config.ReloadOrRestartCore(paths, expectedLive); err != nil {
+		rollback()
+		return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
+	}
+
+	if mode != config.CertModeManual {
+		if _, logOut, err := config.WaitForACMECert(paths, candSettings, 120*time.Second); err != nil {
+			rollback()
+			detail := logOut
+			if detail == "" {
+				detail = err.Error()
+			}
+			if cfToken != "" {
+				detail = strings.ReplaceAll(detail, cfToken, "***")
+			}
+			config.SaveCertFailure(paths, mode, config.ClassifyCertFailure(detail, mode), detail)
+			return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), detail)
+		}
+	}
+
+	// Certificate verified — commit new domain, regenerate 1 default Hysteria2 node & rotate subscription token.
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		rollback()
+		return err
+	}
+	st.Settings = candSettings
+	st.Settings.ListenAddr = config.ResolveListenAddr(st.Settings)
+
+	freshBase := config.State{
+		SchemaVersion: st.SchemaVersion,
+		Settings:      st.Settings,
+		Inbounds:      []config.Inbound{},
+		Live:          []config.Inbound{},
+	}
+	hy2, err := config.BuildInbound(config.AddInboundInput{
+		Kind: string(config.ProtoHysteria2),
+	}, freshBase, config.PortIsAvailable)
+	if err != nil {
+		rollback()
+		return err
+	}
+	st.Inbounds = []config.Inbound{hy2}
+	st.Live = config.CloneInbounds(st.Inbounds)
+	st.PendingSubToken = ""
+	auth.SubToken = config.TokenHex(24)
+
+	finalCfg, err := config.CompileServerConfig(paths, st.Settings, st.Live)
+	if err != nil {
+		rollback()
+		return err
+	}
+	if err := config.AtomicWrite(tmpCfg, finalCfg, 0o640); err != nil {
+		rollback()
+		return err
+	}
+	if out, err := config.ValidateConfigFile(paths, tmpCfg); err != nil {
+		_ = os.Remove(tmpCfg)
+		rollback()
+		return fmt.Errorf("%s\n%s", pr.t("配置校验未通过，未重启："), out)
+	}
+	if err := os.Rename(tmpCfg, paths.ConfigJSON); err != nil {
+		_ = os.Remove(tmpCfg)
+		rollback()
+		return err
+	}
+
+	config.OpenFirewall(config.CollectFirewallSpecs(st.Settings, st.Live))
+	if out, err := config.ReloadOrRestartCore(paths, []int{hy2.Port}); err != nil {
+		rollback()
+		return fmt.Errorf("%s %s", pr.t("重启失败："), out)
+	}
+	if err := config.SaveState(paths, st); err != nil {
+		return err
+	}
+	if err := config.SavePanelAuth(paths, auth); err != nil {
+		return err
+	}
+	if clientRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
+		_ = os.MkdirAll(paths.ClientDir, 0o700)
+		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), clientRaw, 0o600)
+	}
+	if useCertsNew {
+		_ = os.RemoveAll(paths.CertsNewDir)
+	}
+	config.ClearCertFailure(paths)
+	restartPanelIfRunning()
+
+	pr.printf("证书切换完成！")
+	pr.printf("新面板地址：%s（密码与端口保持不变）", config.PanelBaseURL(st.Settings))
+	pr.printf("新订阅链接：%s", config.SubscriptionURL(st.Settings, auth.SubToken))
+	pr.printf("新节点链接：%s", config.BuildShareURI(hy2, st.Settings))
+	return nil
+}
+
+// cmdVerify runs post-install checks mirroring ClashGate verify():
+// core active, node port listening, panel HTTPS /healthz 200, valid sub 200, wrong token 404.
+func cmdVerify(paths config.Paths) error {
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return err
+	}
+	auth, err := config.LoadPanelAuth(paths)
+	if err != nil {
+		return err
+	}
+
+	if runtime.GOOS == "linux" {
+		coreSt := config.QueryCoreStatus(paths)
+		if coreSt.Active != "active" {
+			return fmt.Errorf("%s is not active (%s)", config.CoreService, coreSt.Active)
+		}
+		for _, n := range st.Live {
+			if !coreSt.ListeningPorts[n.Port] {
+				return fmt.Errorf("inbound %s is not listening on port %d", n.Name, n.Port)
+			}
+		}
+	}
+
+	// Dial panel over loopback TLS (skip verify only on loopback healthcheck during staging/IP tests).
+	host := config.BaseDomain(st.Settings)
+	lo := "127.0.0.1"
+	if strings.Contains(st.Settings.ServerIP, ":") || strings.Contains(host, ":") {
+		lo = "::1"
+	}
+	targetAddr := net.JoinHostPort(lo, fmt.Sprintf("%d", st.Settings.PanelPort))
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				ServerName:         host,
+				InsecureSkipVerify: true, // loopback install probe only; never emitted to client configs
+			},
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, targetAddr)
+			},
+		},
+	}
+
+	baseURL := config.PanelBaseURL(st.Settings)
+	var healthOK bool
+	for i := 0; i < 10; i++ {
+		resp, err := client.Get(baseURL + "/healthz")
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				healthOK = true
+				break
+			}
+		}
+		time.Sleep(1 * time.Second)
+	}
+	if !healthOK {
+		return fmt.Errorf("panel did not answer HTTPS /healthz on port %d", st.Settings.PanelPort)
+	}
+
+	resp, err := client.Get(config.SubscriptionURL(st.Settings, auth.SubToken))
+	if err != nil {
+		return fmt.Errorf("subscription check failed: %w", err)
+	}
+	subBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(subBody), `"outbounds"`) {
+		return fmt.Errorf("subscription did not return a valid sing-box config (status %d)", resp.StatusCode)
+	}
+
+	badResp, err := client.Get(baseURL + "/sub/wrongtoken0000000000000000/singbox.json")
+	if err != nil {
+		return fmt.Errorf("wrong-token check failed: %w", err)
+	}
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusNotFound {
+		return fmt.Errorf("subscription did not reject wrong token (status %d)", badResp.StatusCode)
+	}
+	return nil
+}
+
+func systemdActive(svc string) string {
+	if runtime.GOOS != "linux" {
+		return "unknown"
+	}
+	out, _ := exec.Command("systemctl", "is-active", svc).CombinedOutput()
+	s := strings.TrimSpace(string(out))
+	if s == "" {
+		return "unknown"
+	}
+	return s
+}
+
+func restartPanelIfRunning() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	_ = exec.Command("systemctl", "restart", config.PanelService).Run()
+}
+
+func formatSvcState(act string, pr printer) string {
+	switch act {
+	case "active":
+		return pr.t("运行中")
+	case "inactive":
+		return pr.t("已停止")
+	case "failed":
+		return pr.t("失败")
+	default:
+		return pr.t("未知")
+	}
+}
+
+func certModeLabel(m config.CertMode, pr printer) string {
+	switch m {
+	case config.CertModeIP:
+		return pr.t("IP 证书")
+	case config.CertModePort:
+		return pr.t("端口模式")
+	case config.CertModeDNS:
+		return pr.t("Cloudflare DNS")
+	case config.CertModeManual:
+		return pr.t("手动证书")
+	default:
+		return string(m)
+	}
+}

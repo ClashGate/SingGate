@@ -1,0 +1,764 @@
+package panel
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/SingboxGate/SingboxGate/internal/config"
+	"github.com/SingboxGate/SingboxGate/internal/version"
+)
+
+// ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
+type ClientState struct {
+	Version          string               `json:"version"`
+	CoreVersion      string               `json:"core_version"`
+	CSRF             string               `json:"csrf"`
+	DefaultLang      string               `json:"default_lang"`
+	PanelURL         string               `json:"panel_url"`
+	SubURL           string               `json:"sub_url"`
+	Settings         PublicSettings       `json:"settings"`
+	Status           StatusView           `json:"status"`
+	Cert             config.CertInfo      `json:"cert"`
+	CertFailure      *config.CertFailure  `json:"cert_failure,omitempty"`
+	HostInfo         config.HostInfo      `json:"host_info"`
+	Inbounds         []InboundView        `json:"inbounds"`
+	AllOutboundsJSON string               `json:"all_outbounds_json"`
+	PendingCount     int                  `json:"pending_count"`
+	PendingItems     []config.PendingItem `json:"pending_items"`
+	Updates          UpdatesView          `json:"updates"`
+	RepoURL          string               `json:"repo_url"`
+}
+
+// PublicSettings exposes panel settings to the authenticated admin UI.
+type PublicSettings struct {
+	CertMode   config.CertMode `json:"cert_mode"`
+	Domain     string          `json:"domain"`
+	ServerIP   string          `json:"server_ip"`
+	TLSEnv     config.TLSEnv   `json:"tls_env"`
+	PanelPort  int             `json:"panel_port"`
+	HasCFToken bool            `json:"has_cf_token"`
+	CFToken    string          `json:"cf_token,omitempty"`
+	AutoUpdate bool            `json:"auto_update"`
+}
+
+// StatusView summarizes runtime status, live node counts, and persistent traffic counters.
+type StatusView struct {
+	Active            string `json:"active"`
+	LiveTotal         int    `json:"live_total"`
+	LiveUp            int    `json:"live_up"`
+	InboundTotal      int    `json:"inbound_total"`
+	InboundListening  int    `json:"inbound_listening"`
+	UptimeS           *int64 `json:"uptime_s"`
+	TrafficUpBytes    uint64 `json:"traffic_up_bytes"`
+	TrafficDownBytes  uint64 `json:"traffic_down_bytes"`
+	TrafficTotalBytes uint64 `json:"traffic_total_bytes"`
+	TrafficDisplay    string `json:"traffic_display"`
+}
+
+// InboundView represents one row on the Nodes page (either a draft node or a pending-delete live node).
+type InboundView struct {
+	ID                string `json:"id"`
+	Key               string `json:"key"`
+	Name              string `json:"name"`
+	Kind              string `json:"kind"`
+	KindLabel         string `json:"kind_label"`
+	Port              int    `json:"port"`
+	CongestionControl string `json:"congestion_control,omitempty"`
+	SNI               string `json:"sni,omitempty"`
+	WSHost            string `json:"ws_host,omitempty"`
+	WSPath            string `json:"ws_path,omitempty"`
+	Listening         bool   `json:"listening"`
+	PendingReload     bool   `json:"pending_reload"`
+	PendingDelete     bool   `json:"pending_delete"`
+	CanResetPassword  bool   `json:"can_reset_password"`
+	ShareURI          string `json:"share_uri"`
+	OutboundJSON      string `json:"outbound_json"`
+	TrafficUpBytes    uint64 `json:"traffic_up_bytes"`
+	TrafficDownBytes  uint64 `json:"traffic_down_bytes"`
+	TrafficTotalBytes uint64 `json:"traffic_total_bytes"`
+	TrafficDisplay    string `json:"traffic_display"`
+}
+
+func (s *Server) buildClientState(csrf string) ClientState {
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		st = config.State{}
+	}
+	auth, _ := config.LoadPanelAuth(s.paths)
+
+	// Poll traffic outside stateMu (never hold lock during HTTP I/O).
+	traffic := s.traffic.Poll(st.Settings)
+	coreSt := s.ops.QueryCoreStatus(s.paths)
+	certInfo := config.InspectCert(s.paths, st.Settings)
+	hostInfo := s.ops.GetHostInfo(st.Settings)
+
+	pendingItems := config.ComputePending(st)
+	pendingIDs := config.PendingInboundIDs(st)
+
+	liveByID := make(map[string]config.Inbound, len(st.Live))
+	liveUp := 0
+	for _, ln := range st.Live {
+		liveByID[ln.ID] = ln
+		if coreSt.ListeningPorts[ln.Port] {
+			liveUp++
+		}
+	}
+
+	inboundViews := make([]InboundView, 0, len(st.Inbounds)+len(st.Live))
+	liveOutbounds := make([]map[string]any, 0, len(st.Live))
+	draftListening := 0
+
+	for _, inb := range st.Inbounds {
+		isPending := pendingIDs[inb.ID]
+		isListening := coreSt.ListeningPorts[inb.Port] && !isPending
+		if isListening {
+			draftListening++
+		}
+		nt := traffic.ByNode[inb.Name]
+		if inb.Kind == config.ProtoShadowTLS {
+			inner := traffic.ByNode[inb.Name+"-ss-in"]
+			nt.Up += inner.Up
+			nt.Down += inner.Down
+		}
+		ntTotal := nt.Up + nt.Down
+
+		// Draft isolation: never hand out unapplied credentials or share links.
+		shareURI := ""
+		outboundJSON := ""
+		if !isPending {
+			if liveNode, ok := liveByID[inb.ID]; ok {
+				shareURI = config.BuildShareURI(liveNode, st.Settings)
+				outboundJSON = config.BuildClientOutboundJSON(liveNode, st.Settings)
+				if outs := config.BuildClientOutbounds(liveNode, st.Settings); len(outs) > 0 {
+					liveOutbounds = append(liveOutbounds, outs...)
+				}
+			}
+		}
+
+		label := config.ProtocolLabels[inb.Kind]
+		if label == "" {
+			label = string(inb.Kind)
+		}
+		inboundViews = append(inboundViews, InboundView{
+			ID:                inb.ID,
+			Key:               "inb:" + inb.ID,
+			Name:              inb.Name,
+			Kind:              string(inb.Kind),
+			KindLabel:         label,
+			Port:              inb.Port,
+			CongestionControl: inb.CongestionControl,
+			SNI:               inb.SNI,
+			WSHost:            inb.WSHost,
+			WSPath:            inb.WSPath,
+			Listening:         isListening,
+			PendingReload:     isPending,
+			PendingDelete:     false,
+			CanResetPassword:  true,
+			ShareURI:          shareURI,
+			OutboundJSON:      outboundJSON,
+			TrafficUpBytes:    nt.Up,
+			TrafficDownBytes:  nt.Down,
+			TrafficTotalBytes: ntTotal,
+			TrafficDisplay:    config.FormatBytes(ntTotal),
+		})
+	}
+
+	// Nodes deleted in draft stay visible (struck through) until Apply.
+	for _, gone := range config.PendingDeletedInbounds(st) {
+		label := config.ProtocolLabels[gone.Kind]
+		if label == "" {
+			label = string(gone.Kind)
+		}
+		inboundViews = append(inboundViews, InboundView{
+			ID:               gone.ID,
+			Key:              "gone:" + gone.ID,
+			Name:             gone.Name,
+			Kind:             string(gone.Kind),
+			KindLabel:        label,
+			Port:             gone.Port,
+			Listening:        coreSt.ListeningPorts[gone.Port],
+			PendingReload:    true,
+			PendingDelete:    true,
+			CanResetPassword: false,
+		})
+	}
+
+	allOutboundsJSON := ""
+	if len(liveOutbounds) > 0 {
+		if raw, err := json.MarshalIndent(liveOutbounds, "", "  "); err == nil {
+			allOutboundsJSON = string(raw)
+		}
+	}
+
+	totalTraffic := traffic.TotalUp + traffic.TotalDown
+	defaultLang := st.Settings.Lang
+	if defaultLang != "en" {
+		defaultLang = "zh"
+	}
+
+	var certFailure *config.CertFailure
+	if st.Settings.CertMode != config.CertModeManual {
+		certFailure = config.LoadCertFailure(s.paths)
+	}
+
+	return ClientState{
+		Version:     version.Version,
+		CoreVersion: coreSt.Version,
+		CSRF:        csrf,
+		DefaultLang: defaultLang,
+		PanelURL:    config.PanelBaseURL(st.Settings),
+		SubURL:      config.SubscriptionURL(st.Settings, auth.SubToken),
+		Settings: PublicSettings{
+			CertMode:   st.Settings.CertMode,
+			Domain:     st.Settings.Domain,
+			ServerIP:   st.Settings.ServerIP,
+			TLSEnv:     st.Settings.TLSEnv,
+			PanelPort:  st.Settings.PanelPort,
+			HasCFToken: st.Settings.CFToken != "",
+			CFToken:    st.Settings.CFToken,
+			AutoUpdate: st.Settings.AutoUpdate,
+		},
+		Status: StatusView{
+			Active:            coreSt.Active,
+			LiveTotal:         len(st.Live),
+			LiveUp:            liveUp,
+			InboundTotal:      len(st.Inbounds),
+			InboundListening:  draftListening,
+			UptimeS:           coreSt.UptimeS,
+			TrafficUpBytes:    traffic.TotalUp,
+			TrafficDownBytes:  traffic.TotalDown,
+			TrafficTotalBytes: totalTraffic,
+			TrafficDisplay:    config.FormatBytes(totalTraffic),
+		},
+		Cert:             certInfo,
+		CertFailure:      certFailure,
+		HostInfo:         hostInfo,
+		Inbounds:         inboundViews,
+		AllOutboundsJSON: allOutboundsJSON,
+		PendingCount:     len(pendingItems),
+		PendingItems:     pendingItems,
+		Updates:          s.buildUpdatesView(coreSt.Version),
+		RepoURL:          version.RepoURL,
+	}
+}
+
+func (s *Server) respondMutation(w http.ResponseWriter, r *http.Request, ok bool, code string, params map[string]any, detail string, csrf string) {
+	status := http.StatusOK
+	if !ok {
+		status = http.StatusBadRequest
+	}
+	payload := map[string]any{
+		"ok":    ok,
+		"code":  code,
+		"state": s.buildClientState(csrf),
+	}
+	if len(params) > 0 {
+		payload["params"] = params
+	}
+	if detail != "" {
+		payload["detail"] = detail
+	}
+	s.writeJSON(w, r, status, payload)
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	s.writeBytes(w, r, http.StatusOK, "text/plain; charset=utf-8", []byte("ok"), "no-store")
+}
+
+func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	file := r.PathValue("file")
+
+	// v0.01 serves only singbox.json; anything else or wrong token -> 404.
+	if file != "singbox.json" || len(token) < 16 || len(token) > 128 {
+		http.NotFound(w, r)
+		return
+	}
+	auth, err := config.LoadPanelAuth(s.paths)
+	if err != nil || auth.SubToken == "" || !config.ConstantTimeEqual(token, auth.SubToken) {
+		http.NotFound(w, r)
+		return
+	}
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	// Draft isolation: subscriptions ALWAYS compile from st.Live only.
+	body, err := config.CompileClientSingboxConfig(st.Settings, st.Live)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Disposition", `inline; filename="singbox.json"`)
+	w.Header().Set("profile-update-interval", "24")
+	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", body, "no-store")
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	st, _ := config.LoadState(s.paths)
+	coreSt := s.ops.QueryCoreStatus(s.paths)
+	defLang := st.Settings.Lang
+	if defLang != "en" {
+		defLang = "zh"
+	}
+	_, sess, ok := s.currentSession(w, r)
+	if !ok {
+		s.writeJSON(w, r, http.StatusOK, map[string]any{
+			"authenticated": false,
+			"version":       version.Version,
+			"core_version":  coreSt.Version,
+			"default_lang":  defLang,
+		})
+		return
+	}
+	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"authenticated": true,
+		"csrf":          sess.CSRF,
+		"version":       version.Version,
+		"core_version":  coreSt.Version,
+		"default_lang":  defLang,
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if status, code := s.decodeJSONBody(r, &body); status != 0 {
+		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
+		return
+	}
+
+	// Direct HTTPS (no reverse proxy): never trust X-Forwarded-For.
+	bucket := config.LoginBucket(r.RemoteAddr)
+	now := time.Now()
+	if s.sessions.CheckRateLimit(bucket, now) {
+		s.writeJSON(w, r, http.StatusTooManyRequests, map[string]any{
+			"ok":   false,
+			"code": CodeRateLimited,
+		})
+		return
+	}
+
+	auth, err := config.LoadPanelAuth(s.paths)
+	if err != nil {
+		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{
+			"ok":   false,
+			"code": CodeInternalError,
+		})
+		return
+	}
+
+	if config.ConstantTimeEqual(body.Username, auth.Username) && config.VerifyPassword(body.Password, auth.PasswordHash) {
+		tok, sess := s.sessions.RecordLoginSuccess(bucket, now)
+		http.SetCookie(w, s.sessionCookie(tok, int(config.SessionTTL.Seconds())))
+		s.writeJSON(w, r, http.StatusOK, map[string]any{
+			"ok":    true,
+			"code":  CodeOK,
+			"csrf":  sess.CSRF,
+			"state": s.buildClientState(sess.CSRF),
+		})
+		return
+	}
+
+	s.sessions.RecordLoginFailure(bucket, now)
+	s.writeJSON(w, r, http.StatusUnauthorized, map[string]any{
+		"ok":   false,
+		"code": CodeInvalidCredentials,
+	})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, tok string, _ config.Session) {
+	s.sessions.Delete(tok)
+	http.SetCookie(w, s.sessionCookie("", -1))
+	s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "code": CodeOK})
+}
+
+func (s *Server) handleGetState(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.writeJSON(w, r, http.StatusOK, s.buildClientState(sess.CSRF))
+}
+
+func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+	raw, err := os.ReadFile(s.paths.ConfigJSON)
+	if err != nil {
+		st, lerr := config.LoadState(s.paths)
+		if lerr != nil {
+			http.NotFound(w, r)
+			return
+		}
+		raw, err = config.CompileServerConfig(s.paths, st.Settings, st.Live)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+	}
+	// Redact Cloudflare API token & Clash API secret before serving to browser.
+	text := string(raw)
+	if st, err := config.LoadState(s.paths); err == nil {
+		if st.Settings.CFToken != "" {
+			text = strings.ReplaceAll(text, st.Settings.CFToken, "***REDACTED***")
+		}
+		if st.Settings.ClashAPISecret != "" {
+			text = strings.ReplaceAll(text, st.Settings.ClashAPISecret, "***REDACTED***")
+		}
+	}
+	w.Header().Set("Content-Disposition", `inline; filename="config.json"`)
+	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", []byte(text), "no-store")
+}
+
+func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	var body struct {
+		Kind              string `json:"kind"`
+		Name              string `json:"name"`
+		Port              string `json:"port"`
+		CongestionControl string `json:"tuic_cc"`
+		SNI               string `json:"sni"`
+		WSHost            string `json:"ws_host"`
+		WSPath            string `json:"ws_path"`
+		ReqID             string `json:"req_id"`
+	}
+	if status, code := s.decodeJSONBody(r, &body); status != 0 {
+		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
+		return
+	}
+
+	s.stateMu.Lock()
+	now := time.Now()
+	for k, v := range s.recentAdds {
+		if now.Sub(v.at) > 60*time.Second {
+			delete(s.recentAdds, k)
+		}
+	}
+	if body.ReqID != "" {
+		if prev, ok := s.recentAdds[body.ReqID]; ok {
+			s.stateMu.Unlock()
+			s.respondMutation(w, r, true, CodeInboundAdded, map[string]any{
+				"kind": config.ProtocolLabels[prev.inbound.Kind],
+				"name": prev.inbound.Name,
+				"port": prev.inbound.Port,
+			}, "", sess.CSRF)
+			return
+		}
+	}
+
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	inb, err := config.BuildInbound(config.AddInboundInput{
+		Kind:              body.Kind,
+		Name:              body.Name,
+		Port:              body.Port,
+		CongestionControl: body.CongestionControl,
+		SNI:               body.SNI,
+		WSHost:            body.WSHost,
+		WSPath:            body.WSPath,
+	}, st, s.ops.PortIsAvailable)
+	if err != nil {
+		s.stateMu.Unlock()
+		var ve *config.ValidationError
+		if errors.As(err, &ve) {
+			s.respondMutation(w, r, false, ve.Code, ve.Params, "", sess.CSRF)
+			return
+		}
+		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	st.Inbounds = append(st.Inbounds, inb)
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	if body.ReqID != "" {
+		s.recentAdds[body.ReqID] = recentAddEntry{at: now, inbound: inb}
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeInboundAdded, map[string]any{
+		"kind": config.ProtocolLabels[inb.Kind],
+		"name": inb.Name,
+		"port": inb.Port,
+	}, "", sess.CSRF)
+}
+
+func (s *Server) handleDeleteInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	id := r.PathValue("id")
+	s.stateMu.Lock()
+	clear(s.recentAdds)
+
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	idx := -1
+	for i, n := range st.Inbounds {
+		if n.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInboundNotFound, nil, "", sess.CSRF)
+		return
+	}
+	removed := st.Inbounds[idx]
+	st.Inbounds = append(st.Inbounds[:idx], st.Inbounds[idx+1:]...)
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeInboundDeleted, map[string]any{
+		"name": removed.Name,
+	}, "", sess.CSRF)
+}
+
+func (s *Server) handleResetInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	id := r.PathValue("id")
+	s.stateMu.Lock()
+
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	idx := -1
+	for i, n := range st.Inbounds {
+		if n.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInboundNotFound, nil, "", sess.CSRF)
+		return
+	}
+	st.Inbounds[idx] = config.RotateInboundCredentials(st.Inbounds[idx])
+	name := st.Inbounds[idx].Name
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeInboundReset, map[string]any{
+		"name": name,
+	}, "", sess.CSRF)
+}
+
+func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.stateMu.Lock()
+
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	newCfg, err := config.CompileServerConfig(s.paths, st.Settings, st.Inbounds)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
+	tmpCfgPath := s.paths.ConfigJSON + ".new"
+	if err := config.AtomicWrite(tmpCfgPath, newCfg, 0o640); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	if out, err := s.ops.ValidateConfig(s.paths, tmpCfgPath); err != nil {
+		_ = os.Remove(tmpCfgPath)
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, maskSecrets(out, st.Settings), sess.CSRF)
+		return
+	}
+
+	if err := os.Rename(tmpCfgPath, s.paths.ConfigJSON); err != nil {
+		_ = os.Remove(tmpCfgPath)
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	// Open-only firewall sync before reloading core.
+	s.ops.OpenFirewall(config.CollectFirewallSpecs(st.Settings, st.Inbounds))
+
+	expectedPorts := make([]int, 0, len(st.Inbounds))
+	for _, n := range st.Inbounds {
+		expectedPorts = append(expectedPorts, n.Port)
+	}
+
+	if out, err := s.ops.ReloadCore(s.paths, expectedPorts); err != nil {
+		// Roll back config.json and restart core to keep proxy running.
+		if oldCfgErr == nil {
+			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
+		}
+		_, _ = s.ops.RestartCore()
+		s.stateMu.Unlock()
+		detail := maskSecrets(out, st.Settings)
+		if detail == "" {
+			detail = err.Error()
+		}
+		s.respondMutation(w, r, false, CodeCoreReloadFailed, nil, detail, sess.CSRF)
+		return
+	}
+
+	// Commit pending subscription token only after validation and reload succeed.
+	if st.PendingSubToken != "" {
+		if auth, err := config.LoadPanelAuth(s.paths); err == nil {
+			auth.SubToken = st.PendingSubToken
+			_ = config.SavePanelAuth(s.paths, auth)
+		}
+		st.PendingSubToken = ""
+	}
+	st.Live = config.CloneInbounds(st.Inbounds)
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+
+	// Save local client config backup under /etc/singboxgate/client/singbox.json.
+	if clientRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
+		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
+		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
+}
+
+func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.stateMu.Lock()
+	clear(s.recentAdds)
+
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	st.Inbounds = config.CloneInbounds(st.Live)
+	st.PendingSubToken = ""
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeDraftDiscarded, nil, "", sess.CSRF)
+}
+
+func (s *Server) handleResetSub(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.stateMu.Lock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	st.PendingSubToken = config.TokenHex(24)
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeSubResetPending, nil, "", sess.CSRF)
+}
+
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, tok string, sess config.Session) {
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+		ConfirmPassword string `json:"confirm_password"`
+	}
+	if status, code := s.decodeJSONBody(r, &body); status != 0 {
+		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
+		return
+	}
+
+	if len(body.NewPassword) < 8 {
+		s.respondMutation(w, r, false, CodePasswordTooShort, nil, "", sess.CSRF)
+		return
+	}
+	if body.ConfirmPassword != "" && body.NewPassword != body.ConfirmPassword {
+		s.respondMutation(w, r, false, CodePasswordMismatch, nil, "", sess.CSRF)
+		return
+	}
+
+	s.stateMu.Lock()
+	auth, err := config.LoadPanelAuth(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	if !config.VerifyPassword(body.CurrentPassword, auth.PasswordHash) {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeWrongCurrentPass, nil, "", sess.CSRF)
+		return
+	}
+	newHash, err := config.HashPassword(body.NewPassword)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	auth.PasswordHash = newHash
+	if err := config.SavePanelAuth(s.paths, auth); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+
+	// Revoke all other sessions; current browser stays signed in.
+	s.sessions.RevokeOthers(tok)
+	s.respondMutation(w, r, true, CodePasswordChanged, nil, "", sess.CSRF)
+}
+
+func maskSecrets(raw string, settings config.Settings) string {
+	out := raw
+	if settings.CFToken != "" {
+		out = strings.ReplaceAll(out, settings.CFToken, "***")
+	}
+	if settings.ClashAPISecret != "" {
+		out = strings.ReplaceAll(out, settings.ClashAPISecret, "***")
+	}
+	if len(out) > 1200 {
+		out = out[len(out)-1200:]
+	}
+	return fmt.Sprint(out)
+}

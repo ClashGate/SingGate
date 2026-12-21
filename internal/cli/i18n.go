@@ -1,0 +1,137 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+// CLILang holds zh or en translations for CLI messages.
+var cliEN = map[string]string{
+	"尚未安装，请先运行一键安装命令":                 "Not installed yet. Run the one-click install command first.",
+	"运行状态（SingboxGate v%s）":           "Status (SingboxGate v%s)",
+	"  统一目录：%s":                       "  Install dir: %s",
+	"  sing-box 内核：%s  %s":            "  sing-box core: %s  %s",
+	"  管理面板：%s（%s，端口 %d）":             "  Panel: %s (%s, port %d)",
+	"  证书模式：%s":                       "  Cert mode: %s",
+	"  IP：%s":                         "  IP: %s",
+	"  域名：%s":                         "  Domain: %s",
+	"  证书到期：%s（%s，剩余 %d 天）":           "  Certificate expires: %s (%s, %d days left)",
+	"  证书即将到期：请检查 sing-box 自动续期日志":   "  Certificate expiring soon: check sing-box renewal logs",
+	"  证书：缺失":                         "  Certificate: missing",
+	"  节点端口：":                         "  Inbound ports:",
+	"监听中":                              "listening",
+	"未监听":                              "not listening",
+	"运行中":                              "running",
+	"已停止":                              "stopped",
+	"失败":                               "failed",
+	"未知":                               "unknown",
+	"IP 证书":                            "IP certificate",
+	"端口模式":                             "Port mode",
+	"Cloudflare DNS":                   "Cloudflare DNS",
+	"手动证书":                             "Manual certificate",
+	"节点分享链接（已生效）：":                     "Node share links (live):",
+	"  （暂无已生效节点）":                     "  (no live nodes)",
+	"客户端配置备份：%s":                      "Local client config: %s",
+	"管理面板：%s（端口 %d，用户名 admin）":         "Panel: %s (port %d, username admin)",
+	"订阅链接：%s":                         "Subscription URL: %s",
+	"sing-box 订阅链接（链接即凭证，请勿外泄）：":     "sing-box subscription URL (treat as a secret):",
+	"未找到订阅 token，可执行 singboxgate reset-sub 生成": "No subscription token found; run `singboxgate reset-sub` to create one.",
+	"新的订阅链接（旧链接已失效）：":                 "New subscription URL (old link is now invalid):",
+	"管理面板：%s\n用户名：admin\n新密码：%s":     "Panel: %s\nUsername: admin\nNew password: %s",
+	"正在校验配置并重启 sing-box 内核…":          "Validating config and restarting sing-box core...",
+	"配置校验未通过，未重启：":                    "Config validation failed; core was not restarted:",
+	"重启失败：":                           "Restart failed:",
+	"sing-box 内核已重启（状态：%s）":           "sing-box core restarted (status: %s)",
+	"已切换命令行语言为：%s":                    "CLI language switched to: %s",
+	"不支持的语言（仅支持 zh 或 en）":             "Unsupported language (use zh or en).",
+	"确定卸载 SingboxGate？所有配置与节点将被删除（不会修改防火墙规则） [y/N]：": "Uninstall SingboxGate? All configs and nodes will be removed (firewall rules are untouched) [y/N]: ",
+	"已取消":                              "Cancelled.",
+	"正在卸载 SingboxGate…":               "Uninstalling SingboxGate...",
+	"已卸载 SingboxGate。":                "SingboxGate has been uninstalled.",
+	"确定更换订阅链接？旧链接会立即失效 [y/N]：":       "Rotate subscription URL? The old link stops working immediately [y/N]: ",
+	"确定重置面板密码？当前登录会话将失效 [y/N]：":      "Reset panel password? All signed-in sessions will be logged out [y/N]: ",
+	"正在检查并更新 SingboxGate 与 sing-box…": "Checking and updating SingboxGate and sing-box...",
+	"sing-box 已是最新版本：%s":              "sing-box is already up to date: %s",
+	"sing-box 已更新：%s -> %s":           "sing-box updated: %s -> %s",
+	"sing-box 更新失败（已跳过，继续更新面板）：%s":     "sing-box update failed (skipped, continuing panel update): %s",
+	"SingboxGate 面板已是最新版本：v%s":        "SingboxGate panel is already up to date: v%s",
+	"更新完成。":                           "Update complete.",
+	"面板存在未应用的草稿，已保留当前线上配置未覆盖":          "Unapplied panel drafts detected; live config kept unchanged.",
+	"请输入选项编号：":                       "Select an option: ",
+	"无效选项":                             "Invalid choice.",
+	"按回车返回菜单…":                        "Press Enter to return to menu...",
+	"面板存在未应用的草稿，请先在面板应用或丢弃后再更换证书":      "Unapplied panel drafts detected. Apply or discard them in the panel first.",
+	"当前证书：%s（%s）":                      "Current certificate: %s (%s)",
+	"请选择新的证书方式：":                      "Choose a new certificate mode:",
+	"  1) IP 证书（HTTP-01，无需域名，占用 80 端口）": "  1) IP certificate (HTTP-01, no domain needed, uses port 80)",
+	"  2) 端口模式（HTTP-01，单域名，需解析到本机并开放 80 端口）": "  2) Port mode (HTTP-01, single domain pointing here, port 80 open)",
+	"  3) Cloudflare DNS（DNS-01，支持泛域名，无需 80 端口）": "  3) Cloudflare DNS (DNS-01, supports wildcard, no port 80 needed)",
+	"  4) 手动证书（自行上传 fullchain.pem 与 privkey.pem）": "  4) Manual certificate (upload fullchain.pem and privkey.pem)",
+	"请选择 [1-4]：":                      "Choose [1-4]: ",
+	"请输入新的域名（或 IP）：":                  "Enter new domain (or IP): ",
+	"请输入 Cloudflare API Token（留空复用已保存的 Token）：": "Enter Cloudflare API Token (blank to reuse saved token): ",
+	"请输入 Cloudflare API Token：":       "Enter Cloudflare API Token: ",
+	"域名或 IP 格式无效":                      "Invalid domain or IP address.",
+	"IP 地址无法使用 DNS-01 模式":              "IP addresses cannot use DNS-01 mode.",
+	"泛域名 *.xxx 仅支持 Cloudflare DNS 或手动证书模式": "Wildcard domains (*.xxx) require Cloudflare DNS or Manual mode.",
+	"需要提供有效的 Cloudflare API Token":     "A valid Cloudflare API Token is required.",
+	"正在验证 Cloudflare API Token…":       "Verifying Cloudflare API Token...",
+	"Cloudflare Token 校验失败：%s":         "Cloudflare Token verification failed: %s",
+	"域名 %s 未解析到本机公网 IP（当前解析：%s）":       "Domain %s does not resolve to this server's public IP (resolved: %s).",
+	"TCP 80 端口当前已被占用，无法进行 HTTP-01 验证":  "TCP port 80 is already in use; cannot run HTTP-01 validation.",
+	"请将新证书放入 %s（或 %s）并命名为 fullchain.pem 和 privkey.pem，然后按回车继续…": "Place fullchain.pem and privkey.pem in %s (or %s), then continue...",
+	"手动证书校验失败：%s":                      "Manual certificate validation failed: %s",
+	"将切换到：%s（%s）":                      "Switching to: %s (%s)",
+	"提示：新证书签发成功后，节点将重置为 1 个默认 Hysteria2 节点并更换订阅链接（保留面板密码与端口）；若签发失败则原配置保持不变。": "Note: once the new certificate is issued, nodes reset to 1 default Hysteria2 node and the subscription URL rotates (panel password and port stay unchanged). On failure, nothing changes.",
+	"确认继续？ [y/N]：":                     "Proceed? [y/N]: ",
+	"正在签发/验证新证书（最多等待 120 秒）…":          "Issuing / verifying new certificate (up to 120s)...",
+	"新证书获取失败，已自动回滚原配置：%s":              "Failed to obtain new certificate; rolled back previous config: %s",
+	"证书切换完成！":                         "Certificate switch complete!",
+	"新面板地址：%s（密码与端口保持不变）":              "New panel URL: %s (password and port unchanged)",
+	"新订阅链接：%s":                        "New subscription URL: %s",
+	"新节点链接：%s":                        "New node share link: %s",
+	"当前无变更（域名与证书模式均未改变）":              "No changes (domain and certificate mode are unchanged).",
+	"另一个更新任务正在运行，请稍后再试":                 "Another update is already running; try again later.",
+	"SingboxGate 面板更新失败：%s":                "SingboxGate panel update failed: %s",
+	"SingboxGate 面板已更新：v%s -> v%s":          "SingboxGate panel updated: v%s -> v%s",
+	"新配置未通过校验（sing-box check），已保留当前配置：%s": "The new config failed sing-box check; kept the current config: %s",
+	"新内核启动失败，已恢复原内核":                     "The new core failed to start; restored the previous core.",
+}
+
+type printer struct {
+	lang string
+}
+
+func detectLang(savedLang string) string {
+	for _, v := range []string{os.Getenv("SINGBOXGATE_LANG"), savedLang, os.Getenv("LC_ALL"), os.Getenv("LANG")} {
+		low := strings.ToLower(strings.TrimSpace(v))
+		if strings.HasPrefix(low, "en") {
+			return "en"
+		}
+		if strings.HasPrefix(low, "zh") {
+			return "zh"
+		}
+	}
+	return "zh"
+}
+
+func (p printer) t(zh string) string {
+	if p.lang == "en" {
+		if en, ok := cliEN[zh]; ok {
+			return en
+		}
+	}
+	return zh
+}
+
+func (p printer) printf(zh string, args ...any) {
+	fmt.Printf(p.t(zh)+"\n", args...)
+}
+
+func (p printer) prompt(zh string) string {
+	fmt.Print(p.t(zh))
+	var line string
+	_, _ = fmt.Scanln(&line)
+	return strings.TrimSpace(line)
+}

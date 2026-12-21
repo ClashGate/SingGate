@@ -1,0 +1,16 @@
+[Unit]
+Description=SingboxGate HTTPS web panel
+After=network-online.target singboxgate-core.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/etc/singboxgate
+ExecStart=/etc/singboxgate/bin/singboxgate serve
+Restart=on-failure
+RestartSec=3
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

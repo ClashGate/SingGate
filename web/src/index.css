@@ -1,0 +1,342 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Neutral placeholder design tokens (Light default + Dark obsidian).
+   Brand colour & icon are intentionally deferred until decided by the owner. */
+:root {
+  color-scheme: light;
+  --sg-bg: #f5f6f8;
+  --sg-bg-wash: radial-gradient(1000px 480px at 90% -10%, rgba(15, 23, 42, 0.045), transparent 60%);
+  --sg-surface: #ffffff;
+  --sg-surface-muted: #f2f4f7;
+  --sg-surface-hover: #f8f9fb;
+  --sg-sidebar: #f0f2f5;
+  --sg-topbar: rgba(255, 255, 255, 0.82);
+  --sg-border: rgba(15, 23, 42, 0.09);
+  --sg-border-strong: rgba(15, 23, 42, 0.16);
+  --sg-text: #111318;
+  --sg-text-secondary: #4b5563;
+  --sg-text-muted: #6b7280;
+  --sg-accent: #111318;
+  --sg-accent-hover: #242934;
+  --sg-accent-fg: #ffffff;
+  --sg-accent-soft: rgba(17, 19, 24, 0.06);
+  --sg-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -20px rgba(15, 23, 42, 0.16);
+  --sg-shadow-modal: 0 24px 64px -16px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --sg-live: #16a34a;
+  --sg-live-bg: rgba(22, 163, 74, 0.1);
+  --sg-live-border: rgba(22, 163, 74, 0.24);
+  --sg-warn: #d97706;
+  --sg-warn-btn: #b45309;
+  --sg-warn-bg: rgba(245, 158, 11, 0.11);
+  --sg-warn-border: rgba(217, 119, 6, 0.28);
+  --sg-danger: #dc2626;
+  --sg-danger-bg: rgba(220, 38, 38, 0.09);
+  --sg-danger-border: rgba(220, 38, 38, 0.25);
+  --sg-ring: rgba(17, 19, 24, 0.22);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --sg-bg: #090b0f;
+  --sg-bg-wash: radial-gradient(1000px 520px at 85% -15%, rgba(255, 255, 255, 0.04), transparent 62%);
+  --sg-surface: #12151c;
+  --sg-surface-muted: #181c26;
+  --sg-surface-hover: #1b202b;
+  --sg-sidebar: #0e1117;
+  --sg-topbar: rgba(14, 17, 23, 0.82);
+  --sg-border: rgba(255, 255, 255, 0.085);
+  --sg-border-strong: rgba(255, 255, 255, 0.16);
+  --sg-text: #f3f5f8;
+  --sg-text-secondary: #b6bfce;
+  --sg-text-muted: #8a94a6;
+  --sg-accent: #f3f5f8;
+  --sg-accent-hover: #dde2ea;
+  --sg-accent-fg: #0b0d11;
+  --sg-accent-soft: rgba(255, 255, 255, 0.08);
+  --sg-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 40px -24px rgba(0, 0, 0, 0.72);
+  --sg-shadow-modal: 0 28px 72px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --sg-live: #22c55e;
+  --sg-live-bg: rgba(34, 197, 94, 0.14);
+  --sg-live-border: rgba(34, 197, 94, 0.3);
+  --sg-warn: #f59e0b;
+  --sg-warn-btn: #b45309;
+  --sg-warn-bg: rgba(245, 158, 11, 0.14);
+  --sg-warn-border: rgba(245, 158, 11, 0.32);
+  --sg-danger: #f43f5e;
+  --sg-danger-bg: rgba(244, 63, 94, 0.14);
+  --sg-danger-border: rgba(244, 63, 94, 0.32);
+  --sg-ring: rgba(243, 245, 248, 0.28);
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+    background-color: var(--sg-bg);
+    color: var(--sg-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--sg-bg);
+    background-image: var(--sg-bg-wash);
+    background-attachment: fixed;
+    color: var(--sg-text);
+  }
+
+  ::selection {
+    background-color: var(--sg-accent);
+    color: var(--sg-accent-fg);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-feature-settings: "liga" 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sg-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Shared surface & button classes (consistent vocabulary across screens) */
+.sg-card {
+  background: var(--sg-surface);
+  border: 1px solid var(--sg-border);
+  box-shadow: var(--sg-shadow-card);
+  border-radius: 16px;
+}
+
+.sg-input {
+  background: var(--sg-surface-muted);
+  border: 1px solid var(--sg-border);
+  color: var(--sg-text);
+  border-radius: 11px;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.sg-input:hover {
+  border-color: var(--sg-border-strong);
+}
+
+.sg-input:focus {
+  background: var(--sg-surface);
+  border-color: var(--sg-accent);
+  box-shadow: 0 0 0 3px var(--sg-ring);
+  outline: none;
+}
+
+.sg-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: var(--sg-accent);
+  color: var(--sg-accent-fg);
+  border: 1px solid transparent;
+  font-weight: 600;
+  border-radius: 10px;
+  transition: background-color 160ms ease, transform 120ms ease, opacity 160ms ease;
+}
+
+.sg-btn-primary:hover:not(:disabled) {
+  background: var(--sg-accent-hover);
+}
+
+.sg-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sg-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sg-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  background: var(--sg-surface);
+  color: var(--sg-text);
+  border: 1px solid var(--sg-border);
+  font-weight: 500;
+  border-radius: 10px;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.sg-btn-secondary:hover:not(:disabled) {
+  background: var(--sg-surface-hover);
+  border-color: var(--sg-border-strong);
+}
+
+.sg-btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sg-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sg-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  background: var(--sg-danger-bg);
+  color: var(--sg-danger);
+  border: 1px solid var(--sg-danger-border);
+  font-weight: 600;
+  border-radius: 10px;
+  transition: filter 150ms ease, transform 120ms ease;
+}
+
+.sg-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.sg-btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sg-btn-sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+.sg-btn-md {
+  height: 38px;
+  padding: 0 15px;
+  font-size: 13.5px;
+  line-height: 1;
+}
+
+/* Live pulsing status dot */
+.sg-live-dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.sg-live-dot.is-ok {
+  background: var(--sg-live);
+}
+
+.sg-live-dot.is-warn {
+  background: var(--sg-warn);
+}
+
+.sg-live-dot.is-bad {
+  background: var(--sg-danger);
+}
+
+.sg-live-dot.is-ok::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: sg-pulse-ring 2.4s ease-out infinite;
+}
+
+@keyframes sg-pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%, 100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* Node protocol tag with flowing gradient border (ClashGate 1.56 convention:
+   no per-row status pills; state lives in header counts + protocol tag border flow) */
+@property --sg-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes sg-border-flow {
+  to {
+    --sg-angle: 360deg;
+  }
+}
+
+.sg-proto-tag {
+  --sg-st: var(--sg-live);
+  --sg-flow-dur: 6s;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sg-text);
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--sg-surface), var(--sg-surface)) padding-box,
+    conic-gradient(
+      from var(--sg-angle),
+      color-mix(in srgb, var(--sg-st) 16%, transparent) 0deg,
+      var(--sg-st) 90deg,
+      color-mix(in srgb, var(--sg-st) 16%, transparent) 180deg,
+      color-mix(in srgb, var(--sg-st) 28%, transparent) 360deg
+    ) border-box;
+  animation: sg-border-flow var(--sg-flow-dur) linear infinite;
+}
+
+.sg-proto-tag.is-live {
+  --sg-st: var(--sg-live);
+  --sg-flow-dur: 6s;
+}
+
+.sg-proto-tag.is-pending {
+  --sg-st: var(--sg-warn);
+  --sg-flow-dur: 2.4s;
+}
+
+.sg-proto-tag.is-down {
+  --sg-st: var(--sg-danger);
+  --sg-flow-dur: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-live-dot.is-ok::after {
+    display: none;
+  }
+  .sg-proto-tag {
+    animation: none;
+    background: var(--sg-surface);
+    border-color: var(--sg-st);
+  }
+}
+
+.sg-wrap {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}

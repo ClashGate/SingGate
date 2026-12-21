@@ -1,0 +1,464 @@
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+const (
+	ACMEStagingURL = "https://acme-staging-v02.api.letsencrypt.org/directory"
+	ACMETag        = "acme"
+)
+
+// ResolveListenAddr chooses the sing-box inbound listen address.
+// Uses explicit Settings.ListenAddr if set, "::" on IPv6 hosts or when IPv6 dual-stack is supported, else "0.0.0.0".
+func ResolveListenAddr(settings Settings) string {
+	if settings.ListenAddr != "" {
+		return settings.ListenAddr
+	}
+	if strings.Contains(settings.ServerIP, ":") || strings.Contains(settings.Domain, ":") {
+		return "::"
+	}
+	if SupportsIPv6Bind() {
+		return "::"
+	}
+	return "0.0.0.0"
+}
+
+// CompileServerConfig compiles State (using the supplied inbound list) into a sing-box 1.14 JSON config.
+func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound) ([]byte, error) {
+	listenAddr := ResolveListenAddr(settings)
+
+	cfg := map[string]any{
+		"log": map[string]any{
+			"level":     "warn",
+			"timestamp": true,
+		},
+		"dns": map[string]any{
+			"servers": []map[string]any{
+				{
+					"tag":  "local",
+					"type": "local",
+				},
+			},
+			"final": "local",
+		},
+	}
+
+	if settings.CertMode != CertModeManual {
+		domains := acmeDomains(settings)
+		acmeProvider := map[string]any{
+			"type":                "acme",
+			"tag":                 ACMETag,
+			"domain":              domains,
+			"data_directory":      p.ACMEDir,
+			"default_server_name": BaseDomain(settings),
+			"provider":            acmeProviderURL(settings),
+			"key_type":            "p384",
+		}
+		if settings.Email != "" {
+			acmeProvider["email"] = settings.Email
+		}
+		switch settings.CertMode {
+		case CertModeDNS:
+			acmeProvider["dns01_challenge"] = map[string]any{
+				"provider":  "cloudflare",
+				"api_token": settings.CFToken,
+			}
+		default: // ip or port (HTTP-01 on port 80; port 443 is not ours)
+			acmeProvider["disable_tls_alpn_challenge"] = true
+		}
+		cfg["certificate_providers"] = []map[string]any{acmeProvider}
+	}
+
+	compiledInbounds := make([]map[string]any, 0, len(inbounds))
+	for _, inb := range inbounds {
+		tlsObj := buildServerTLS(p, settings, inb.Kind)
+		switch inb.Kind {
+		case ProtoHysteria2:
+			entry := map[string]any{
+				"type":                    "hysteria2",
+				"tag":                     inb.Name,
+				"listen":                  listenAddr,
+				"listen_port":             inb.Port,
+				"ignore_client_bandwidth": false,
+				"users": []map[string]any{
+					{
+						"name":     "user",
+						"password": inb.Password,
+					},
+				},
+				"tls": tlsObj,
+			}
+			if inb.Obfs != "" && inb.ObfsPassword != "" {
+				entry["obfs"] = map[string]any{
+					"type":     inb.Obfs,
+					"password": inb.ObfsPassword,
+				}
+			}
+			compiledInbounds = append(compiledInbounds, entry)
+
+		case ProtoTUIC:
+			cc := inb.CongestionControl
+			if cc == "" {
+				cc = "bbr"
+			}
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":               "tuic",
+				"tag":                inb.Name,
+				"listen":             listenAddr,
+				"listen_port":        inb.Port,
+				"congestion_control": cc,
+				"zero_rtt_handshake": false,
+				"users": []map[string]any{
+					{
+						"name":     "user",
+						"uuid":     inb.UUID,
+						"password": inb.Password,
+					},
+				},
+				"tls": tlsObj,
+			})
+
+		case ProtoAnyTLS:
+			entry := map[string]any{
+				"type":        "anytls",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"users": []map[string]any{
+					{
+						"name":     "user",
+						"password": inb.Password,
+					},
+				},
+				"tls": tlsObj,
+			}
+			if len(inb.PaddingScheme) > 0 {
+				entry["padding_scheme"] = inb.PaddingScheme
+			}
+			compiledInbounds = append(compiledInbounds, entry)
+
+		case ProtoNaive:
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":                    "naive",
+				"tag":                     inb.Name,
+				"listen":                  listenAddr,
+				"listen_port":             inb.Port,
+				"quic_congestion_control": "bbr",
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+				"tls": tlsObj,
+			})
+
+		case ProtoSnell:
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":        "snell",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"version":     6,
+				"psk":         inb.PSK,
+				"mode":        "default",
+			})
+
+		case ProtoShadowTLS:
+			sni := inb.SNI
+			if sni == "" {
+				sni = ShadowTLSSNIPool[0]
+			}
+			innerTag := inb.Name + "-ss-in"
+			compiledInbounds = append(compiledInbounds,
+				map[string]any{
+					"type":        "shadowtls",
+					"tag":         inb.Name,
+					"listen":      listenAddr,
+					"listen_port": inb.Port,
+					"version":     3,
+					"users": []map[string]any{
+						{
+							"name":     "user",
+							"password": inb.Password,
+						},
+					},
+					"handshake": map[string]any{
+						"server":      sni,
+						"server_port": 443,
+					},
+					"strict_mode": true,
+					"detour":      innerTag,
+				},
+				map[string]any{
+					"type":     "shadowsocks",
+					"tag":      innerTag,
+					"listen":   "127.0.0.1",
+					"method":   "aes-256-gcm",
+					"password": inb.InnerPassword,
+				},
+			)
+
+		case ProtoVMessWS:
+			wsPath := inb.WSPath
+			if wsPath == "" {
+				wsPath = "/"
+			}
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":        "vmess",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"users": []map[string]any{
+					{
+						"name":    "user",
+						"uuid":    inb.UUID,
+						"alterId": 0,
+					},
+				},
+				"tls": tlsObj,
+				"transport": map[string]any{
+					"type": "ws",
+					"path": wsPath,
+				},
+			})
+
+		case ProtoMixed:
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":        "mixed",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+			})
+		}
+	}
+
+	cfg["inbounds"] = compiledInbounds
+	cfg["outbounds"] = []map[string]any{
+		{
+			"type": "direct",
+			"tag":  "direct",
+		},
+	}
+	cfg["route"] = map[string]any{
+		"default_domain_resolver": "local",
+		"final":                   "direct",
+	}
+
+	if settings.ClashAPIPort > 0 && settings.ClashAPISecret != "" {
+		cfg["experimental"] = map[string]any{
+			"clash_api": map[string]any{
+				"external_controller": fmt.Sprintf("127.0.0.1:%d", settings.ClashAPIPort),
+				"secret":              settings.ClashAPISecret,
+			},
+		}
+	}
+
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(raw, '\n'), nil
+}
+
+func acmeDomains(settings Settings) []string {
+	d := strings.TrimSpace(settings.Domain)
+	if d == "" {
+		d = strings.TrimSpace(settings.ServerIP)
+	}
+	if strings.HasPrefix(d, "*.") {
+		base := strings.TrimPrefix(d, "*.")
+		return []string{d, base}
+	}
+	return []string{d}
+}
+
+func acmeProviderURL(settings Settings) string {
+	if settings.ACMEServer != "" {
+		return settings.ACMEServer
+	}
+	if settings.TLSEnv == TLSStaging {
+		return ACMEStagingURL
+	}
+	return "letsencrypt"
+}
+
+func buildServerTLS(p Paths, settings Settings, kind ProtocolKind) map[string]any {
+	tlsObj := map[string]any{
+		"enabled": true,
+	}
+	if kind == ProtoHysteria2 || kind == ProtoTUIC {
+		tlsObj["alpn"] = []string{"h3"}
+	}
+	if settings.CertMode == CertModeManual {
+		tlsObj["certificate_path"] = p.ManualCertPath()
+		tlsObj["key_path"] = p.ManualKeyPath()
+	} else {
+		tlsObj["certificate_provider"] = ACMETag
+	}
+	return tlsObj
+}
+
+// CompileClientSingboxConfig generates a clean sing-box 1.14 native client config (singbox.json)
+// from the LIVE inbound list only (never from draft inbounds).
+func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]byte, error) {
+	nodeTags := make([]string, 0, len(liveInbounds))
+	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds))
+
+	for _, inb := range liveInbounds {
+		outs := BuildClientOutbounds(inb, settings)
+		if len(outs) == 0 {
+			continue
+		}
+		nodeTags = append(nodeTags, inb.Name)
+		nodeOutbounds = append(nodeOutbounds, outs...)
+	}
+
+	outbounds := make([]map[string]any, 0, len(nodeOutbounds)+3)
+	if len(nodeTags) > 0 {
+		selectorChoices := make([]string, 0, len(nodeTags)+2)
+		selectorChoices = append(selectorChoices, "auto")
+		selectorChoices = append(selectorChoices, nodeTags...)
+		selectorChoices = append(selectorChoices, "direct")
+
+		outbounds = append(outbounds,
+			map[string]any{
+				"type":      "selector",
+				"tag":       "proxy",
+				"outbounds": selectorChoices,
+				"default":   "auto",
+			},
+			map[string]any{
+				"type":      "urltest",
+				"tag":       "auto",
+				"outbounds": nodeTags,
+				"url":       "https://www.gstatic.com/generate_204",
+				"interval":  "3m",
+				"tolerance": 50,
+			},
+		)
+		outbounds = append(outbounds, nodeOutbounds...)
+	} else {
+		outbounds = append(outbounds, map[string]any{
+			"type":      "selector",
+			"tag":       "proxy",
+			"outbounds": []string{"direct"},
+			"default":   "direct",
+		})
+	}
+	outbounds = append(outbounds, map[string]any{
+		"type": "direct",
+		"tag":  "direct",
+	})
+
+	remoteDNS := map[string]any{
+		"tag":    "remote-dns",
+		"type":   "https",
+		"server": "1.1.1.1",
+	}
+	if len(nodeTags) > 0 {
+		remoteDNS["detour"] = "proxy"
+	}
+
+	ruleSetDetour := "direct"
+	if len(nodeTags) > 0 {
+		ruleSetDetour = "proxy"
+	}
+
+	cfg := map[string]any{
+		"log": map[string]any{
+			"level":     "warn",
+			"timestamp": true,
+		},
+		"dns": map[string]any{
+			"servers": []map[string]any{
+				{
+					"tag":  "local",
+					"type": "local",
+				},
+				{
+					"tag":    "direct-dns",
+					"type":   "https",
+					"server": "223.5.5.5",
+				},
+				remoteDNS,
+			},
+			"rules": []map[string]any{
+				{
+					"rule_set": "geosite-cn",
+					"server":   "direct-dns",
+				},
+			},
+			"final": "remote-dns",
+		},
+		"inbounds": []map[string]any{
+			{
+				"type":         "tun",
+				"tag":          "tun-in",
+				"address":      []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
+				"auto_route":   true,
+				"strict_route": true,
+			},
+			{
+				"type":        "mixed",
+				"tag":         "mixed-in",
+				"listen":      "127.0.0.1",
+				"listen_port": 7890,
+			},
+		},
+		"outbounds": outbounds,
+		"route": map[string]any{
+			"default_domain_resolver": "local",
+			"auto_detect_interface":   true,
+			"rules": []map[string]any{
+				{
+					"action": "sniff",
+				},
+				{
+					"protocol": "dns",
+					"action":   "hijack-dns",
+				},
+				{
+					"ip_is_private": true,
+					"outbound":      "direct",
+				},
+				{
+					"rule_set": []string{"geosite-cn", "geoip-cn"},
+					"outbound": "direct",
+				},
+			},
+			"rule_set": []map[string]any{
+				{
+					"tag":             "geosite-cn",
+					"type":            "remote",
+					"format":          "binary",
+					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
+					"download_detour": ruleSetDetour,
+				},
+				{
+					"tag":             "geoip-cn",
+					"type":            "remote",
+					"format":          "binary",
+					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+					"download_detour": ruleSetDetour,
+				},
+			},
+			"final": "proxy",
+		},
+	}
+
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(raw, '\n'), nil
+}
