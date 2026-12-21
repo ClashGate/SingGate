@@ -252,6 +252,10 @@ export function SettingsPage({
       </section>
 
       {/* About */}
+      <section className="sg-card p-5 sm:p-6 flex items-center justify-between" aria-disabled="true">
+        <h3 className="font-semibold">{t('备份与恢复')}</h3>
+        <span className="text-sm opacity-70">{t('施工中')}</span>
+      </section>
       <section className="sg-card flex min-h-[100px]">
         <button
           type="button"

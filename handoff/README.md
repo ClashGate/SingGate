@@ -397,3 +397,7 @@ Closing verification passed frontend parity (294 UI keys and 84 codes), TypeScri
 ### Pre-0.07 checkpoint
 
 Supersedes the 0.06 editor workflow above. POST /api/custom accepts read and restore only. Applying a document is rejected even with a current revision. Preserve the original draft guards, CSRF, validation and rollback. Focused tests cover disabled activation, disabled edits on a seeded legacy installation and restoration. Backup drafts are outside this source checkpoint.
+
+### Inactive backup checkpoint
+
+The portable gzip JSON format and synthetic tests are retained as internal groundwork only. No backup or restore handlers are registered, even for signed-in administrators. Settings shows Under construction. Custom mode carries the same label with legacy exit retained. Neither is part of functional 0.07 cluster administration. The earlier decision to leave backup drafts untracked is superseded.

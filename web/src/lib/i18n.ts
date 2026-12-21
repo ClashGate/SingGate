@@ -51,6 +51,8 @@ export const EN_UI: Record<string, string> = {
   '自定义模式已启用，默认配置已锁定。': 'Custom mode is active. Default settings are locked.',
   '管理自定义配置': 'Manage custom configuration',
   '自定义服务端已停用。现有配置保持运行，退出后无法重新启用。': 'Custom mode is disabled. Existing configurations keep running. Once you exit, you cannot re-enable it.',
+  '施工中': 'Under construction',
+  '备份与恢复': 'Backup and restore',
   // Brand & Nav
   '简单安全的 sing-box 服务端': 'Simple, secure sing-box server',
   '采用 sing-box 核心，简单安全。': 'Powered by sing-box. Simple and secure.',

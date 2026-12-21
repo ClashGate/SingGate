@@ -51,7 +51,7 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
         <h2 className="text-lg font-bold">{t('自定义服务端')}</h2>
         <strong className="text-sm">{state.custom_active ? t('自定义模式') : t('默认模式')}</strong>
       </div>
-      <p className="text-sm">{t('自定义服务端已停用。现有配置保持运行，退出后无法重新启用。')}</p>
+      <p className="text-sm">{t('施工中')} · {t('自定义服务端已停用。现有配置保持运行，退出后无法重新启用。')}</p>
       {error && <p role="alert" className="text-sm font-semibold">{tCode(error)}</p>}
       {confirm ? (
         <div className="flex flex-wrap items-center gap-3">
