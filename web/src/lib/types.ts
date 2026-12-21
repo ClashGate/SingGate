@@ -115,6 +115,7 @@ export interface RouteGroup { name: string; members: string[]; matches: string[]
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   routing: Routing
+  client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]
   sources: Array<{ id: string; name: string; remote: boolean; tags: string[] }>
   version: string

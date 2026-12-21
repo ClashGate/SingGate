@@ -208,6 +208,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/inbounds", s.requireAuth(true, s.handleAddInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/delete", s.requireAuth(true, s.handleDeleteInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/reset", s.requireAuth(true, s.handleResetInbound))
+	s.mux.HandleFunc("POST /api/client-routing", s.requireAuth(true, s.handleRouting))
 	s.mux.HandleFunc("POST /api/routing", s.requireAuth(true, s.handleRouting))
 	s.mux.HandleFunc("POST /api/apply", s.requireAuth(true, s.handleApply))
 	s.mux.HandleFunc("POST /api/discard", s.requireAuth(true, s.handleDiscard))

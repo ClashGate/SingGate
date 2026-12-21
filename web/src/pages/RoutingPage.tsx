@@ -8,9 +8,29 @@ interface Props {
   ingest: (next: ClientState) => void
 }
 
-export function RoutingPage({ state, t, ingest }: Props) {
-  const targets = state.route_targets
-  const policy = state.routing
+export function RoutingPage(props: Props) {
+  const { t, state } = props
+  const [client, setClient] = useState(false)
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        {[false, true].map(mode => (
+          <button key={String(mode)} aria-pressed={client === mode} onClick={() => setClient(mode)}
+            className={client === mode ? 'sg-btn-primary' : 'sg-btn-secondary'}>
+            {mode ? t('客户端分流') : t('服务端分流')}
+          </button>
+        ))}
+      </div>
+      <div hidden={client}><Editor key={JSON.stringify(state.routing)} {...props} client={false} /></div>
+      <div hidden={!client}><Editor key={JSON.stringify(state.client_routing)} {...props} client /></div>
+    </div>
+  )
+}
+
+function Editor({ state, t, ingest, client }: Props & { client: boolean }) {
+  const targets = client ? ['proxy', 'direct'] : state.route_targets
+  const policy = client ? state.client_routing : state.routing
+  const [disableRegional, setDisableRegional] = useState(state.client_routing.disable_regional ?? false)
   const [groups, setGroups] = useState(policy.groups ?? [])
   const [fallback, setFallback] = useState(policy.final ?? '')
   const [busy, setBusy] = useState(false)
@@ -37,8 +57,9 @@ export function RoutingPage({ state, t, ingest }: Props) {
           ...g, name: g.name.trim(), matches: g.matches.map(m => m.trim()).filter(Boolean),
         })),
         final: fallback.trim(),
+        ...(client ? { disable_regional: disableRegional } : {}),
       }
-      const res = await postApi('/api/routing', body, state.csrf)
+      const res = await postApi(client ? '/api/client-routing' : '/api/routing', body, state.csrf)
       if (!res.ok || !res.state) setError(true)
       else ingest(res.state)
     } catch {
@@ -51,7 +72,14 @@ export function RoutingPage({ state, t, ingest }: Props) {
   return (
     <fieldset disabled={busy} className="space-y-4 min-w-0">
       <section className="sg-card p-5 space-y-2">
-        <h2 className="text-lg font-bold">{t('服务端分流')}</h2>
+        <h2 className="text-lg font-bold">{client ? t('客户端分流') : t('服务端分流')}</h2>
+        {client && <>
+          <p className="text-sm">{t('仅影响订阅。私有地址始终直连，自定义规则优先于内置区域规则。应用后请更新订阅。')}</p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!disableRegional} onChange={e => setDisableRegional(!e.target.checked)} />
+            {t('使用内置中国大陆直连及 DNS 规则')}
+          </label>
+        </>}
         <p className="text-sm">{t('从上到下首次匹配生效。勾选出站，首选项为组默认值。保存草稿后再应用配置。')}</p>
         <p className="text-sm opacity-80">{t('每行一个域名后缀、精确域名或 IP 网段。例如 example.org、=app.example.org、192.0.2.0/24。')}</p>
       </section>
@@ -93,12 +121,12 @@ export function RoutingPage({ state, t, ingest }: Props) {
           onClick={() => setGroups([...groups, { name: '', members: [], matches: [] }])}>{t('添加策略组')}</button>
         <label className="flex gap-2 items-center text-sm min-w-0">{t('未匹配流量')}
           <select className="sg-input p-2 min-w-0" value={fallback} onChange={e => setFallback(e.target.value)}>
-            <option value="">{t('默认直连')}</option>
+            <option value="">{client ? t('默认使用 proxy') : t('默认直连')}</option>
             {[...targets, ...groups.map(g => g.name).filter(Boolean)].map((m, i) => <option key={i}>{m}</option>)}
           </select>
         </label>
         <button className="sg-btn-primary" onClick={save}>{t('保存分流草稿')}</button>
-        <button className="sg-btn-secondary" onClick={() => { setGroups([]); setFallback('') }}>{t('恢复默认分流')}</button>
+        <button className="sg-btn-secondary" onClick={() => { setGroups([]); setFallback(''); setDisableRegional(false) }}>{t('恢复默认分流')}</button>
         {error && <p role="alert">{t('保存失败，请检查组名、出站和匹配规则。')}</p>}
       </section>
     </fieldset>

@@ -92,3 +92,69 @@ func TestServerRouting(t *testing.T) {
 		t.Fatal("discard did not restore routing")
 	}
 }
+
+func TestClientRouting(t *testing.T) {
+	const path = "/api/client-routing"
+	s, p, post, token := routingFixture(t, path)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Inbounds = []config.Inbound{{Kind: config.ProtoMixed, ID: "local", Name: "office", Port: 1080, Username: config.TokenHex(8), Password: config.TokenHex(12)}}
+	st.Live = config.CloneInbounds(st.Inbounds)
+	if err = config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	sub := func() []byte {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/sub/"+token+"/singbox.json", nil))
+		if w.Code != 200 {
+			t.Fatal("subscription failed")
+		}
+		return w.Body.Bytes()
+	}
+	original := sub()
+	if !bytes.Contains(original, []byte("geosite-cn")) {
+		t.Fatal("default regional policy missing")
+	}
+	post(path, `{"groups":[{"name":"office","members":["direct","proxy"],"matches":["example.org"]}],"disable_regional":true,"final":"office"}`, 200)
+	if !bytes.Equal(original, sub()) {
+		t.Fatal("draft leaked")
+	}
+	s.ops.ReloadCore = func(config.Paths, []int) (string, error) { t.Fatal("client edit reloaded core"); return "", nil }
+	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("fixture failure") }
+	post("/api/apply", "{}", 400)
+	if !bytes.Equal(original, sub()) {
+		t.Fatal("validation failure changed subscription")
+	}
+	var candidate []byte
+	s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
+		candidate, err = os.ReadFile(file)
+		if err != nil || bytes.Contains(candidate, []byte("https://raw.githubusercontent.com")) {
+			t.Fatal("unexpected candidate")
+		}
+		if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
+			paths.CoreBin = core
+			if _, e := config.ValidateConfigFile(paths, file); e != nil {
+				t.Fatal("client core check failed", e)
+			}
+			t.Log("sing-box check passed for client")
+		}
+		return "", nil
+	}
+	post("/api/apply", "{}", 200)
+	live := sub()
+	backup, err := os.ReadFile(p.ClientDir + "/singbox.json")
+	if err != nil || !bytes.Equal(candidate, live) || !bytes.Equal(backup, live) || !bytes.Contains(live, []byte("client:office")) || bytes.Contains(live, []byte("geosite-cn")) {
+		t.Fatal("wrong live client policy")
+	}
+	post(path, "{}", 200)
+	post("/api/discard", "{}", 200)
+	if !bytes.Equal(live, sub()) {
+		t.Fatal("discard changed subscription")
+	}
+	st, err = config.LoadState(p)
+	if err != nil || len(config.ComputePending(st)) > 0 || len(st.LiveRouting.Groups) > 0 {
+		t.Fatal("server or draft changed")
+	}
+}

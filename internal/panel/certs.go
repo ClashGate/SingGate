@@ -852,7 +852,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	if clientRaw, err := config.CompileClientSingboxConfig(cur.Settings, cur.Live); err == nil {
+	if clientRaw, err := config.CompileRoutedClient(cur.Settings, cur.Live, cur.LiveClientRouting); err == nil {
 		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
 	}

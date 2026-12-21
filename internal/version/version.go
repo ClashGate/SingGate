@@ -6,10 +6,10 @@ import (
 )
 
 // Compared as integer segments (0.01 < 0.02 < ... < 0.09 < 0.10): never write 0.1 or 0.2.
-// Next version: 0.05.
+// Next version: 0.06.
 const (
-	Version           = "0.04"
-	BuildTag          = "20261221-v0.04"
+	Version           = "0.05"
+	BuildTag          = "20261221-v0.05"
 	RepoOwner         = "ClashGate"
 	RepoName          = "SingGate"
 	RepoSlug          = RepoOwner + "/" + RepoName

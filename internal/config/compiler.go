@@ -330,6 +330,9 @@ func buildServerTLS(p Paths, settings Settings, kind ProtocolKind) map[string]an
 // CompileClientSingboxConfig generates a clean sing-box 1.14 native client config (singbox.json)
 // from the LIVE inbound list only (never from draft inbounds).
 func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]byte, error) {
+	return CompileRoutedClient(settings, liveInbounds, ClientRouting{})
+}
+func CompileRoutedClient(settings Settings, liveInbounds []Inbound, policy ClientRouting) ([]byte, error) {
 	nodeTags := make([]string, 0, len(liveInbounds))
 	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds))
 
@@ -475,6 +478,34 @@ func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]by
 		},
 	}
 
+	if policy.Configured() {
+		plan, final, err := policy.compileClient()
+		if err != nil {
+			return nil, err
+		}
+		cfg["outbounds"] = append(outbounds, plan.selectors...)
+		route := cfg["route"].(map[string]any)
+		rules := route["rules"].([]map[string]any)
+		sets := route["rule_set"].([]map[string]any)
+		// Preserve sniff, DNS handling and private-address direct routing.
+		custom := append(rules[:3:3], plan.rules...)
+		if policy.DisableRegional {
+			delete(cfg["dns"].(map[string]any), "rules")
+			sets = nil
+		} else {
+			custom = append(custom, rules[3:]...)
+		}
+		route["rules"] = custom
+		sets = append(sets, plan.sets...)
+		if len(sets) == 0 {
+			delete(route, "rule_set")
+		} else {
+			route["rule_set"] = sets
+		}
+		if final != "" {
+			route["final"] = final
+		}
+	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return nil, err

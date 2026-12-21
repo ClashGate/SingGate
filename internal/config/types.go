@@ -75,15 +75,17 @@ type Inbound struct {
 // State is the authoritative state stored in state.json.
 // Inbounds is the draft; Live is the currently running baseline served to clients.
 type State struct {
-	Routing         Routing   `json:"routing"`
-	LiveRouting     Routing   `json:"live_routing"`
-	Sources         []Source  `json:"sources,omitempty"`
-	LiveSources     []Source  `json:"live_sources,omitempty"`
-	SchemaVersion   int       `json:"schema_version"`
-	Settings        Settings  `json:"settings"`
-	Inbounds        []Inbound `json:"inbounds"`
-	Live            []Inbound `json:"live"`
-	PendingSubToken string    `json:"pending_sub_token,omitempty"`
+	ClientRouting     ClientRouting `json:"client_routing"`
+	LiveClientRouting ClientRouting `json:"live_client_routing"`
+	Routing           Routing       `json:"routing"`
+	LiveRouting       Routing       `json:"live_routing"`
+	Sources           []Source      `json:"sources,omitempty"`
+	LiveSources       []Source      `json:"live_sources,omitempty"`
+	SchemaVersion     int           `json:"schema_version"`
+	Settings          Settings      `json:"settings"`
+	Inbounds          []Inbound     `json:"inbounds"`
+	Live              []Inbound     `json:"live"`
+	PendingSubToken   string        `json:"pending_sub_token,omitempty"`
 }
 
 // PanelAuth is stored in panel.json (0600).

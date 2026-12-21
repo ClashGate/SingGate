@@ -2,13 +2,14 @@ package panel
 
 import (
 	"encoding/json"
-	"github.com/ClashGate/SingGate/internal/config"
 	"io"
 	"net/http"
+
+	"github.com/ClashGate/SingGate/internal/config"
 )
 
 func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	var policy *config.Routing
+	var policy *config.ClientRouting
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 	d.DisallowUnknownFields()
 	if d.Decode(&policy) != nil || policy == nil || d.Decode(new(any)) != io.EOF {
@@ -18,9 +19,17 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
 	if err == nil {
-		err = policy.Validate(config.ServerTargets(st.Sources))
+		if r.URL.Path == "/api/client-routing" {
+			err = policy.ValidateClient()
+			st.ClientRouting = policy.Clone()
+		} else {
+			err = policy.Validate(config.ServerTargets(st.Sources))
+			if policy.DisableRegional {
+				err = config.ErrRouting
+			}
+			st.Routing = policy.Routing.Clone()
+		}
 		if err == nil {
-			st.Routing = policy.Clone()
 			err = config.SaveState(s.paths, st)
 		}
 	}

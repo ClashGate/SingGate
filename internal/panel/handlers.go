@@ -16,6 +16,7 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
+	ClientRouting    config.ClientRouting `json:"client_routing"`
 	Routing          config.Routing       `json:"routing"`
 	Targets          []string             `json:"route_targets"`
 	Version          string               `json:"version"`
@@ -211,7 +212,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	return ClientState{
-		Routing: st.Routing, Targets: config.ServerTargets(st.Sources),
+		ClientRouting: st.ClientRouting,
+		Routing:       st.Routing, Targets: config.ServerTargets(st.Sources),
 		Version:     version.Version,
 		CoreVersion: coreSt.Version,
 		CSRF:        csrf,
@@ -297,7 +299,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Draft isolation: subscriptions ALWAYS compile from st.Live only.
-	body, err := config.CompileClientSingboxConfig(st.Settings, st.Live)
+	body, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -585,6 +587,36 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 		return
 	}
 
+	clientRaw, err := config.CompileRoutedClient(st.Settings, st.Inbounds, st.ClientRouting)
+	if err == nil && (st.ClientRouting.Configured() || st.LiveClientRouting.Configured()) {
+		// Check privately before changing either live snapshot. Do not return
+		// validator output, which may include subscription credentials.
+		candidate := s.paths.ConfigJSON + ".client-check"
+		if err = config.AtomicWrite(candidate, clientRaw, 0600); err == nil {
+			_, err = s.ops.ValidateConfig(s.paths, candidate)
+			_ = os.Remove(candidate)
+		}
+	}
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, "", sess.CSRF)
+		return
+	}
+	pending := config.ComputePending(st)
+	if len(pending) == 1 && pending[0].Op == "client-routing" {
+		st.LiveClientRouting = st.ClientRouting.Clone()
+		err = config.SaveState(s.paths, st)
+		if err == nil {
+			s.saveClientCopy(clientRaw)
+		}
+		s.stateMu.Unlock()
+		if err != nil {
+			s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
+			return
+		}
+		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
+		return
+	}
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing)
 	if err != nil {
 		s.stateMu.Unlock()
@@ -648,17 +680,14 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, s
 	st.Live = config.CloneInbounds(st.Inbounds)
 	st.LiveSources = st.Sources
 	st.LiveRouting = st.Routing.Clone()
+	st.LiveClientRouting = st.ClientRouting.Clone()
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
 
-	// Save local client config backup under /etc/singgate/client/singbox.json.
-	if clientRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
-		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
-		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
-	}
+	s.saveClientCopy(clientRaw)
 	s.stateMu.Unlock()
 
 	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
@@ -677,6 +706,7 @@ func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request, _ string,
 	st.Inbounds = config.CloneInbounds(st.Live)
 	st.Sources = st.LiveSources
 	st.Routing = st.LiveRouting.Clone()
+	st.ClientRouting = st.LiveClientRouting.Clone()
 	st.PendingSubToken = ""
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
@@ -770,4 +800,9 @@ func maskSecrets(raw string, settings config.Settings) string {
 		out = out[len(out)-1200:]
 	}
 	return fmt.Sprint(out)
+}
+
+func (s *Server) saveClientCopy(raw []byte) {
+	_ = os.MkdirAll(s.paths.ClientDir, 0700)
+	_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), raw, 0600)
 }

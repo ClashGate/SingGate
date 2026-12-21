@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.04-111318)
+![Version](https://img.shields.io/badge/version-v0.05-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [中文](README.md)
@@ -13,9 +13,10 @@ A one-click **sing-box** proxy server and HTTPS web panel for beginners.
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## Features (v0.04)
+## Features (v0.05)
 
-- **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Default routing stays direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).
+- **Routing** — Build ordered server and subscription groups from domain suffixes, exact domains and IP prefixes. Choose preferred outbounds and a fallback, then save and apply. Client-only edits take effect on subscription refresh without a server reload.
+- **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Server routing defaults to direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).
 - **HTTPS certificate management**: powered by sing-box native ACME (`certificate_providers`), supporting IP certificates (default), port HTTP-01, Cloudflare DNS-01, and manual certificates; switch modes, change domains/IPs, update Cloudflare API Tokens without re-issuance, and inspect failure reasons directly in the panel.
 - **Protocols**: Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + WS (CDN-capable), and Mixed (HTTP / SOCKS5); fresh installs create 1 Hysteria2 node by default.
 - **Draft -> Apply**: edits are staged as drafts and applied atomically after `sing-box check`; unapplied credentials never leak to subscriptions.

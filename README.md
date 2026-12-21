@@ -1,6 +1,6 @@
 # SingGate
 
-![Version](https://img.shields.io/badge/version-v0.04-111318)
+![Version](https://img.shields.io/badge/version-v0.05-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -13,8 +13,9 @@
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-## 当前功能（v0.04）
+## 当前功能（v0.05）
 
+- **分流**：为服务端和客户端分别设置有序策略组，支持域名后缀、精确域名及 IP 网段，选择首选出站和未匹配流量的去向。仅修改客户端分流时无需重载服务端，应用后请刷新订阅。
 - **服务端出站与节点转换**：支持粘贴原生 JSON、基础分享链接、读取文件或添加公网 HTTPS 订阅。手动刷新后可检查草稿再应用，默认仍为直连。
 - **自动 HTTPS 证书与管理**：基于 sing-box 内置 ACME（`certificate_providers`），支持 IP 证书（默认）、端口模式、Cloudflare DNS API 及手动证书；面板支持在线切换证书模式、更换域名 / IP、仅更新 Cloudflare Token（不重签证书）并展示签发失败原因，管理面板每 30 秒自动热加载证书。
 - **入站协议**：Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + WS（支持 CDN）、Mixed（HTTP / SOCKS5）；首次安装默认生成 1 个 Hysteria2 节点。

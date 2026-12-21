@@ -521,7 +521,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 	}); err != nil {
 		return err
 	}
-	if cliRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
+	if cliRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting); err == nil {
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), cliRaw, 0o600)
 	}
 
@@ -887,7 +887,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if err := config.SavePanelAuth(paths, auth); err != nil {
 		return err
 	}
-	if clientRaw, err := config.CompileClientSingboxConfig(st.Settings, st.Live); err == nil {
+	if clientRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting); err == nil {
 		_ = os.MkdirAll(paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), clientRaw, 0o600)
 	}

@@ -83,7 +83,7 @@ function fmtBytes(b: number): string {
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.04')
+  const [metaVersion, setMetaVersion] = useState('0.05')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -195,7 +195,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.04')
+        setMetaVersion(sess.version || '0.05')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -640,6 +640,7 @@ export function App() {
 
   const formatPendingItem = (item: PendingItem): string => {
     if (item.op === 'routing') return t('服务端分流')
+    if (item.op === 'client-routing') return t('客户端分流')
     if (item.kind === 'outbound') {
       const symbol = item.op === 'add' ? '+' : item.op === 'delete' ? '−' : '↻'
       return symbol + ' ' + t('服务端出站') + ' · ' + item.name
@@ -1274,7 +1275,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'routing' && <RoutingPage key={JSON.stringify(state.routing)} state={state} ingest={ingestState} t={t} />}
+              {activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
               {(activeTab === 'readable' || activeTab === 'outbounds') && (
                 <ExitsPage key={activeTab} converter={activeTab === 'readable'} t={t}
                   state={state} ingest={ingestState} copy={handleCopy} copied={copiedKey === 'converted'} />

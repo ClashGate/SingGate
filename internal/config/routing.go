@@ -117,3 +117,36 @@ func (r Routing) Clone() Routing {
 	}
 	return Routing{Groups: groups, Final: r.Final}
 }
+
+// ClientRouting belongs only to generated subscriptions. Keep the original
+// regional rules and DNS behavior unless the administrator opts out.
+type ClientRouting struct {
+	Routing
+	DisableRegional bool `json:"disable_regional,omitempty"`
+}
+
+func (r ClientRouting) Clone() ClientRouting { r.Routing = r.Routing.Clone(); return r }
+func (r ClientRouting) Configured() bool {
+	return r.DisableRegional || len(r.Groups) > 0 || r.Final != ""
+}
+func (r ClientRouting) ValidateClient() error {
+	_, _, err := r.compileClient()
+	return err
+}
+func (r ClientRouting) compileClient() (compiledRouting, string, error) {
+	targets := []string{"proxy", "direct"}
+	if err := r.Validate(targets); err != nil {
+		return compiledRouting{}, "", err
+	}
+	// Node names cannot contain ':'. Namespace selectors to survive node changes.
+	policy := r.Routing.Clone()
+	for i, g := range policy.Groups {
+		name := "client:" + g.Name
+		if r.Final == g.Name {
+			policy.Final = name
+		}
+		policy.Groups[i].Name = name
+	}
+	c, err := policy.compile(targets)
+	return c, policy.Final, err
+}

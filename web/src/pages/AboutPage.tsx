@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.05',
+    zh: '新增服务端与客户端分流草稿，支持策略组排序、域名与 IP 规则、内联规则集及默认出站。',
+    en: 'Server and client routing drafts with ordered groups, domain and IP matches, inline rule sets and fallback selection.',
+  },
+  {
     v: '0.04',
     zh: '项目更名为 SingGate，新增服务端出站草稿、外部 HTTPS 订阅与手动刷新、节点转换页面。',
     en: 'Renamed to SingGate. Added server outbound drafts, external HTTPS subscriptions with manual refresh, and a node converter.',
