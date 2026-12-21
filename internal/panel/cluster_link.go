@@ -32,6 +32,7 @@ var errMeshKey = errors.New("revoked cluster link")
 type meshMember struct {
 	Instance string `json:"instance"`
 	Name     string `json:"name"`
+	NodeName string `json:"node_name,omitempty"`
 	URL      string `json:"url"`
 	Since    int64  `json:"since"`
 }
@@ -84,7 +85,8 @@ func (s *Server) meshIdentity() (meshMember, error) {
 		name = name[:11]
 	}
 	name = "sg-" + name + "-" + id[:4]
-	return meshMember{Instance: id, URL: addr, Name: name}, nil
+	nodeName, _ := config.LocalClusterNodeName(st.Settings)
+	return meshMember{Instance: id, URL: addr, Name: name, NodeName: nodeName}, nil
 }
 
 func meshID(v string) bool { return len(v) == 32 && validKey(v+v) }
@@ -180,7 +182,7 @@ func (s *Server) meshMembers(skip string) []meshMember {
 	out := []meshMember{}
 	for _, p := range records {
 		if p.Instance != "" && p.Instance != skip {
-			out = append(out, meshMember{Instance: p.Instance, Name: strings.TrimSuffix(clusterTagForOrigin(p.Origin), "|Cluster"), URL: p.Origin, Since: p.Since})
+			out = append(out, meshMember{Instance: p.Instance, Name: strings.TrimSuffix(clusterTagForOrigin(p.Origin), "|Cluster"), NodeName: p.NodeName, URL: p.Origin, Since: p.Since})
 		}
 	}
 	return out
@@ -364,7 +366,7 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 	if err != nil {
 		return empty, err
 	}
-	p := peerRecord{Origin: origin, Outgoing: config.TokenHex(32), Instance: remote.Instance, Product: remote.Product, Since: time.Now().Unix(), LocalRelay: config.TokenHex(32), ShareInventory: true}
+	p := peerRecord{Origin: origin, Outgoing: config.TokenHex(32), Instance: remote.Instance, Product: remote.Product, NodeName: remote.NodeName, Since: time.Now().Unix(), LocalRelay: config.TokenHex(32), ShareInventory: true}
 	p.IncomingHash = digestKey(p.Outgoing)
 	form := meshFields(id, p)
 	form.Set("transport", "anytls")
@@ -712,7 +714,7 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 			fail(409, "custom_mode")
 			return
 		}
-		p := peerRecord{Origin: origin, IncomingHash: digestKey(key), Outgoing: key, Instance: instance, Product: remote.Product, Since: now.Unix(), LocalRelay: config.TokenHex(32), Relay: relay, Version: remote.Version, Last: now.Unix(), ShareInventory: true}
+		p := peerRecord{Origin: origin, IncomingHash: digestKey(key), Outgoing: key, Instance: instance, Product: remote.Product, NodeName: remote.NodeName, Since: now.Unix(), LocalRelay: config.TokenHex(32), Relay: relay, Version: remote.Version, Last: now.Unix(), ShareInventory: true}
 		if err = s.commitMesh(&p, in, nil, false); err != nil {
 			fail(500, "apply_failed")
 			return

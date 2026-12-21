@@ -11,19 +11,20 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.24" src="https://img.shields.io/badge/source-v0.24-1d6fe0" />
+  <img alt="Source: v0.25" src="https://img.shields.io/badge/source-v0.25-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ## What it does
 
 - **One command to a working server**: deploy a sing-box (1.14+) proxy server and HTTPS web panel on a common Linux VPS; the installer prints a ready-to-use subscription URL.
-- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Switch modes or change domains directly in the panel.
+- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Switch modes in one card and reveal the target domain or IP fields only when they need to change.
 - **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
-- **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style rule set; the QR code opens iOS sing-box with the profile name and URL already filled in.
-- **Server routing and fixed client template**: route domains and IP prefixes to server exits in the panel and import common server outbounds and HTTPS subscriptions; client subscriptions always use the lightweight ACL4SSR remote `.srs` template.
-- **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Import compatible nodes or sync configuration within the same project.
+- **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style profile. Common `.srs` files are bundled in SingGate and served from stable local URLs instead of external GitHub links. The QR code opens iOS sing-box with the profile name and URL already filled in.
+- **Server routing and fixed client template**: route domains and IP prefixes to server exits, choose common China-domain, China-IP, ad-blocking, AI and streaming `.srs` sets, or add custom rules; client subscriptions always use the lightweight ACL4SSR local `.srs` template.
+- **Server outbounds**: import common share links, sing-box JSON and HTTPS subscriptions, then copy each imported node as a standard share link. Importable local nodes can also be copied from the Server outbounds page for use on another server. NaiveProxy uses the community-compatible `naive+https://` format.
+- **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Set the local panel name, import compatible nodes, or sync configuration within the same project.
 - **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the official **sing-box-dashboard** runtime dashboard from Home.
 - **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
 
@@ -88,6 +89,8 @@ Everything is under `/etc/singgate/`:
 ## Acknowledgements
 
 - [sing-box](https://github.com/SagerNet/sing-box) — proxy core and built-in ACME
+- [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) — ACL4SSR routing rules and naming
+- [Tower](https://github.com/pengchujin/tower) — converted ACL4SSR sing-box `.srs` rule sets
 - [sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard) — runtime dashboard
 - [React](https://react.dev/) — panel UI
 - [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) — styling

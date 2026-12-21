@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
+import { Spinner } from '../components/Spinner'
 
 type Action =
   | 'grant-inventory'
@@ -26,7 +27,23 @@ interface MemberSnapshot {
   nodes?: ClusterMemberView['nodes']
 }
 
-export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: ClientState) => void; t: (key: string, params?: Record<string, string | number>) => string }) {
+const LOCAL_NODE_NAME_MAX = 15
+const LOCAL_NODE_NAME_BAD = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
+const LOCAL_NODE_NAME_RESERVED = ['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']
+
+export function ClusterPage({
+  state,
+  csrf,
+  t,
+  tCode,
+  ingest,
+}: {
+  state: ClientState
+  csrf: string
+  ingest: (next: ClientState) => void
+  t: (key: string, params?: Record<string, string | number>) => string
+  tCode: (code: string, params?: Record<string, string | number>) => string
+}) {
   const [view, setView] = useState<ClusterView>()
   const [snapshots, setSnapshots] = useState<Record<string, MemberSnapshot>>({})
   const [origin, setOrigin] = useState('')
@@ -39,6 +56,13 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
   const [confirm, setConfirm] = useState<{ action: Action; target: string }>()
   const [addMode, setAddMode] = useState<'deploy' | 'existing'>('deploy')
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
+  const savedNodeName = state.settings.node_name || ''
+  const [nodeNameInput, setNodeNameInput] = useState(savedNodeName)
+  const [nameBusy, setNameBusy] = useState(false)
+
+  useEffect(() => {
+    setNodeNameInput(savedNodeName)
+  }, [savedNodeName])
 
   useEffect(() => {
     let current = true
@@ -141,6 +165,42 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
 
   function copyLink(uri: string) {
     navigator.clipboard?.writeText(uri).then(() => setNotice(t('已复制分享链接'))).catch(() => {})
+  }
+
+  const nodeNameTrimmed = nodeNameInput.trim()
+  const nodeNameError =
+    nodeNameTrimmed === ''
+      ? t('本机名称不能为空')
+      : Array.from(nodeNameTrimmed).length > LOCAL_NODE_NAME_MAX
+        ? t('本机名称最多 {n} 个字符', { n: LOCAL_NODE_NAME_MAX })
+        : LOCAL_NODE_NAME_BAD.test(nodeNameTrimmed)
+          ? t('本机名称不能包含换行、控制字符或不可见字符')
+          : LOCAL_NODE_NAME_RESERVED.includes(nodeNameTrimmed.toUpperCase())
+            ? t('「{name}」是内核保留名称，请换一个', { name: nodeNameTrimmed })
+            : ''
+  const nodeNameUnchanged = !!state.settings.node_name_set && nodeNameTrimmed === savedNodeName
+
+  async function saveNodeName() {
+    if (nameBusy || nodeNameError || nodeNameUnchanged) return
+    setNameBusy(true)
+    setNotice('')
+    setFailed(false)
+    setError('')
+    try {
+      const result = await postApi('/api/settings', { node_name: nodeNameTrimmed }, csrf)
+      if (!result.ok) {
+        setFailed(true)
+        setError(tCode(result.code, result.params))
+        return
+      }
+      await fetchState().then(ingest)
+      setNotice(t('本机名称已保存为「{name}」，其他成员检查后会同步显示。', { name: nodeNameTrimmed }))
+    } catch {
+      setFailed(true)
+      setError(t('本机名称保存失败'))
+    } finally {
+      setNameBusy(false)
+    }
   }
 
   const [sshHost, setSshHost] = useState('')
@@ -499,7 +559,7 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`sg-live-dot ${healthy ? 'is-ok' : status === 'unreachable' ? 'is-bad' : 'is-warn'}`} />
                         <strong className="break-all text-sm font-bold">
-                          {member.origin}
+                          {member.node_name || member.origin}
                         </strong>
                         {member.product === 'clashgate' && (
                           <span
@@ -523,6 +583,7 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
                         )}
                       </div>
                       <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {member.node_name && <><span dir="ltr">{member.origin}</span> · </>}
                         {t('对方版本')} {member.version ?? '—'} · {t('最近成功联系')} {time(member.last)}
                       </p>
                       {member.relay_tag && (
@@ -795,7 +856,7 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
       </section>
 
       {imported.length > 0 && (
-        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0 lg:col-start-1 lg:row-start-2">
+        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0 lg:col-start-1 lg:row-start-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">{t('已导入订阅的成员节点')}</h3>
             <span
@@ -845,6 +906,54 @@ export function ClusterPage({ csrf, t, ingest }: { csrf: string; ingest: (next: 
           </div>
         </section>
       )}
+        <section
+          className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-2"
+          data-cg-card="node-name"
+        >
+          <div>
+            <h2 className="text-base font-bold tracking-tight">{t('本机名称')}</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('其他面板添加本机后会显示这个名称；成员下次检查连接时同步更新。')}
+            </p>
+          </div>
+          <form
+            className="space-y-2"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveNodeName()
+            }}
+          >
+            <div className="flex items-stretch gap-2" data-cg-row="node-name">
+              <input
+                id="node-name"
+                name="node_name"
+                dir="auto"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={t('本机名称')}
+                aria-invalid={nodeNameError ? 'true' : undefined}
+                aria-describedby={nodeNameError ? 'node-name-help' : undefined}
+                className="sg-input flex-1 min-w-0 h-10 px-3 text-sm"
+                value={nodeNameInput}
+                onChange={(event) => setNodeNameInput(event.target.value)}
+              />
+              <button
+                type="submit"
+                disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
+                className="sg-btn-primary h-10 min-w-[5.5rem] px-5 shrink-0"
+              >
+                {nameBusy ? <Spinner size={13} /> : null}
+                {nameBusy ? t('保存中…') : t('保存')}
+              </button>
+            </div>
+            {nodeNameError && (
+              <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
+                {nodeNameError}
+              </div>
+            )}
+          </form>
+        </section>
       </div>
     </fieldset>
   )

@@ -250,6 +250,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/core/task", s.requireAuth(false, s.handleCoreTask))
 
 	// Static assets + SPA fallback
+	s.mux.HandleFunc("GET /rule-sets/{name}", s.handleRuleSet)
 	s.mux.HandleFunc("GET /dashboard", s.handleDashboardRedirect)
 	s.mux.HandleFunc("GET /dashboard/", s.handleDashboardProxy)
 	s.mux.HandleFunc("GET /dashboard-launch", s.requireAuth(false, s.handleDashboardLaunch))

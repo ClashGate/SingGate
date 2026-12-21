@@ -40,15 +40,16 @@ func (s *Server) buildUpdatesView(coreVersion string) UpdatesView {
 // POST /api/settings {auto_update?, mcp_enabled?, custom_server_enabled?}
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
-		AutoUpdate          *bool `json:"auto_update"`
-		MCPEnabled          *bool `json:"mcp_enabled"`
-		CustomServerEnabled *bool `json:"custom_server_enabled"`
+		AutoUpdate          *bool   `json:"auto_update"`
+		MCPEnabled          *bool   `json:"mcp_enabled"`
+		CustomServerEnabled *bool   `json:"custom_server_enabled"`
+		NodeName            *string `json:"node_name"`
 	}
 	if status, code := s.decodeJSONBody(r, &body); status != 0 {
 		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
 		return
 	}
-	if body.AutoUpdate == nil && body.MCPEnabled == nil && body.CustomServerEnabled == nil {
+	if body.AutoUpdate == nil && body.MCPEnabled == nil && body.CustomServerEnabled == nil && body.NodeName == nil {
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
@@ -70,6 +71,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 	}
 	if body.CustomServerEnabled != nil {
 		st.Settings.CustomServerEnabled = *body.CustomServerEnabled
+	}
+	if body.NodeName != nil {
+		name, err := config.ValidateClusterNodeName(*body.NodeName)
+		if err != nil {
+			s.stateMu.Unlock()
+			s.respondMutation(w, r, false, CodeClusterNodeNameInvalid, nil, "", sess.CSRF)
+			return
+		}
+		st.Settings.NodeName = name
 	}
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()

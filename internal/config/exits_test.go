@@ -58,3 +58,60 @@ func TestParseModernExitFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildExitShareURIRoundTrip(t *testing.T) {
+	cases := []string{
+		`{"type":"vless","tag":"vless","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","flow":"xtls-rprx-vision","tls":{"enabled":true,"server_name":"edge.example.org","alpn":["h2","http/1.1"],"utls":{"enabled":true,"fingerprint":"chrome"}},"transport":{"type":"ws","path":"/ws","headers":{"Host":"edge.example.org"}}}`,
+		`{"type":"vmess","tag":"vmess","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","security":"auto","alter_id":0,"tls":{"enabled":true,"server_name":"edge.example.org"},"transport":{"type":"ws","path":"/ws","headers":{"Host":"edge.example.org"}}}`,
+		`{"type":"shadowsocks","tag":"ss","server":"example.org","server_port":8388,"method":"aes-256-gcm","` + fieldPassword + `":"secret"}`,
+		`{"type":"trojan","tag":"trojan","server":"example.org","server_port":443,"` + fieldPassword + `":"secret","tls":{"enabled":true,"server_name":"example.org"}}`,
+		`{"type":"hysteria2","tag":"hy2","server":"example.org","server_port":443,"` + fieldPassword + `":"secret","obfs":{"type":"salamander","` + fieldPassword + `":"obfs"},"tls":{"enabled":true,"server_name":"example.org","alpn":["h3"]}}`,
+		`{"type":"tuic","tag":"tuic","server":"example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555","` + fieldPassword + `":"secret","congestion_control":"bbr","udp_relay_mode":"native","tls":{"enabled":true,"server_name":"example.org"}}`,
+		`{"type":"anytls","tag":"anytls","server":"example.org","server_port":443,"` + fieldPassword + `":"secret","tls":{"enabled":true,"server_name":"example.org","utls":{"enabled":true,"fingerprint":"chrome"}}}`,
+		`{"type":"naive","tag":"naive","server":"example.org","server_port":443,"username":"user","` + fieldPassword + `":"secret","tls":{"enabled":true,"server_name":"example.org"}}`,
+		`{"type":"snell","tag":"snell","server":"example.org","server_port":443,"version":6,"psk":"secret","mode":"default"}`,
+		`{"type":"http","tag":"http","server":"example.org","server_port":8080,"username":"user","` + fieldPassword + `":"secret"}`,
+		`{"type":"http","tag":"http-anon","server":"example.org","server_port":8080}`,
+		`{"type":"socks","tag":"socks","server":"example.org","server_port":1080,"username":"user","` + fieldPassword + `":"secret"}`,
+		`{"type":"socks","tag":"socks-anon","server":"example.org","server_port":1080}`,
+	}
+	for index, raw := range cases {
+		original, err := ParseExits(raw)
+		if err != nil || len(original) != 1 {
+			t.Fatalf("parse original case %d: %v", index, err)
+		}
+		link := BuildExitShareURI(original[0])
+		if link == "" {
+			t.Fatalf("empty share link for %s", original[0].Type)
+		}
+		roundTrip, err := ParseExits(link)
+		if err != nil || len(roundTrip) != 1 {
+			t.Fatalf("parse %s link %q: %v", original[0].Type, link, err)
+		}
+		if roundTrip[0].Type != original[0].Type || roundTrip[0].Tag != original[0].Tag ||
+			roundTrip[0].Server != original[0].Server || roundTrip[0].Port != original[0].Port {
+			t.Fatalf("%s roundtrip changed identity: %+v -> %+v", original[0].Type, original[0], roundTrip[0])
+		}
+	}
+}
+
+func TestLocalInboundShareLinksImportAsExits(t *testing.T) {
+	settings := Settings{Domain: "example.org", ServerIP: "203.0.113.1"}
+	cases := []Inbound{
+		{Kind: ProtoHysteria2, Name: "hy2", Port: 24001, Password: "secret", Obfs: "salamander", ObfsPassword: "obfs"},
+		{Kind: ProtoTUIC, Name: "tuic", Port: 24002, UUID: NewUUIDv4(), Password: "secret", CongestionControl: "bbr"},
+		{Kind: ProtoAnyTLS, Name: "anytls", Port: 24003, Password: "secret", ClientFingerprint: "chrome"},
+		{Kind: ProtoNaive, Name: "naive", Port: 24004, Username: "user", Password: "secret"},
+		{Kind: ProtoSnell, Name: "snell", Port: 24005, PSK: "secret"},
+		{Kind: ProtoVMessHTTPUpgrade, Name: "vmess", Port: 24006, UUID: NewUUIDv4(), WSPath: "/up"},
+		{Kind: ProtoShadowsocks, Name: "ss", Port: 24007, Password: "secret"},
+		{Kind: ProtoMixed, Name: "mixed", Port: 24008, Username: "user", Password: "secret"},
+	}
+	for _, inbound := range cases {
+		link := BuildShareURI(inbound, settings)
+		nodes, err := ParseExits(link)
+		if err != nil || len(nodes) != 1 {
+			t.Fatalf("%s local link %q was not importable: %v", inbound.Kind, link, err)
+		}
+	}
+}

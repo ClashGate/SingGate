@@ -92,6 +92,24 @@ func TestSettingsAutoUpdateToggle(t *testing.T) {
 	}
 }
 
+func TestClusterNodeNameSetting(t *testing.T) {
+	srv, p, pw, _ := setupTestServer(t)
+	cookie, csrf := loginTestUser(t, srv, pw)
+
+	code, out := postJSON(t, srv, cookie, csrf, "/api/settings", map[string]any{"node_name": "  lab-01  "})
+	if code != http.StatusOK || out["code"] != CodeSettingsSaved {
+		t.Fatalf("save node name: %d %v", code, out)
+	}
+	st, err := config.LoadState(p)
+	if err != nil || st.Settings.NodeName != "lab-01" {
+		t.Fatalf("node name not persisted: %v %+v", err, st.Settings.NodeName)
+	}
+	code, out = postJSON(t, srv, cookie, csrf, "/api/settings", map[string]any{"node_name": "DIRECT"})
+	if code != http.StatusBadRequest || out["code"] != CodeClusterNodeNameInvalid {
+		t.Fatalf("invalid node name: %d %v", code, out)
+	}
+}
+
 func TestCheckUpdateReportsNewerRelease(t *testing.T) {
 	srv, _, pw, _ := setupTestServer(t)
 	cookie, csrf := loginTestUser(t, srv, pw)

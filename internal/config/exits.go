@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -25,20 +26,39 @@ type Source struct {
 
 // Explicit schema excludes file paths, dial overrides and insecure TLS options.
 type Exit struct {
-	Type     string   `json:"type"`
-	Tag      string   `json:"tag"`
-	Server   string   `json:"server"`
-	Port     uint16   `json:"server_port"`
-	Version  string   `json:"version,omitempty"`
-	Username string   `json:"username,omitempty"`
-	Password string   `json:"password,omitempty"`
-	UUID     string   `json:"uuid,omitempty"`
-	CC       string   `json:"congestion_control,omitempty"`
-	Relay    string   `json:"udp_relay_mode,omitempty"`
-	Zero     bool     `json:"zero_rtt_handshake,omitempty"`
-	TLS      *ExitTLS `json:"tls,omitempty"`
+	Type     string      `json:"type"`
+	Tag      string      `json:"tag"`
+	Server   string      `json:"server"`
+	Port     uint16      `json:"server_port"`
+	Version  ExitVersion `json:"version,omitempty"`
+	Username string      `json:"username,omitempty"`
+	Password string      `json:"password,omitempty"`
+	UUID     string      `json:"uuid,omitempty"`
+	CC       string      `json:"congestion_control,omitempty"`
+	Relay    string      `json:"udp_relay_mode,omitempty"`
+	Zero     bool        `json:"zero_rtt_handshake,omitempty"`
+	TLS      *ExitTLS    `json:"tls,omitempty"`
 	raw      json.RawMessage
 }
+
+type ExitVersion string
+
+func (v *ExitVersion) UnmarshalJSON(data []byte) error {
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		*v = ExitVersion(text)
+		return nil
+	}
+	var number json.Number
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&number); err != nil {
+		return err
+	}
+	*v = ExitVersion(number.String())
+	return nil
+}
+
 type ExitTLS struct {
 	Enabled bool     `json:"enabled"`
 	Name    string   `json:"server_name,omitempty"`
@@ -87,7 +107,7 @@ func (n Exit) valid() bool {
 	if n.TLS != nil && !n.TLS.Enabled {
 		return false
 	}
-	if n.Version != "" && (n.Type != "socks" || n.Version != "5" && n.Version != "4" && n.Version != "4a") {
+	if n.Type == "socks" && n.Version != "" && n.Version != "5" && n.Version != "4" && n.Version != "4a" {
 		return false
 	}
 	if n.Type != "tuic" && (n.UUID != "" || n.CC != "" || n.Relay != "" || n.Zero) {

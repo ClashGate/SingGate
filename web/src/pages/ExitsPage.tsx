@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   Plus,
   RefreshCw,
   Trash2,
@@ -17,13 +19,13 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   tCode?: (code: string, params?: Record<string, string | number>) => string
   ingest: (next: ClientState) => void
-  copy?: (text: string, key: string) => void
-  copied?: boolean
+  onCopy?: (text: string, key: string) => void
+  copiedKey?: string
 }
 
 type Source = ClientState['sources'][number]
 
-export function ExitsPage({ state, t, tCode, ingest }: Props) {
+export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props) {
   const [manualName, setManualName] = useState('')
   const [manualRaw, setManualRaw] = useState('')
   const [remoteName, setRemoteName] = useState('')
@@ -34,6 +36,9 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
 
   const manualSources = state.sources.filter((source) => !source.remote)
   const remoteSources = state.sources.filter((source) => source.remote)
+  const localNodes = state.inbounds.filter(
+    (node) => !node.pending_reload && !node.pending_delete && node.share_uri && node.kind !== 'shadowtls'
+  )
   const fail = t('请检查节点格式、标签是否重复或订阅地址是否可用')
 
   const failureText = (code?: string, params?: Record<string, string | number>) => {
@@ -147,19 +152,34 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
               {source.tags.length}
             </span>
           </div>
-          <div className="flex gap-1.5 flex-wrap">
-            {source.tags.map((tag) => (
-              <span
-                key={tag}
-                className="text-[11px] font-mono break-all rounded-md border px-2 py-0.5"
-                style={{
-                  background: 'var(--sg-surface-muted)',
-                  borderColor: 'var(--sg-border)',
-                  color: 'var(--sg-text-secondary)',
-                }}
+          <div className="space-y-1.5">
+            {source.nodes.map((node) => (
+              <div
+                key={node.tag}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2.5 py-2"
+                style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
               >
-                {tag}
-              </span>
+                <span className="text-xs font-semibold sg-wrap">{node.tag}</span>
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--sg-text-muted)' }}
+                >
+                  {node.type}
+                </span>
+                <code className="text-[11px] break-all flex-1 min-w-[8rem]" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {node.endpoint}
+                </code>
+                {node.share_uri && onCopy && (
+                  <button
+                    type="button"
+                    onClick={() => onCopy(node.share_uri || '', `exit-link-${source.id}-${node.tag}`)}
+                    className="sg-btn-secondary sg-btn-sm"
+                  >
+                    {copiedKey === `exit-link-${source.id}-${node.tag}` ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedKey === `exit-link-${source.id}-${node.tag}` ? t('已复制') : t('复制链接')}
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -237,7 +257,7 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
           </div>
           <div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('支持 sing-box JSON（HTTP、SOCKS、Naive、Hysteria2、TUIC、AnyTLS）及后三种协议的基础分享链接，最大 512 KiB。')}
+              {t('优先使用每行一个的分享链接，支持 VLESS、VMess、Shadowsocks、Trojan、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、HTTP / SOCKS；也兼容 sing-box JSON 与订阅内容，最大 512 KiB。')}
             </p>
           </div>
 
@@ -271,7 +291,7 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
                 color: 'var(--sg-text-muted)',
               }}
             >
-              {t('暂无手动出站，在下方粘贴单节点 JSON 或分享链接即可添加')}
+              {t('暂无手动出站，在下方粘贴分享链接或 sing-box JSON 即可添加')}
             </div>
           ) : (
             <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
@@ -296,7 +316,7 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
             </div>
             <div>
               <label htmlFor="manual-source-raw" className="block text-xs font-semibold mb-1.5">
-                {t('节点输入')}
+                {t('分享链接 / 节点内容')}
               </label>
               <textarea
                 id="manual-source-raw"
@@ -305,9 +325,12 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
                 spellCheck={false}
                 value={manualRaw}
                 onChange={(event) => setManualRaw(event.target.value)}
-                placeholder='{"type":"socks","tag":"office","server":"example.org","server_port":1080}'
+                placeholder={'vless://…\nss://…\nnaive+https://…'}
                 className="sg-input w-full p-3 font-mono text-xs"
               />
+              <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('NAIVE+HTTPS 是 NaiveProxy 社区兼容格式，并非官方标准；sing-box JSON 仅作为高级兼容输入。')}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -333,6 +356,47 @@ export function ExitsPage({ state, t, tCode, ingest }: Props) {
               </label>
             </div>
           </form>
+
+          {localNodes.length > 0 && (
+            <details
+              className="rounded-xl border overflow-hidden"
+              style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface-muted)' }}
+            >
+              <summary className="cursor-pointer select-none px-3.5 py-3 text-xs font-semibold">
+                {t('从本机节点复制链接')}
+              </summary>
+              <div className="border-t p-3 space-y-2" style={{ borderColor: 'var(--sg-border)' }}>
+                <p className="text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                  {t('复制可被服务端出站导入的已应用节点链接，粘贴到另一台服务器的「服务端出站」。ShadowTLS 需要双出站链路，当前不支持通过此入口导入。链接含节点凭证，请勿公开。')}
+                </p>
+                {localNodes.map((node) => {
+                  const key = `local-exit-link-${node.id}`
+                  return (
+                    <div
+                      key={node.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                      style={{ background: 'var(--sg-surface)', borderColor: 'var(--sg-border)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold">{node.name}</div>
+                        <div className="text-[11px] font-mono truncate" style={{ color: 'var(--sg-text-muted)' }}>
+                          {node.share_uri}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCopy?.(node.share_uri, key)}
+                        className="sg-btn-secondary sg-btn-sm shrink-0"
+                      >
+                        {copiedKey === key ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedKey === key ? t('已复制') : t('复制链接')}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </details>
+          )}
         </section>
 
         <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">

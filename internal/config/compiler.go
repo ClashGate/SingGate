@@ -37,7 +37,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	plan, err := policy.compile(ServerTargets(sources, cc.Exits...))
+	plan, err := policy.compile(ServerTargets(sources, cc.Exits...), ruleSetBaseURL(settings))
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +336,18 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	}
 
 	route := cfg["route"].(map[string]any)
+	if plan.remote {
+		const serverHTTPClient = "singgate-rule-set"
+		route["default_http_client"] = serverHTTPClient
+		cfg["http_clients"] = []map[string]any{
+			{
+				"tag":             serverHTTPClient,
+				"engine":          "go",
+				"detour":          "direct",
+				"domain_resolver": "local",
+			},
+		}
+	}
 	var rules []map[string]any
 	if cc.Inbound != nil && cc.Inbound.Port > 0 && (cc.Inbound.Password != "" || len(cc.Users) > 0) {
 		// Prevent multi-hop cluster loops: cluster inbound always goes direct.
@@ -573,7 +585,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 	}
 	rules := append([]map[string]any{}, prefixRules...)
 	rules = append(rules, clientRegionalRules()...)
-	sets := clientRegionalRuleSets()
+	sets := clientRegionalRuleSets(settings)
 	dnsRules := clientDNSRules()
 	rules = append(rules, map[string]any{
 		"action":     "route",

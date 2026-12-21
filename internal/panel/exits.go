@@ -3,18 +3,28 @@ package panel
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ClashGate/SingGate/internal/config"
 )
 
 type sourceView struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Remote bool     `json:"remote"`
-	Tags   []string `json:"tags"`
+	ID     string           `json:"id"`
+	Name   string           `json:"name"`
+	Remote bool             `json:"remote"`
+	Tags   []string         `json:"tags"`
+	Nodes  []sourceNodeView `json:"nodes"`
+}
+
+type sourceNodeView struct {
+	Tag      string `json:"tag"`
+	Type     string `json:"type"`
+	Endpoint string `json:"endpoint"`
+	ShareURI string `json:"share_uri,omitempty"`
 }
 
 func sourceViews(sources []config.Source) []sourceView {
@@ -23,6 +33,12 @@ func sourceViews(sources []config.Source) []sourceView {
 		v := sourceView{ID: src.ID, Name: src.Name, Remote: src.URL != ""}
 		for _, n := range src.Nodes {
 			v.Tags = append(v.Tags, n.Tag+" · "+n.Type)
+			v.Nodes = append(v.Nodes, sourceNodeView{
+				Tag:      n.Tag,
+				Type:     n.Type,
+				Endpoint: net.JoinHostPort(n.Server, strconv.Itoa(int(n.Port))),
+				ShareURI: config.BuildExitShareURI(n),
+			})
 		}
 		views = append(views, v)
 	}

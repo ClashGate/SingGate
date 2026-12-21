@@ -150,3 +150,15 @@ func TestSubscriptionBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceViewsExposeShareLinks(t *testing.T) {
+	nodes, err := config.ParseExits("vless://11111111-2222-3333-4444-555555555555@example.org:443?security=tls&sni=edge.example.org#edge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := sourceViews([]config.Source{{ID: "source", Name: "manual", Nodes: nodes}})
+	if len(views) != 1 || len(views[0].Nodes) != 1 || views[0].Nodes[0].Endpoint != "example.org:443" ||
+		!strings.HasPrefix(views[0].Nodes[0].ShareURI, "vless://") {
+		t.Fatalf("source view did not expose exportable node data: %+v", views)
+	}
+}

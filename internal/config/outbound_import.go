@@ -274,14 +274,28 @@ func parseShareLink(line string) (Exit, error) {
 		return parseShadowsocksLink(line)
 	}
 	u, err := url.Parse(line)
-	if err != nil || u.User == nil {
+	if err != nil {
 		return Exit{}, ErrImport
 	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme == "hy2" {
+	rawScheme := strings.ToLower(u.Scheme)
+	scheme := rawScheme
+	forceTLS := false
+	switch rawScheme {
+	case "hy2":
 		scheme = "hysteria2"
+	case "socks5":
+		scheme = "socks"
+	case "https":
+		scheme = "http"
+		forceTLS = true
+	case "naive+https":
+		scheme = "naive"
+		forceTLS = true
 	}
-	if scheme != "tuic" && scheme != "hysteria2" && scheme != "anytls" && scheme != "vless" && scheme != "trojan" && scheme != "http" && scheme != "socks" {
+	if scheme != "tuic" && scheme != "hysteria2" && scheme != "anytls" && scheme != "vless" && scheme != "trojan" && scheme != "http" && scheme != "socks" && scheme != "naive" && scheme != "snell" {
+		return Exit{}, ErrImport
+	}
+	if u.User == nil && scheme != "http" && scheme != "socks" {
 		return Exit{}, ErrImport
 	}
 	if u.Path != "" && u.Path != "/" {
@@ -302,8 +316,11 @@ func parseShareLink(line string) (Exit, error) {
 	out := map[string]any{
 		"type": scheme, "tag": tag, "server": u.Hostname(), "server_port": port,
 	}
-	username := u.User.Username()
-	secret, hasSecret := u.User.Password()
+	username, secret, hasSecret := "", "", false
+	if u.User != nil {
+		username = u.User.Username()
+		secret, hasSecret = u.User.Password()
+	}
 	switch scheme {
 	case "tuic":
 		if !hasSecret {
@@ -327,6 +344,26 @@ func parseShareLink(line string) (Exit, error) {
 		if username != "" {
 			out["username"], out[fieldPassword] = username, secret
 		}
+	case "naive":
+		if username == "" || !hasSecret {
+			return Exit{}, ErrImport
+		}
+		out["username"], out[fieldPassword] = username, secret
+	case "snell":
+		if username == "" || hasSecret {
+			return Exit{}, ErrImport
+		}
+		out["psk"] = username
+		if version, err := strconv.Atoi(query.Get("version")); err == nil && version > 0 && version <= 6 {
+			out["version"] = version
+		} else {
+			out["version"] = 6
+		}
+		if mode := query.Get("mode"); mode != "" {
+			out["mode"] = mode
+		} else {
+			out["mode"] = "default"
+		}
 	}
 	if sim := query.Get("congestion_control"); sim != "" {
 		out["congestion_control"] = sim
@@ -334,9 +371,18 @@ func parseShareLink(line string) (Exit, error) {
 			out["udp_relay_mode"] = relay
 		}
 	}
+	if scheme == "hysteria2" {
+		if obfsType := query.Get("obfs"); obfsType != "" {
+			obfs := map[string]any{"type": obfsType}
+			if obfsSecret := query.Get("obfs-" + fieldPassword); obfsSecret != "" {
+				obfs[fieldPassword] = obfsSecret
+			}
+			out["obfs"] = obfs
+		}
+	}
 	if tlsObject, ok := linkTLS(query, u.Hostname()); ok {
 		out["tls"] = tlsObject
-	} else if scheme == "hysteria2" || scheme == "tuic" || scheme == "anytls" || scheme == "trojan" {
+	} else if scheme == "hysteria2" || scheme == "tuic" || scheme == "anytls" || scheme == "trojan" || scheme == "naive" || forceTLS {
 		serverName := query.Get("sni")
 		if serverName == "" {
 			serverName = u.Hostname()
@@ -345,7 +391,11 @@ func parseShareLink(line string) (Exit, error) {
 		if alpn := query.Get("alpn"); alpn != "" {
 			tlsObject["alpn"] = strings.Split(alpn, ",")
 		}
-		if fp := query.Get("fp"); fp != "" {
+		fp := query.Get("fp")
+		if fp == "" {
+			fp = query.Get("client_fingerprint")
+		}
+		if fp != "" {
 			tlsObject["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
 		}
 		out["tls"] = tlsObject

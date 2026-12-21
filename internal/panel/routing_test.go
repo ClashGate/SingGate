@@ -52,16 +52,18 @@ func TestServerRouting(t *testing.T) {
 	const path = "/api/routing"
 	s, p, post, _ := routingFixture(t, path)
 	post("/api/outbounds", `{"name":"sample","raw":"{\"type\":\"socks\",\"tag\":\"sample\",\"server\":\"192.0.2.17\",\"server_port\":1080}"}`, 200)
-	post(path, `{"groups":[{"name":"office","members":["sample","direct"],"matches":["=app.example.org","192.0.2.0/24"]},{"name":"general","members":["direct"],"matches":["example.org"]}],"final":"general"}`, 200)
+	post(path, `{"groups":[{"name":"office","members":["sample","direct"],"matches":["=app.example.org","192.0.2.0/24"]},{"name":"ai","members":["sample"],"rule_sets":["openai"]},{"name":"general","members":["direct"],"matches":["example.org"]}],"final":"general"}`, 200)
 	st, err := config.LoadState(p)
-	if err != nil || len(st.LiveRouting.Groups) != 0 || len(st.Routing.Groups) != 2 {
+	if err != nil || len(st.LiveRouting.Groups) != 0 || len(st.Routing.Groups) != 3 {
 		t.Fatal("draft isolation")
 	}
 	post("/api/outbounds/"+st.Sources[0].ID+"/delete", "{}", 400)
 	checked := false
 	s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
 		b, e := os.ReadFile(file)
-		if e != nil || bytes.Contains(b, []byte("certificate_providers")) || !bytes.Contains(b, []byte("192.0.2.17")) || !bytes.Contains(b, []byte(`"type": "inline"`)) || bytes.Index(b, []byte("policy-office")) >= bytes.Index(b, []byte("policy-general")) {
+		if e != nil || bytes.Contains(b, []byte("certificate_providers")) || !bytes.Contains(b, []byte("192.0.2.17")) || !bytes.Contains(b, []byte(`"type": "inline"`)) ||
+			!bytes.Contains(b, []byte("policy-set-openai")) || !bytes.Contains(b, []byte("/rule-sets/geosite-openai.srs")) || !bytes.Contains(b, []byte(`"default_http_client": "singgate-rule-set"`)) ||
+			bytes.Index(b, []byte("policy-office")) >= bytes.Index(b, []byte("policy-general")) {
 			t.Fatal("unexpected server config")
 		}
 		if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {

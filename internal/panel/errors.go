@@ -79,25 +79,26 @@ const (
 	CodeCertDomainChanged     = "cert_domain_changed"
 
 	// Settings and maintenance codes (v0.03)
-	CodeSettingsSaved         = "settings_saved"
-	CodeUpdateCheckFailed     = "update_check_failed"
-	CodePanelUpToDate         = "panel_up_to_date"
-	CodePanelUpdateAvailable  = "panel_update_available"
-	CodePanelAssetMissing     = "panel_asset_missing"
-	CodeUpgradeStarted        = "upgrade_started"
-	CodeUpgradeRunning        = "upgrade_running"
-	CodeUpgradeStartFailed    = "upgrade_start_failed"
-	CodeCoreUpdateStarted     = "core_update_started"
-	CodeCoreUpdateRunning     = "core_update_running"
-	CodeCoreUpdateFailed      = "core_update_failed"
-	CodeCoreUpToDate          = "core_up_to_date"
-	CodeCoreUpdated           = "core_updated"
-	CodeCoreAssetMissing      = "core_asset_missing"
-	CodeCoreDownloadFailed    = "core_download_failed"
-	CodeCoreBinaryBroken      = "core_binary_broken"
-	CodeCoreTooOld            = "core_too_old"
-	CodeCoreConfigCheckFailed = "core_config_check_failed"
-	CodeCoreRestartFailed     = "core_restart_failed"
+	CodeSettingsSaved          = "settings_saved"
+	CodeClusterNodeNameInvalid = "cluster_node_name_invalid"
+	CodeUpdateCheckFailed      = "update_check_failed"
+	CodePanelUpToDate          = "panel_up_to_date"
+	CodePanelUpdateAvailable   = "panel_update_available"
+	CodePanelAssetMissing      = "panel_asset_missing"
+	CodeUpgradeStarted         = "upgrade_started"
+	CodeUpgradeRunning         = "upgrade_running"
+	CodeUpgradeStartFailed     = "upgrade_start_failed"
+	CodeCoreUpdateStarted      = "core_update_started"
+	CodeCoreUpdateRunning      = "core_update_running"
+	CodeCoreUpdateFailed       = "core_update_failed"
+	CodeCoreUpToDate           = "core_up_to_date"
+	CodeCoreUpdated            = "core_updated"
+	CodeCoreAssetMissing       = "core_asset_missing"
+	CodeCoreDownloadFailed     = "core_download_failed"
+	CodeCoreBinaryBroken       = "core_binary_broken"
+	CodeCoreTooOld             = "core_too_old"
+	CodeCoreConfigCheckFailed  = "core_config_check_failed"
+	CodeCoreRestartFailed      = "core_restart_failed"
 )
 
 // AllMessageCodes enumerates every API message code for i18n parity verification.
@@ -172,6 +173,7 @@ var AllMessageCodes = []string{
 	CodeCertPendingDrafts,
 	CodeCertDomainChanged,
 	CodeSettingsSaved,
+	CodeClusterNodeNameInvalid,
 	CodeUpdateCheckFailed,
 	CodePanelUpToDate,
 	CodePanelUpdateAvailable,

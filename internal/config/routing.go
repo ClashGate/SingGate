@@ -14,9 +14,10 @@ type Routing struct {
 	Final  string       `json:"final,omitempty"`
 }
 type RouteGroup struct {
-	Name    string   `json:"name"`
-	Members []string `json:"members"`
-	Matches []string `json:"matches"`
+	Name     string   `json:"name"`
+	Members  []string `json:"members"`
+	Matches  []string `json:"matches"`
+	RuleSets []string `json:"rule_sets,omitempty"`
 }
 
 var ErrRouting = errors.New("invalid routing policy")
@@ -78,10 +79,22 @@ func SanitizeRouting(r Routing, validTargets []string) Routing {
 		if len(members) == 0 {
 			continue
 		}
+		ruleSets := make([]string, 0, len(g.RuleSets))
+		seenRuleSets := map[string]bool{}
+		for _, id := range g.RuleSets {
+			if _, ok := ruleSetPreset(id); ok && !seenRuleSets[id] {
+				ruleSets = append(ruleSets, id)
+				seenRuleSets[id] = true
+			}
+		}
+		if len(g.Matches) == 0 && len(ruleSets) == 0 {
+			continue
+		}
 		out.Groups = append(out.Groups, RouteGroup{
-			Name:    g.Name,
-			Members: members,
-			Matches: append([]string(nil), g.Matches...),
+			Name:     g.Name,
+			Members:  members,
+			Matches:  append([]string(nil), g.Matches...),
+			RuleSets: ruleSets,
 		})
 		groupNames[g.Name] = true
 	}
@@ -93,9 +106,10 @@ func SanitizeRouting(r Routing, validTargets []string) Routing {
 
 type compiledRouting struct {
 	selectors, rules, sets []map[string]any
+	remote                 bool
 }
 
-func (r Routing) compile(targets []string) (compiledRouting, error) {
+func (r Routing) compile(targets []string, ruleSetBase string) (compiledRouting, error) {
 	var c compiledRouting
 	if len(r.Groups) > 32 {
 		return c, ErrRouting
@@ -107,7 +121,8 @@ func (r Routing) compile(targets []string) (compiledRouting, error) {
 	names := map[string]bool{}
 	total := 0
 	for _, g := range r.Groups {
-		if !validLabel(g.Name) || names[g.Name] || allowed[g.Name] || len(g.Members) == 0 || len(g.Members) > 64 || len(g.Matches) == 0 {
+		if !validLabel(g.Name) || names[g.Name] || allowed[g.Name] || len(g.Members) == 0 || len(g.Members) > 64 ||
+			len(g.Matches) == 0 && len(g.RuleSets) == 0 || len(g.RuleSets) > 32 {
 			return c, ErrRouting
 		}
 		names[g.Name] = true
@@ -118,7 +133,7 @@ func (r Routing) compile(targets []string) (compiledRouting, error) {
 			}
 			seen[tag] = true
 		}
-		total += len(g.Matches)
+		total += len(g.Matches) + len(g.RuleSets)
 		if total > 1024 {
 			return c, ErrRouting
 		}
@@ -130,17 +145,36 @@ func (r Routing) compile(targets []string) (compiledRouting, error) {
 			}
 			matches = append(matches, m)
 		}
-		set := "policy-" + g.Name
 		c.selectors = append(c.selectors, map[string]any{"type": "selector", "tag": g.Name, "outbounds": g.Members, "default": g.Members[0]})
-		c.sets = append(c.sets, map[string]any{"type": "inline", "tag": set, "rules": matches})
-		c.rules = append(c.rules, map[string]any{"rule_set": set, "action": "route", "outbound": g.Name})
+		if len(matches) > 0 {
+			set := "policy-" + g.Name
+			c.sets = append(c.sets, map[string]any{"type": "inline", "tag": set, "rules": matches})
+			c.rules = append(c.rules, map[string]any{"rule_set": set, "action": "route", "outbound": g.Name})
+		}
+		seenRuleSets := map[string]bool{}
+		for _, id := range g.RuleSets {
+			preset, ok := ruleSetPreset(id)
+			if !ok || seenRuleSets[id] {
+				return c, ErrRouting
+			}
+			seenRuleSets[id] = true
+			tag := ruleSetTagPrefix + id
+			if !c.remoteSet(tag) {
+				c.sets = append(c.sets, clientRemoteRuleSet(tag, ruleSetBase+preset.File))
+			}
+			c.remote = true
+			c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
+		}
 	}
 	if r.Final != "" && !allowed[r.Final] && !names[r.Final] {
 		return c, ErrRouting
 	}
 	return c, nil
 }
-func (r Routing) Validate(targets []string) error { _, err := r.compile(targets); return err }
+func (r Routing) Validate(targets []string) error {
+	_, err := r.compile(targets, "https://singgate.invalid/rule-sets/")
+	return err
+}
 
 func (r Routing) Clone() Routing {
 	if len(r.Groups) == 0 {
@@ -150,9 +184,19 @@ func (r Routing) Clone() Routing {
 	for i, g := range r.Groups {
 		g.Members = append([]string(nil), g.Members...)
 		g.Matches = append([]string(nil), g.Matches...)
+		g.RuleSets = append([]string(nil), g.RuleSets...)
 		groups[i] = g
 	}
 	return Routing{Groups: groups, Final: r.Final}
+}
+
+func (c *compiledRouting) remoteSet(tag string) bool {
+	for _, set := range c.sets {
+		if set["tag"] == tag {
+			return true
+		}
+	}
+	return false
 }
 
 // ClientRouting is retained only for state-file and cluster wire compatibility.

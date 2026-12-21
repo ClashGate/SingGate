@@ -30,6 +30,7 @@ const (
 type peerRecord struct {
 	Instance                       string `json:"instance,omitempty"`
 	Product                        string `json:"product,omitempty"`
+	NodeName                       string `json:"node_name,omitempty"`
 	Since                          int64  `json:"since,omitempty"`
 	LocalRelay                     string `json:"local_relay,omitempty"`
 	ShareInventory                 bool   `json:"share_inventory,omitempty"`
@@ -62,6 +63,7 @@ type clusterState struct {
 
 type memberView struct {
 	Product   string         `json:"product,omitempty"`
+	NodeName  string         `json:"node_name,omitempty"`
 	Origin    string         `json:"origin"`
 	Version   string         `json:"version,omitempty"`
 	Last      int64          `json:"last,omitempty"`
@@ -87,12 +89,13 @@ type clusterView struct {
 
 func makeMemberView(p peerRecord, status string) memberView {
 	mv := memberView{
-		Origin:  p.Origin,
-		Product: p.Product,
-		Version: p.Version,
-		Last:    p.Last,
-		Status:  status,
-		Sharing: p.ShareInventory,
+		Origin:   p.Origin,
+		Product:  p.Product,
+		NodeName: p.NodeName,
+		Version:  p.Version,
+		Last:     p.Last,
+		Status:   status,
+		Sharing:  p.ShareInventory,
 	}
 	if p.Relay.valid() {
 		mv.RelayTag = clusterTagForOrigin(p.Origin)
@@ -554,6 +557,7 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 		return clusterView{}, errPeer
 	}
 	var result peerMessage
+	remoteNodeName := ""
 	if target.Instance != "" {
 		id, err := s.meshIdentity()
 		if err != nil {
@@ -562,6 +566,7 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 		answer, err := s.meshHTTP(ctx, target.Origin, "status", meshFields(id, target))
 		e = err
 		result.Version = answer.Version
+		remoteNodeName = answer.NodeName
 	} else {
 		result, e = s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
 	}
@@ -580,6 +585,9 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 	if e == nil && panelVersion.MatchString(result.Version) {
 		current[curIdx].Version = result.Version
 		current[curIdx].Last = time.Now().Unix()
+		if name, err := config.ValidateClusterNodeName(remoteNodeName); err == nil {
+			current[curIdx].NodeName = name
+		}
 		if e = s.savePeersLocked(current); e != nil {
 			c.Unlock()
 			return clusterView{}, errPeer

@@ -16,32 +16,33 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
-	CustomActive        bool                 `json:"custom_active"`
-	CustomServerEnabled bool                 `json:"custom_server_enabled"`
-	ClientRouting       config.ClientRouting `json:"client_routing"`
-	Routing             config.Routing       `json:"routing"`
-	Targets             []string             `json:"route_targets"`
-	Version             string               `json:"version"`
-	CoreVersion         string               `json:"core_version"`
-	CSRF                string               `json:"csrf"`
-	DefaultLang         string               `json:"default_lang"`
-	PanelURL            string               `json:"panel_url"`
-	SubURL              string               `json:"sub_url"`
-	SubImportURL        string               `json:"sub_import_url,omitempty"`
-	Settings            PublicSettings       `json:"settings"`
-	Status              StatusView           `json:"status"`
-	Cert                config.CertInfo      `json:"cert"`
-	CertFailure         *config.CertFailure  `json:"cert_failure,omitempty"`
-	HostInfo            config.HostInfo      `json:"host_info"`
-	Inbounds            []InboundView        `json:"inbounds"`
-	AllOutboundsJSON    string               `json:"all_outbounds_json"`
-	Sources             []sourceView         `json:"sources"`
-	PendingCount        int                  `json:"pending_count"`
-	PendingItems        []config.PendingItem `json:"pending_items"`
-	Updates             UpdatesView          `json:"updates"`
-	RepoURL             string               `json:"repo_url"`
-	ZbURL               string               `json:"zb_url,omitempty"`
-	ClashAPISecret      string               `json:"clash_api_secret,omitempty"`
+	CustomActive        bool                   `json:"custom_active"`
+	CustomServerEnabled bool                   `json:"custom_server_enabled"`
+	ClientRouting       config.ClientRouting   `json:"client_routing"`
+	Routing             config.Routing         `json:"routing"`
+	Targets             []string               `json:"route_targets"`
+	RuleSetPresets      []config.RuleSetPreset `json:"rule_set_presets"`
+	Version             string                 `json:"version"`
+	CoreVersion         string                 `json:"core_version"`
+	CSRF                string                 `json:"csrf"`
+	DefaultLang         string                 `json:"default_lang"`
+	PanelURL            string                 `json:"panel_url"`
+	SubURL              string                 `json:"sub_url"`
+	SubImportURL        string                 `json:"sub_import_url,omitempty"`
+	Settings            PublicSettings         `json:"settings"`
+	Status              StatusView             `json:"status"`
+	Cert                config.CertInfo        `json:"cert"`
+	CertFailure         *config.CertFailure    `json:"cert_failure,omitempty"`
+	HostInfo            config.HostInfo        `json:"host_info"`
+	Inbounds            []InboundView          `json:"inbounds"`
+	AllOutboundsJSON    string                 `json:"all_outbounds_json"`
+	Sources             []sourceView           `json:"sources"`
+	PendingCount        int                    `json:"pending_count"`
+	PendingItems        []config.PendingItem   `json:"pending_items"`
+	Updates             UpdatesView            `json:"updates"`
+	RepoURL             string                 `json:"repo_url"`
+	ZbURL               string                 `json:"zb_url,omitempty"`
+	ClashAPISecret      string                 `json:"clash_api_secret,omitempty"`
 }
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
@@ -56,6 +57,8 @@ type PublicSettings struct {
 	AutoUpdate          bool            `json:"auto_update"`
 	MCPEnabled          bool            `json:"mcp_enabled"`
 	MCPToken            string          `json:"mcp_token,omitempty"`
+	NodeName            string          `json:"node_name,omitempty"`
+	NodeNameSet         bool            `json:"node_name_set,omitempty"`
 	CustomServerEnabled bool            `json:"custom_server_enabled"`
 }
 
@@ -224,13 +227,14 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
 		ClientRouting:       st.ClientRouting,
 		Routing:             st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
-		Version:      version.Version,
-		CoreVersion:  coreSt.Version,
-		CSRF:         csrf,
-		DefaultLang:  defaultLang,
-		PanelURL:     config.PanelBaseURL(st.Settings),
-		SubURL:       config.SubscriptionURL(st.Settings, auth.SubToken),
-		SubImportURL: config.SubscriptionImportURL(st.Settings, auth.SubToken),
+		RuleSetPresets: config.RuleSetPresets(st.Settings),
+		Version:        version.Version,
+		CoreVersion:    coreSt.Version,
+		CSRF:           csrf,
+		DefaultLang:    defaultLang,
+		PanelURL:       config.PanelBaseURL(st.Settings),
+		SubURL:         config.SubscriptionURL(st.Settings, auth.SubToken),
+		SubImportURL:   config.SubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
 			CertMode:            st.Settings.CertMode,
 			Domain:              st.Settings.Domain,
@@ -241,6 +245,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			CFToken:             st.Settings.CFToken,
 			AutoUpdate:          st.Settings.AutoUpdate,
 			MCPEnabled:          st.Settings.MCPEnabled,
+			NodeName:            func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
+			NodeNameSet:         func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
 			CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
 			MCPToken: func() string {
 				if st.Settings.MCPEnabled {

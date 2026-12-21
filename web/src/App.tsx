@@ -158,7 +158,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.24')
+  const [metaVersion, setMetaVersion] = useState('0.25')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -288,7 +288,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.24')
+        setMetaVersion(sess.version || '0.25')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -1293,13 +1293,21 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'cluster' && <ClusterPage csrf={state.csrf} t={t} ingest={ingestState} />}
+              {activeTab === 'cluster' && <ClusterPage state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
               {customServerEnabled && activeTab === 'advanced' && (
                 <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
-              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} />}
+              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} />}
               {!state.custom_active && activeTab === 'outbounds' && (
-                <ExitsPage key="outbounds" t={t} tCode={tCode} state={state} ingest={ingestState} />
+                <ExitsPage
+                  key="outbounds"
+                  t={t}
+                  tCode={tCode}
+                  state={state}
+                  ingest={ingestState}
+                  onCopy={handleCopy}
+                  copiedKey={copiedKey}
+                />
               )}
               {!state.custom_active && activeTab === 'nodes' && (
                 <NodesPage

@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.25',
+    zh: '证书目标修改合并进模式卡片；集群新增本机名称；服务端分流加入本地托管的常用 .srs；服务端出站改为分享链接优先，并补齐 NaiveProxy、Snell 等链接往返。',
+    en: 'Merged target changes into the certificate mode card, added the cluster local name, served common server-routing .srs sets locally, and made server outbounds share-link first with NaiveProxy and Snell round trips.',
+  },
+  {
     v: '0.24',
     zh: '控制面板改用官方 sing-box-dashboard 与 sing-box 原生 API；客户端订阅固定使用 ACL4SSR 模板；节点凭证改为直接编辑；界面继续对齐 ClashGate。',
     en: 'Switched the runtime panel to the official sing-box-dashboard over the native sing-box API, fixed client subscriptions to the ACL4SSR template, added direct node credential editing, and continued aligning the UI with ClashGate.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.18',
     zh: '开放受保护的自定义服务端编辑，并自动同步已导入的集群成员节点。',
     en: 'Enabled guarded custom server editing and automatic synchronization of imported cluster nodes.',
-  },
-  {
-    v: '0.17',
-    zh: '普通模式支持编辑节点草稿，安装脚本与发布包版本一致。',
-    en: 'Added managed node draft editing and aligned the installer with release archives.',
   },
 ]
 

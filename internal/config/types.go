@@ -55,6 +55,8 @@ type Settings struct {
 	// MCP JSON-RPC API (v0.15, off by default).
 	MCPEnabled bool   `json:"mcp_enabled,omitempty"`
 	MCPToken   string `json:"mcp_token,omitempty"`
+	// NodeName is the friendly name shown to other panels in a cluster.
+	NodeName string `json:"node_name,omitempty"`
 	// CustomServerEnabled gates the advanced custom server editor (off by default).
 	CustomServerEnabled bool `json:"custom_server_enabled,omitempty"`
 }

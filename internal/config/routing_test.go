@@ -11,7 +11,15 @@ import (
 func TestRoutingValidation(t *testing.T) {
 	good := RouteGroup{Name: "work", Members: []string{"direct"}, Matches: []string{"example.org", "2001:db8::/32"}}
 	for _, groups := range [][]RouteGroup{
-		{good, good}, {{"direct", good.Members, good.Matches}}, {{"bad", []string{"bad"}, good.Matches}}, {{"bad", []string{"direct", "direct"}, good.Matches}}, {{"bad", good.Members, nil}}, {{"bad", good.Members, []string{"https://example.org"}}}, {{"bad", good.Members, []string{"192.0.2.1/34"}}},
+		{good, good},
+		{{Name: "direct", Members: good.Members, Matches: good.Matches}},
+		{{Name: "bad", Members: []string{"bad"}, Matches: good.Matches}},
+		{{Name: "bad", Members: []string{"direct", "direct"}, Matches: good.Matches}},
+		{{Name: "bad", Members: good.Members}},
+		{{Name: "bad", Members: good.Members, Matches: []string{"https://example.org"}}},
+		{{Name: "bad", Members: good.Members, Matches: []string{"192.0.2.1/34"}}},
+		{{Name: "bad", Members: good.Members, RuleSets: []string{"missing"}}},
+		{{Name: "bad", Members: good.Members, RuleSets: []string{"google", "google"}}},
 	} {
 		if (Routing{Groups: groups}).Validate([]string{"direct"}) == nil {
 			t.Fatal("invalid group accepted")
@@ -25,6 +33,25 @@ func TestRoutingValidation(t *testing.T) {
 	if good.Matches[0] != "example.org" {
 		t.Fatal("aliased live rules")
 	}
+
+	withSet := Routing{Groups: []RouteGroup{{Name: "ai", Members: []string{"direct"}, RuleSets: []string{"openai", "github"}}}}
+	plan, err := withSet.compile([]string{"direct"}, "https://panel.example/rule-sets/")
+	if err != nil || !plan.remote || len(plan.rules) != 2 || len(plan.sets) != 2 {
+		t.Fatalf("remote rule-set compile failed: %+v %v", plan, err)
+	}
+	if plan.rules[0]["rule_set"] != "policy-set-openai" || plan.sets[0]["url"] != "https://panel.example/rule-sets/"+ruleSetPresetFile("openai") {
+		t.Fatal("unexpected remote rule-set shape")
+	}
+	cloned := withSet.Clone()
+	cloned.Groups[0].RuleSets[0] = "ads"
+	if withSet.Groups[0].RuleSets[0] != "openai" {
+		t.Fatal("aliased preset rule sets")
+	}
+}
+
+func ruleSetPresetFile(id string) string {
+	preset, _ := ruleSetPreset(id)
+	return preset.File
 }
 
 func TestClientRoutingDefaults(t *testing.T) {
@@ -140,8 +167,11 @@ func TestACL4SSRClientTemplateIsLightweightAndValid(t *testing.T) {
 	if len(doc.HTTPClients) != 1 || doc.Route.HTTP != clientHTTPClient || doc.Route.Final != clientGroupFinal || len(doc.Route.Rules) != 21 || len(doc.Route.RuleSets) != 28 {
 		t.Fatalf("unexpected ACL4SSR template shape: %+v", doc)
 	}
-	if !bytes.Contains(raw, []byte("ACL4SSR_ChinaDomain_singbox.srs")) || !bytes.Contains(raw, []byte("SagerNet/sing-geoip/rule-set/geoip-cn.srs")) {
-		t.Fatal("expected remote ACL4SSR and SagerNet rule sets")
+	if !bytes.Contains(raw, []byte("/rule-sets/ACL4SSR_ChinaDomain_singbox.srs")) || !bytes.Contains(raw, []byte("/rule-sets/geoip-cn.srs")) {
+		t.Fatal("expected locally hosted rule sets")
+	}
+	if bytes.Contains(raw, []byte("raw.githubusercontent.com")) {
+		t.Fatal("subscription still points at an external rule-set host")
 	}
 	if doc.Experimental.ClashAPI["default_mode"] != "规则判定" {
 		t.Fatal("missing clash rule mode")

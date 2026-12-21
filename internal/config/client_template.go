@@ -1,8 +1,6 @@
 package config
 
 const (
-	acl4ssrRuleSetBase = "https://raw.githubusercontent.com/pengchujin/tower/e84432bc247ccf9dd141a444b445658afaf33b78/Rulesets/ACL4SSR/079be51298965266e62a319d2f5770622314fc10"
-
 	clientGroupGlobal    = "全局代理"
 	clientGroupProxy     = "🚀 节点选择"
 	clientGroupAuto      = "♻️ 自动选择"
@@ -29,8 +27,8 @@ type clientACLRuleSet struct {
 }
 
 // The names, order and DNS policy follow Tower's ACL4SSR sing-box template
-// supplied by the owner. Only the converted .srs files are linked; none of
-// their contents are embedded in the generated subscription.
+// supplied by the owner. The generated subscription links to locally hosted
+// .srs files instead of embedding their contents.
 var clientACLRuleSets = []clientACLRuleSet{
 	{"LocalAreaNetwork", "acl4ssr-local-area-network", clientGroupDirect, "local"},
 	{"UnBan", "acl4ssr-unban", clientGroupDirect, "local"},
@@ -48,28 +46,25 @@ var clientACLRuleSets = []clientACLRuleSet{
 	{"ChinaCompanyIp", "acl4ssr-china-company-ip", clientGroupDirect, ""},
 }
 
-func aclRuleSetURL(name string, dns bool) string {
+func aclRuleSetFile(name string, dns bool) string {
 	suffix := "_singbox.srs"
 	if dns {
 		suffix = "_singbox_domain.srs"
 	}
-	return acl4ssrRuleSetBase + "/ACL4SSR_" + name + suffix
+	return "ACL4SSR_" + name + suffix
 }
 
-func clientRegionalRuleSets() []map[string]any {
+func clientRegionalRuleSets(settings Settings) []map[string]any {
 	sets := make([]map[string]any, 0, len(clientACLRuleSets)*2+1)
 	for _, rs := range clientACLRuleSets {
-		sets = append(sets, clientRemoteRuleSet(rs.tag, aclRuleSetURL(rs.name, false)))
+		sets = append(sets, clientRemoteRuleSet(rs.tag, localRuleSetURL(settings, aclRuleSetFile(rs.name, false))))
 	}
 	for _, rs := range clientACLRuleSets {
 		if rs.dns != "" {
-			sets = append(sets, clientRemoteRuleSet(rs.tag+"-dns", aclRuleSetURL(rs.name, true)))
+			sets = append(sets, clientRemoteRuleSet(rs.tag+"-dns", localRuleSetURL(settings, aclRuleSetFile(rs.name, true))))
 		}
 	}
-	sets = append(sets, clientRemoteRuleSet(
-		"geoip-cn",
-		"https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
-	))
+	sets = append(sets, clientRemoteRuleSet("geoip-cn", localRuleSetURL(settings, "geoip-cn.srs")))
 	return sets
 }
 

@@ -11,19 +11,20 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.24" src="https://img.shields.io/badge/source-v0.24-1d6fe0" />
+  <img alt="Source: v0.25" src="https://img.shields.io/badge/source-v0.25-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ## 能做什么
 
 - **一条命令装好服务端**：在常见 Linux VPS 上一键部署 sing-box（1.14+）服务端与 HTTPS 管理面板，装完直接输出客户端可用的订阅链接。
-- **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**，均可在面板里在线切换或更换域名。
+- **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**，均在同一个卡片里在线切换，目标域名或 IP 也在需要时展开修改。
 - **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、修改凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
-- **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 自动同步规则；二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
-- **服务端分流与固定客户端模板**：在面板中按域名后缀、精确域名或 IP 网段配置服务端出口，并支持导入常见服务端出站与 HTTPS 订阅；客户端订阅固定使用轻量 ACL4SSR 远程 `.srs` 模板。
-- **多成员集群**　在「集群管理 → 添加已有面板」输入另一台 SingGate 或 ClashGate 的 HTTPS 地址和密码，即可双向互联、免登并使用服务端出站。可导入兼容节点，配置同步仅限同项目。
+- **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 风格规则；常用 `.srs` 文件由 SingGate 本地嵌入并提供稳定的本地链接，不依赖外部 GitHub 地址。二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
+- **服务端分流与固定客户端模板**：在面板中按域名后缀、精确域名或 IP 网段配置服务端出口，可直接选择国内域名、国内 IP、广告拦截、开放 AI / 流媒体站点等常用 `.srs` 规则集；客户端订阅固定使用轻量 ACL4SSR 本地 `.srs` 模板。
+- **服务端出站**：支持常见分享链接、sing-box JSON 和 HTTPS 订阅，导入后的节点会生成可复制的标准分享链接；本机可导入的节点也可从服务端出站页复制后带到另一台服务器使用。NaiveProxy 使用社区兼容的 `naive+https://` 格式。
+- **多成员集群**　在「集群管理 → 添加已有面板」输入另一台 SingGate 或 ClashGate 的 HTTPS 地址和密码，即可双向互联、免登并使用服务端出站。可设置本机名称、导入兼容节点，配置同步仅限同项目。
 - **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；支持可移植配置**备份与恢复**、**MCP API**（默认关闭）以及首页 **sing-box-dashboard** 运行状态面板。
 - **简洁双语双肤**：Go + React 单二进制，提供默认浅色 / 深色皮肤与中文 / English 界面。
 
@@ -88,6 +89,8 @@ curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-lat
 ## 致谢
 
 - [sing-box](https://github.com/SagerNet/sing-box) — 代理核心与内置 ACME 证书
+- [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) — ACL4SSR 分流规则与命名
+- [Tower](https://github.com/pengchujin/tower) — ACL4SSR sing-box `.srs` 转制规则
 - [sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard) — 运行状态面板
 - [React](https://react.dev/) — 面板界面
 - [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) — 样式

@@ -25,6 +25,8 @@ export interface PublicSettings {
   auto_update?: boolean
   mcp_enabled?: boolean
   mcp_token?: string
+  node_name?: string
+  node_name_set?: boolean
   custom_server_enabled?: boolean
 }
 
@@ -116,7 +118,8 @@ export interface PendingItem {
   port?: number
 }
 
-export interface RouteGroup { name: string; members: string[]; matches: string[] }
+export interface RuleSetPreset { id: string; name: string; name_en: string; url: string }
+export interface RouteGroup { name: string; members: string[]; matches: string[]; rule_sets?: string[] }
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean
@@ -124,7 +127,14 @@ export interface ClientState {
   routing: Routing
   client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]
-  sources: Array<{ id: string; name: string; remote: boolean; tags: string[] }>
+  rule_set_presets?: RuleSetPreset[]
+  sources: Array<{
+    id: string
+    name: string
+    remote: boolean
+    tags: string[]
+    nodes: Array<{ tag: string; type: string; endpoint: string; share_uri?: string }>
+  }>
   version: string
   core_version: string
   csrf: string
@@ -199,6 +209,7 @@ export interface ClusterImportedNode {
 
 export interface ClusterMemberView {
   product?: "clashgate" | "singgate"
+  node_name?: string
   origin: string
   version?: string
   last?: number
