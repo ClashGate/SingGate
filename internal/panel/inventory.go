@@ -38,19 +38,29 @@ func (n nodeSummary) valid() bool {
 func (s *Server) setInventory(origin string, enabled bool) error {
 	s.cluster.Lock()
 	defer s.cluster.Unlock()
-	p, e := s.peerLocked()
-	if e != nil || p == nil || p.Origin != origin {
+	members, e := s.peersLocked()
+	idx := resolvePeerIndex(members, origin)
+	if e != nil || idx < 0 {
 		return errPeer
 	}
-	p.ShareInventory = enabled
-	return s.savePeerLocked(*p)
+	members[idx].ShareInventory = enabled
+	return s.savePeersLocked(members)
 }
 
 func (s *Server) inventoryAllowed(token string) bool {
 	s.cluster.Lock()
 	defer s.cluster.Unlock()
-	p, e := s.peerLocked()
-	return e == nil && p != nil && p.ShareInventory && config.ConstantTimeEqual(token, inventoryToken(p.IncomingHash, digestKey(p.Outgoing)))
+	members, e := s.peersLocked()
+	if e != nil {
+		return false
+	}
+	allowed := false
+	for _, p := range members {
+		if config.ConstantTimeEqual(token, inventoryToken(p.IncomingHash, digestKey(p.Outgoing))) && p.ShareInventory {
+			allowed = true
+		}
+	}
+	return allowed
 }
 func (s *Server) localInventory(token string) (peerMessage, error) {
 	if !s.inventoryAllowed(token) || !s.cluster.reading.CompareAndSwap(false, true) {
@@ -86,19 +96,24 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	defer cancel()
 	c := &s.cluster
 	c.Lock()
-	p, e := s.peerLocked()
+	members, e := s.peersLocked()
+	idx := resolvePeerIndex(members, origin)
+	var target peerRecord
+	if e == nil && idx >= 0 {
+		target = members[idx]
+	}
 	c.Unlock()
-	if e != nil || p == nil || p.Origin != origin {
+	if e != nil || idx < 0 {
 		return clusterView{}, errPeer
 	}
-	token := inventoryToken(digestKey(p.Outgoing), p.IncomingHash)
-	reply, e := s.callPeer(ctx, origin, "inventory", token, "")
+	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
+	reply, e := s.callPeer(ctx, target.Origin, "inventory", token, "")
 	result := "unreachable"
 	// 0.07 rejects unknown actions with 403. Only probe health on explicit
 	// refresh to distinguish that response from a disabled read scope.
 	if errors.Is(e, errDenied) {
 		result = "denied"
-		health, err := s.callPeer(ctx, origin, "health", p.Outgoing, "")
+		health, err := s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
 		if err == nil && panelVersion.MatchString(health.Version) {
 			reply.Version = health.Version
 			if version.Compare(health.Version, "0.08") < 0 {
@@ -112,23 +127,27 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	}
 	c.Lock()
 	defer c.Unlock()
-	current, err := s.peerLocked()
-	if err != nil || current == nil || current.Outgoing != p.Outgoing {
+	current, err := s.peersLocked()
+	if err != nil {
+		return clusterView{}, errPeer
+	}
+	curIdx := findPeerIndex(current, target.Origin)
+	if curIdx < 0 || current[curIdx].Outgoing != target.Outgoing {
 		return clusterView{}, errPeer
 	}
 	status := "unreachable"
 	if panelVersion.MatchString(reply.Version) {
-		current.Version = reply.Version
-		current.Last = time.Now().Unix()
-		if s.savePeerLocked(*current) != nil {
+		current[curIdx].Version = reply.Version
+		current[curIdx].Last = time.Now().Unix()
+		if s.savePeersLocked(current) != nil {
 			return clusterView{}, errPeer
 		}
 		status = "online"
 	}
-	v := peerView(current, status)
-	v.Inventory = result
+	mv := makeMemberView(current[curIdx], status)
+	mv.Inventory = result
 	if result == "ok" {
-		v.Nodes = reply.Nodes
+		mv.Nodes = reply.Nodes
 	}
-	return v, nil
+	return buildClusterView(current, c.current(), target.Origin, &mv), nil
 }

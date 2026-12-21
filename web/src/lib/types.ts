@@ -171,15 +171,25 @@ export interface SessionResponse {
   default_lang: LangCode
 }
 
-export interface ClusterView {
+export interface ClusterMemberView {
+  origin: string
+  version?: string
+  last?: number
+  status: 'paired' | 'online' | 'unreachable'
   sharing: boolean
   inventory?: 'ok' | 'denied' | 'unreachable' | 'incompatible'
   nodes?: Array<{ name: string; protocol: string; status: 'listening' | 'not-listening' | 'unknown' }>
-  status: 'empty' | 'redeem' | 'confirm' | 'pairing' | 'paired' | 'online' | 'unreachable'
-  origin?: string
-  version?: string
-  last?: number
-  expires?: number
+}
+
+export interface ClusterPendingView {
+  origin: string
+  status: 'redeem' | 'confirm' | 'pairing'
+  expires: number
+}
+
+export interface ClusterView {
+  members: ClusterMemberView[]
+  pending?: ClusterPendingView
 }
 
 export interface ApiResult {

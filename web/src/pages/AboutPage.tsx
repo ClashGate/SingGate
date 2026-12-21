@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.11',
+    zh: '集群支持手动配对多个成员面板（最多 32 个），支持按成员独立检查健康状态、刷新只读节点清单、开关共享授权与退出移除，兼容旧版单节点配置。',
+    en: 'Multi-member manual cluster pairing (up to 32 peers) with per-member health checks, read-only inventory refresh, sharing toggles, removal/leave, and backward compatibility with legacy single-peer files.',
+  },
+  {
     v: '0.10',
     zh: '首次公开发布 Linux amd64 和 arm64 安装包，附校验和及安装说明。',
     en: 'First public Linux packages for amd64 and arm64 with checksums and installation instructions.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.04',
     zh: '项目更名为 SingGate，新增服务端出站草稿、外部 HTTPS 订阅与手动刷新、节点转换页面。',
     en: 'Renamed to SingGate. Added server outbound drafts, external HTTPS subscriptions with manual refresh, and a node converter.',
-  },
-  {
-    v: '0.03',
-    zh: '新增面板检查更新与一键升级、sing-box 内核一键更新（自动尝试其他构建，失败可回滚）、每周自动更新开关与关于页面；设置页按 ClashGate 调整顺序',
-    en: 'Panel update check and one-click upgrade, one-click sing-box core update (tries other builds, rolls back on failure), weekly auto update and an About page; Settings reordered like ClashGate',
   },
 ]
 

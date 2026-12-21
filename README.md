@@ -1,6 +1,6 @@
 # <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
-![Version](https://img.shields.io/badge/version-v0.10-111318)
+![Version](https://img.shields.io/badge/version-v0.11-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
@@ -9,12 +9,12 @@
 
 ## Linux 安装
 
-[下载 v0.10](https://github.com/ClashGate/SingGate/releases/tag/v0.10)，按[安装说明](INSTALL.md)校验并安装。需要 systemd 和联网下载 sing-box。
+[下载最新公开版本（v0.10）](https://github.com/ClashGate/SingGate/releases/tag/v0.10)，按[安装说明](INSTALL.md)校验并安装。需要 systemd 和联网下载 sing-box。
 
-## 当前功能（v0.10）
+## 当前功能（v0.11）
 
-- **成员节点清单**：在集群管理中单独授权或撤销本机清单读取权限，新配对默认共享，已有配对保持原设置。手动刷新仅显示已应用节点的名称、协议和监听状态。可打开对方登录页，不携带登录凭证。
-- **集群管理**：在 /cluster 双方分别填写对方的公网 HTTPS 面板地址。一方创建五分钟有效的一次性邀请，私下转交另一方配对。手动检查健康状态。移除立即撤销本地授权，退出还会尝试通知对方。若中断，请检查双方状态并移除残留配对后再试。无流量转发或配置共享。
+- **多成员集群管理**：在 `/cluster` 手动配对多个已有的公网 HTTPS 面板（最多 32 个），一方创建五分钟有效的一次性邀请，私下转交另一方完成配对。支持按成员独立检查健康状态、单独移除本地授权或退出并通知对方，以及无凭证打开对方登录页。兼容旧版单节点配置，暂无流量转发或配置共享。
+- **成员节点清单**：按成员单独授权或撤销本机只读节点清单权限，新配对默认共享，已有配对保持原设置。手动刷新仅显示对应成员已应用节点的名称、协议和监听状态。
 - **施工中**：备份与恢复暂不可用。
 - **自定义服务端已停用**：现有自定义配置保持运行，可从 /advanced 恢复默认配置，无法重新启用或编辑。
 - **分流**：为服务端和客户端分别设置有序策略组，支持域名后缀、精确域名及 IP 网段，选择首选出站和未匹配流量的去向。仅修改客户端分流时无需重载服务端，应用后请刷新订阅。
