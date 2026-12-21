@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.06`. Next version: `0.07`.** Custom server mode complete. Backup / restore remains next. Follow decision 23 for stage pushes. No release.
+- **Current version: `0.06`. Next version: `0.07`.** Custom mode is restore-only. Manual cluster administration comes first. Backup postponed. Push verified source only. No tags, releases or deployment.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -48,6 +48,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 21 | **No anonymous telemetry for now** (owner, 2026-12-21): the remote endpoint does not exist yet. Do not copy ClashGate's TelemetryDeck heartbeat (1.62) or its Settings toggle until the owner creates the endpoint and says so. |
 | 22 | The former SingboxGate name is retired. Use SingGate, singgate and ClashGate/SingGate. No installed base or migration. Verify both stages for 0.04, superseding decision 20. |
 | 23 | Push each validated stage to ClashGate/SingGate main, fast-forward only after inspecting the remote tip and workflows. Verify the remote SHA. Do not tag, release or deploy. |
+| 24 | Disable all custom activation and edits. Existing installations retain their active file until explicit validated restoration. Prioritize manual cluster administration before backup. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -211,7 +212,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.04 | Implemented — Server outbounds and external subscription sources, node converter page | `panel/cg_http.py` (`/proxies/*`, `/providers/*`, `/api/convert-readable`), `OutboundsPage.vue`, `ReadablePage.vue`, `useConverter.js` |
 | 0.05 | Implemented — Server-side routing groups (sing-box `route.rules` + `rule_set`), client routing customisation | `panel/routing_mgr.py`, `resources/routing/`, `RoutingPage.vue`, `useRouting.js` |
 | 0.06 | Implemented — Custom server mode (edit the full `config.json`), strict isolation from default mode | `cg_inbounds.parse_custom_config_state`, `apply_custom_config`, `disable_custom_config`, `AdvancedPage.vue`, `useCustomConfig.js`, ClashGate 1.47 / 1.50 |
-| 0.07 | Backup / restore | `panel/cg_backup.py`, ClashGate 1.62 / 1.65 |
+| 0.07 | Manual pairing of two panels, member health and local revocation | Administration only. Backup and restore postponed to a later version. |
 | 0.08+ | Cluster (pairing, shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
 | later | MCP API, remaining languages (ru / fa), more sing-box protocols, Zashboard, anonymous telemetry (only after the owner creates the remote endpoint, decision 21) | `panel/cg_mcp.py`, `locales/`, ClashGate 1.60 / 1.62 |
 
@@ -392,3 +393,7 @@ Reviewed ClashGate custom mode parsing and HTTP save flow for isolation semantic
 Default nodes, outbound sources, server and client routing, certificate changes and subscription rotation in the panel are locked during custom mode. Existing subscriptions continue using the original live state. Resolve pending drafts before entry. No independent custom draft survives exit. External changes to managed sections require operator reconciliation. Keep state.json private since default_config contains the original bytes. Backup support stays in 0.07.
 
 Closing verification passed frontend parity (294 UI keys and 84 codes), TypeScript/Vite build, Go vet, uncached full Go tests, Go build, installer syntax and CLI version (SingGate v0.06). SINGGATE_TEST_CORE selected official 1.14.10 for TestCustomTransaction with a synthetic SOCKS target, managed selector and inline rules in manual certificate mode. TestCustomHTTP covered session, CSRF, draft conflicts and locked mutations. No real reload, firewall, ACME, upstream traffic, browser interaction, install or upgrade was tested. Simulated failure tests exercise rollback, not crash recovery.
+
+### Pre-0.07 checkpoint
+
+Supersedes the 0.06 editor workflow above. POST /api/custom accepts read and restore only. Applying a document is rejected even with a current revision. Preserve the original draft guards, CSRF, validation and rollback. Focused tests cover disabled activation, disabled edits on a seeded legacy installation and restoration. Backup drafts are outside this source checkpoint.

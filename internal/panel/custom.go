@@ -50,7 +50,7 @@ func (s *Server) customView(st config.State) (customView, []byte, error) {
 
 // No separate custom draft is published. Commit the mode only after reload.
 // Managed listener ports cannot change, so no firewall operations are needed.
-func (s *Server) switchCustom(revision string, restore bool, document []byte) error {
+func (s *Server) restoreDefault(revision string) error {
 	s.modeMu.Lock()
 	defer s.modeMu.Unlock()
 	unlock, e := update.AcquireLock(s.paths)
@@ -68,22 +68,11 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 	if e != nil || revision != view.Revision {
 		return config.ErrCustom
 	}
-	var next []byte
-	if restore {
-		if !view.Active || len(document) != 0 {
-			return config.ErrCustom
-		}
-		next = st.DefaultConfig
-		st.DefaultConfig = nil
-	} else {
-		if !view.Active {
-			st.DefaultConfig = old
-		}
-		next, e = config.CustomCandidate(st.DefaultConfig, document)
-		if e != nil {
-			return e
-		}
+	if !view.Active {
+		return config.ErrCustom
 	}
+	next := st.DefaultConfig
+	st.DefaultConfig = nil
 	tmp := s.paths.ConfigJSON + ".custom-new"
 	if e = config.AtomicWrite(tmp, next, 0600); e != nil {
 		return config.ErrCustom
@@ -158,8 +147,12 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
-	case "apply", "restore":
-		e := s.switchCustom(req.Revision, req.Action == "restore", []byte(req.Document))
+	case "restore":
+		if req.Document != "" {
+			reject(CodeCustomInvalid)
+			return
+		}
+		e := s.restoreDefault(req.Revision)
 		if e == errRestore {
 			reject(CodeCustomRestore)
 			return

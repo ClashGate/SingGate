@@ -61,12 +61,18 @@ func TestCustomTransaction(t *testing.T) {
 		}
 		return view
 	}
+	seedLegacy(t, p, original, edit)
+	legacy, _ := config.LoadState(p)
+	active, live, e := s.customView(legacy)
+	if e != nil {
+		t.Fatal(e)
+	}
 	validate := s.ops.ValidateConfig
 	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("failed") }
-	if s.switchCustom(v.Revision, false, edit) == nil {
-		t.Fatal("failed validation accepted")
+	if s.restoreDefault(active.Revision) == nil {
+		t.Fatal("validation failure accepted")
 	}
-	verify(original, false)
+	verify(live, true)
 	s.ops.ValidateConfig = validate
 	if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
 		s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
@@ -74,25 +80,17 @@ func TestCustomTransaction(t *testing.T) {
 			return config.ValidateConfigFile(paths, file)
 		}
 	}
-	if e := s.switchCustom(v.Revision, false, edit); e != nil {
-		t.Fatal(e)
-	}
-	live, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Contains(live, []byte(`"default": "sample"`)) || !bytes.Contains(live, []byte(`"final": "sample"`)) {
-		t.Fatal("custom not applied")
-	}
-	active := verify(live, true)
-	if s.switchCustom(v.Revision, false, edit) == nil {
-		t.Fatal("stale edit accepted")
+	if s.restoreDefault(v.Revision) == nil {
+		t.Fatal("stale revision accepted")
 	}
 	reload := s.ops.ReloadCore
 	s.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("failed") }
-	if s.switchCustom(active.Revision, true, nil) == nil {
+	if s.restoreDefault(active.Revision) == nil {
 		t.Fatal("reload failure accepted")
 	}
 	verify(live, true)
 	s.ops.ReloadCore = reload
-	if e := s.switchCustom(active.Revision, true, nil); e != nil {
+	if e := s.restoreDefault(active.Revision); e != nil {
 		t.Fatal(e)
 	}
 	verify(original, false)
@@ -158,7 +156,17 @@ func TestCustomHTTP(t *testing.T) {
 	post("/api/routing", map[string]string{"final": "direct"}, 200)
 	post(endpoint, edit, 400)
 	post("/api/discard", nil, 200)
-	post(endpoint, edit, 200)
+	post(endpoint, edit, 400)
+	if view().Active {
+		t.Fatal("enabled custom mode")
+	}
+	seedLegacy(t, p, raw, []byte(edit["document"]))
+	edit["revision"] = view().Revision
+	edit["document"] = v.Document
+	post(endpoint, edit, 400)
+	if view().Document != strings.Replace(v.Document, `"warn"`, `"error"`, 1) {
+		t.Fatal("legacy configuration changed")
+	}
 	for _, path := range []string{"/api/routing", "/api/client-routing", "/api/inbounds", "/api/outbounds", "/api/apply", "/api/discard", "/api/cert/domain", "/api/reset-sub"} {
 		post(path, nil, 409)
 	}
@@ -168,4 +176,20 @@ func TestCustomHTTP(t *testing.T) {
 	}
 	post(endpoint, map[string]string{"action": "restore", "revision": active.Revision}, 200)
 	post("/api/routing", map[string]string{"final": "direct"}, 200)
+}
+
+func seedLegacy(t *testing.T, p config.Paths, base, edit []byte) {
+	t.Helper()
+	st, e := config.LoadState(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, e := config.CustomCandidate(base, edit)
+	if e != nil {
+		t.Fatal(e)
+	}
+	st.DefaultConfig = base
+	if config.SaveState(p, st) != nil || config.AtomicWrite(p.ConfigJSON, raw, 0640) != nil {
+		t.Fatal("seed legacy")
+	}
 }
