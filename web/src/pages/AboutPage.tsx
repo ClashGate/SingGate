@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.09',
+    zh: '新配对默认共享只读节点清单，已有授权保持不变。支持本地 Linux 安装包。',
+    en: 'New pairs share read-only node summaries by default. Existing permissions stay unchanged. Added local Linux install kits.',
+  },
+  {
     v: '0.08',
     zh: '集群新增单向授权的只读成员节点清单、手动刷新和对方登录页入口。',
     en: 'Opt-in read-only member inventory, manual refresh and a shortcut to the member login page.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.02',
     zh: '新增 NaiveProxy、Snell v6、ShadowTLS v3、VMess + WS、Mixed 入站；HTTPS 证书页支持切换证书模式、更换域名 / IP、单独更新 Cloudflare Token 并显示失败原因',
     en: 'NaiveProxy, Snell v6, ShadowTLS v3, VMess + WS and Mixed inbounds; the certificate page switches modes, changes the domain / IP, updates the Cloudflare token alone and shows failure reasons',
-  },
-  {
-    v: '0.01',
-    zh: '首个版本：一键安装（IP / 端口 / Cloudflare DNS / 手动证书）、Hysteria2 / TUIC / AnyTLS 节点、草稿与应用配置、sing-box 订阅与二维码、浅色 / 深色皮肤与中英双语',
-    en: 'First release: one-click install (IP / port / Cloudflare DNS / manual certificates), Hysteria2 / TUIC / AnyTLS nodes, drafts with Apply, sing-box subscription and QR codes, light / dark skins, Chinese and English',
   },
 ]
 

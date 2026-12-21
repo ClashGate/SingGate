@@ -94,7 +94,7 @@ func TestPeerPairing(t *testing.T) {
 		}
 		state, _ := os.ReadFile(s.paths.StateJSON)
 		p, _ := s.peerLocked()
-		if p == nil || bytes.Contains(state, []byte(p.Outgoing)) {
+		if p == nil || !p.ShareInventory || bytes.Contains(state, []byte(p.Outgoing)) {
 			t.Fatal("peer isolation")
 		}
 	}
@@ -106,8 +106,12 @@ func TestPeerPairing(t *testing.T) {
 	callA("grant-inventory", originB, "", 401)
 	callA("grant-inventory", originB, "", 403)
 	callA("grant-inventory", originA, "", 400)
+	if callB("inventory", originA, "", 200).Cluster.Inventory != "ok" || callA("inventory", originB, "", 200).Cluster.Inventory != "ok" {
+		t.Fatal("new pair must share in both directions")
+	}
+	callA("revoke-inventory", originB, "", 200)
 	if v := callB("inventory", originA, "", 200).Cluster; v.Nodes != nil || v.Inventory == "ok" {
-		t.Fatal("inventory on by default")
+		t.Fatal("revocation did not persist")
 	}
 	st, _ := config.LoadState(a.paths)
 	st.Inbounds[0].Name = "draft"
@@ -125,7 +129,7 @@ func TestPeerPairing(t *testing.T) {
 		t.Fatal("inventory token escalated")
 	}
 	v := callB("inventory", originA, "", 200).Cluster
-	if v.Sharing || v.Inventory != "ok" || v.Nodes == nil || len(*v.Nodes) != 1 || (*v.Nodes)[0] != (nodeSummary{st.Live[0].Name, st.Live[0].Kind, "listening"}) {
+	if !v.Sharing || v.Inventory != "ok" || v.Nodes == nil || len(*v.Nodes) != 1 || (*v.Nodes)[0] != (nodeSummary{st.Live[0].Name, st.Live[0].Kind, "listening"}) {
 		t.Fatal("wrong live inventory")
 	}
 	encoded, _ := json.Marshal(*v.Nodes)

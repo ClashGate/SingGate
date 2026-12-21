@@ -1,21 +1,19 @@
 # <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
-![Version](https://img.shields.io/badge/version-v0.08-111318)
+![Version](https://img.shields.io/badge/version-v0.09-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)
 
 [English](README.en.md)
 
 面向新手的一键 **sing-box** 代理服务端与 HTTPS Web 管理面板。
 
-## 一键安装
+## 本地安装测试
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
-```
+0.09 仅供准备和测试。请使用[本地 Linux 安装包](INSTALL.md)，当前暂无公开的一键安装包。
 
-## 当前功能（v0.08）
+## 当前功能（v0.09）
 
-- **成员节点清单**：在集群管理中单独授权或撤销本机清单读取权限，默认关闭。手动刷新仅显示已应用节点的名称、协议和监听状态。可打开对方登录页，不携带登录凭证。
+- **成员节点清单**：在集群管理中单独授权或撤销本机清单读取权限，新配对默认共享，已有配对保持原设置。手动刷新仅显示已应用节点的名称、协议和监听状态。可打开对方登录页，不携带登录凭证。
 - **集群管理**：在 /cluster 双方分别填写对方的公网 HTTPS 面板地址。一方创建五分钟有效的一次性邀请，私下转交另一方配对。手动检查健康状态。移除立即撤销本地授权，退出还会尝试通知对方。若中断，请检查双方状态并移除残留配对后再试。无流量转发或配置共享。
 - **施工中**：备份与恢复暂不可用。
 - **自定义服务端已停用**：现有自定义配置保持运行，可从 /advanced 恢复默认配置，无法重新启用或编辑。

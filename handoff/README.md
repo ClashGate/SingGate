@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current version: `0.08`. Next version: `0.09`.** Opt-in, read-only member summaries and normal login shortcut. Backup and restore unavailable. Custom mode is restore-only. Source pushes only.
+- **Current version: `0.09`. Next version: `0.10`.** Private installation preparation only. New pairs share read-only summaries. Backup unavailable, custom mode restore-only. Source pushes only.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -214,13 +214,15 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.06 | Implemented — Custom server mode (edit the full `config.json`), strict isolation from default mode | `cg_inbounds.parse_custom_config_state`, `apply_custom_config`, `disable_custom_config`, `AdvancedPage.vue`, `useCustomConfig.js`, ClashGate 1.47 / 1.50 |
 | 0.07 | Implemented — Manual pairing of two panels, member health and local revocation | Administration only. Backup and restore postponed to a later version. |
 | 0.08 | Implemented — manual member inventory refresh and normal login shortcut | ClashGate NodesPage.vue (display only) |
-| 0.09+ | Cluster (later stages, shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
+| 0.09 | Implemented — single-owner pairing defaults and private Linux installation kit | INSTALL.md |
+| 0.10+ | Cluster (later stages, shared cluster inbound, `|Cluster` outbounds, SSO quick-open, remote upgrade, config sync, SSH deploy, member nodes on the nodes page) — largest slice, split it | `panel/cg_cluster.py`, `cg_http_cluster.py`, `cg_deploy.py`, `ClusterPage.vue`, `NodesPage.vue`, `useCluster.js`, ClashGate 1.38-1.65 notes |
 | later | MCP API, remaining languages (ru / fa), more sing-box protocols, Zashboard, anonymous telemetry (only after the owner creates the remote endpoint, decision 21) | `panel/cg_mcp.py`, `locales/`, ClashGate 1.60 / 1.62 |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.09 | New pairs share node summaries. Local panel archives include installer and unit copies. |
 | 0.08 | One-way inventory scope, live node summaries and a credential-free login link. |
 | 0.07 | Two-panel manual pairing, version and health check, local revocation and best-effort unlink. Inactive backup groundwork. Custom mode restore-only. |
 | 0.06 | Isolated custom server JSON with masked managed fields, explicit confirmation, core check, rollback and byte-exact default restoration. |
@@ -417,7 +419,7 @@ Checks passed for 0.07: frontend i18n (313 UI keys and 85 API codes), TypeScript
 
 ### 0.08 member inventory
 
-Reference: ClashGate NodesPage.vue member listing and refresh. SingGate keeps these on /cluster. A local authenticated administrator confirms sharing with the current peer via POST /api/cluster (CSRF required). share_inventory defaults to false on old and new records. It applies in one direction only. Revocation or unlink stops further reads. Snapshots already displayed cannot be recalled. A separate directional HMAC credential bound to both halves of the existing link authorizes only POST /api/peer/inventory. No new secrets are stored or placed in URLs.
+Reference: ClashGate NodesPage.vue member listing and refresh. SingGate keeps these on /cluster. A local authenticated administrator confirms sharing with the current peer via POST /api/cluster (CSRF required). In 0.08, share_inventory defaulted to false on old and new records. It applies in one direction only. Revocation or unlink stops further reads. Snapshots already displayed cannot be recalled. A separate directional HMAC credential bound to both halves of the existing link authorizes only POST /api/peer/inventory. No new secrets are stored or placed in URLs.
 
 Manual refresh uses the registered HTTPS origin, existing destination protections and a 12-second total deadline. Limit 256 live managed nodes and 64 KiB. Return node name, protocol and listener status only. Keep sensitive material out of node names. No drafts, connection details or traffic. Denied requests may use a health check to identify older peers. No automatic refresh or persisted inventory. The shortcut opens /login on the registered origin without a referrer or credentials. Normal browser session rules apply. No SSO, import, routing, deployment or remote management changes.
 
@@ -426,3 +428,13 @@ Verified with in-memory peer transports (permission separation, default denial, 
 ### 0.08 branding checkpoint
 
 The approved 256 px project source is `web/public/brand/singgate-mark.png` (Git blob dd47c806a315605f6e407e4302ae2627be3a1ec1). Both public READMEs reference it directly. Resize without mirroring or recoloring to singgate-96.png for the login, desktop sidebar and mobile header and singgate-32.png and singgate-64.png for the favicon, all in the same directory. Wordmark colors are scoped to the brand in both themes. No version or functional changes.
+
+### 0.09 private installation preparation
+
+Only newly paired 0.09 sides grant read-only inventory on successful manual pairing. Existing missing/false values cannot distinguish an opt-out from the old default, so preserve both. Use Cluster administration → Share local inventory on each desired source. Revocation remains directional. See 0.08 for scope and transport limits.
+
+See INSTALL.md. Extract the matching archive in a clean directory and as root run `bash ./install.sh --lang en --binary "$PWD/singgate"`. This skips the SingGate download only. Dependencies and upstream sing-box still need network access. Installer cleanup keeps the private summary path available to the EXIT trap.
+
+Passed synthetic pairing and revocation, frontend i18n/build, Go tests/vet, Linux amd64/arm64 builds, architecture and archive inspection, SHA256SUMS verification, matching bundled and inline units, installer syntax/help and isolated local binary copy/link checks. Ran amd64 CLI version only. No live installation.
+
+First public GitHub Release candidate window is **0.10 through 0.15 inclusive**, with no version selected. Before publication repeat packaged asset and checksum checks on the candidate, verify clean VPS installation and systemd startup, TLS login and two owned panels pairing with mutual visibility and revocation, then exercise upgrade and rollback. All live gates and arm64 execution remain unverified. Require separate infrastructure authorization.

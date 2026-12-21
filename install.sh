@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.08 one-click installer
+# SingGate v0.09 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.08"
+SG_VERSION="0.09"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
@@ -551,7 +551,7 @@ main() {
   prepare_manual_cert
 
   log "$(L '生成初始配置与默认 Hysteria2 节点' 'Generating initial config and default Hysteria2 node')"
-  local summary_file
+  # Keep the path in scope for the EXIT trap after main returns.
   summary_file=$(mktemp /tmp/sg-summary.XXXXXX)
   chmod 600 "$summary_file"
   trap 'rm -f "$summary_file"' EXIT

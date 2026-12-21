@@ -54,7 +54,7 @@ export const EN_UI: Record<string, string> = {
   '施工中': 'Under construction',
   '备份与恢复': 'Backup and restore',
   '集群管理': 'Cluster administration',
-  '仅配对两个已有的公网 HTTPS 面板。双方管理员须核对地址，节点清单须单独授权。': 'Pair two existing public HTTPS panels. Both administrators must verify the addresses. Inventory requires separate permission.',
+  '仅配对两个已有的公网 HTTPS 面板。请核对地址。新配对默认共享本机节点名称、协议和监听状态，可随时撤销。': 'Pair two existing public HTTPS panels. Verify both addresses. New pairings share local node names, protocols and listener status by default. You can revoke access anytime.',
   '对方面板地址': 'Other panel address',
   '创建一次性邀请': 'Create one-time invitation',
   '已有邀请？输入对方提供的邀请码': 'Already invited? Enter the code from the other administrator',

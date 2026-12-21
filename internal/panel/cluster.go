@@ -196,7 +196,7 @@ func (s *Server) pair(ctx context.Context, action, token, key string) (peerMessa
 		return empty, errPeer
 	}
 	c.pending = nil
-	return out, s.savePeerLocked(peerRecord{Origin: q.origin, IncomingHash: digestKey(incoming), Outgoing: key})
+	return out, s.savePeerLocked(peerRecord{ShareInventory: true, Origin: q.origin, IncomingHash: digestKey(incoming), Outgoing: key})
 }
 
 func (s *Server) peerAction(ctx context.Context, action, token, key string) (peerMessage, error) {
