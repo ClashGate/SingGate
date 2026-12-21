@@ -739,15 +739,10 @@ export function App() {
         >
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center font-mono text-xs font-bold tracking-tight"
-                style={{ background: 'var(--sg-accent)', color: 'var(--sg-accent-fg)' }}
-              >
-                SG
-              </div>
+              <img src="/brand/singgate-96.png" width="48" height="48" className="shrink-0 rounded-xl" alt="" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-lg font-bold tracking-tight leading-none">SingGate</h1>
+                  <h1 className="sg-wordmark text-lg font-bold tracking-tight leading-none">SingGate</h1>
                   <span
                     dir="ltr"
                     className="px-2 py-0.5 text-[11px] font-mono font-medium rounded-full border tabular-nums"
@@ -880,14 +875,9 @@ export function App() {
         style={{ background: 'var(--sg-sidebar)', borderColor: 'var(--sg-border)' }}
       >
         <div className="flex items-center gap-3 px-2 pb-5">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0"
-            style={{ background: 'var(--sg-accent)', color: 'var(--sg-accent-fg)' }}
-          >
-            SG
-          </div>
+          <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl" alt="" />
           <div className="min-w-0">
-            <div className="text-[16px] font-bold tracking-tight leading-none">SingGate</div>
+            <div className="sg-wordmark text-[16px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 truncate" style={{ color: 'var(--sg-text-muted)' }}>
               {t('简单安全的 sing-box 服务端')}
             </div>
@@ -939,12 +929,7 @@ export function App() {
           style={{ background: 'var(--sg-topbar)', borderColor: 'var(--sg-border)' }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center font-mono text-[11px] font-bold shrink-0"
-              style={{ background: 'var(--sg-accent)', color: 'var(--sg-accent-fg)' }}
-            >
-              SG
-            </div>
+            <img src="/brand/singgate-96.png" width="32" height="32" className="lg:hidden shrink-0 rounded-xl" alt="SingGate" />
             <h1 className="text-[17px] font-semibold tracking-tight truncate">{pageTitle}</h1>
           </div>
 

@@ -49,6 +49,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 22 | The former SingboxGate name is retired. Use SingGate, singgate and ClashGate/SingGate. No installed base or migration. Verify both stages for 0.04, superseding decision 20. |
 | 23 | Push each validated stage to ClashGate/SingGate main, fast-forward only after inspecting the remote tip and workflows. Verify the remote SHA. Do not tag, release or deploy. |
 | 24 | Disable all custom activation and edits. Existing installations retain their active file until explicit validated restoration. Prioritize manual cluster administration before backup. |
+| 25 | Approved 0.08 identity — the left-leaning music box with milk-white/lavender body, softly blended sky-blue, pink and white trans pride lid and crisp musical note. Keep the approved orientation and composition. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -58,7 +59,6 @@ Answered by the planning conversation and accepted by the owner:
 Not decided yet (do not invent; ask the owner or copy ClashGate when the slice comes up):
 
 - CLI / installer languages (ClashGate: zh / en / ru). Proposal: same as the panel (zh + en) until the owner says otherwise.
-- Brand colour and icon (owner: "先不定", decide later). Until then use a neutral placeholder accent and a plain text logo; do not reuse ClashGate's `#1d6fe0` / cat as if decided.
 - Subscription formats beyond what the first iteration needs (proposal in section 3.6).
 
 ---
@@ -422,3 +422,7 @@ Reference: ClashGate NodesPage.vue member listing and refresh. SingGate keeps th
 Manual refresh uses the registered HTTPS origin, existing destination protections and a 12-second total deadline. Limit 256 live managed nodes and 64 KiB. Return node name, protocol and listener status only. Keep sensitive material out of node names. No drafts, connection details or traffic. Denied requests may use a health check to identify older peers. No automatic refresh or persisted inventory. The shortcut opens /login on the registered origin without a referrer or credentials. Normal browser session rules apply. No SSO, import, routing, deployment or remote management changes.
 
 Verified with in-memory peer transports (permission separation, default denial, live-only output, revocation, old/denied/offline responses and schema/size limits), frontend parity (329 UI keys, 85 codes), TypeScript/Vite build, Go vet, uncached Go tests and build, CLI v0.08 and installer syntax. No real peer, browser login, production or deployment tests.
+
+### 0.08 branding checkpoint
+
+The approved 256 px project source is `web/public/brand/singgate-mark.png` (Git blob dd47c806a315605f6e407e4302ae2627be3a1ec1). Both public READMEs reference it directly. Resize without mirroring or recoloring to singgate-96.png for the login, desktop sidebar and mobile header and singgate-32.png and singgate-64.png for the favicon, all in the same directory. Wordmark colors are scoped to the brand in both themes. No version or functional changes.

@@ -1,4 +1,4 @@
-# SingGate
+# <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
 
 ![Version](https://img.shields.io/badge/version-v0.08-111318)
 ![License](https://img.shields.io/badge/license-MIT-4b5563)

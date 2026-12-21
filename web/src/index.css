@@ -340,3 +340,12 @@ html[data-theme="dark"] {
   overflow-wrap: anywhere;
   word-break: normal;
 }
+
+/* Brand only. Keep controls and status indicators on the panel palette. */
+.sg-wordmark {
+  color: #493b61;
+}
+
+html[data-theme="dark"] .sg-wordmark {
+  color: #f1eaff;
+}
