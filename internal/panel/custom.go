@@ -29,6 +29,9 @@ func (s *Server) customView(st config.State) (customView, []byte, error) {
 	base := raw
 	if st.CustomActive() {
 		base = st.DefaultConfig
+	} else if cc := s.clusterCompileOptions(); cc.Inbound != nil || len(cc.Exits) > 0 {
+		// The editor cannot take ownership of a managed cluster relay.
+		return view, nil, config.ErrCustom
 	}
 	if !config.ManagedDefault(s.paths, st, base) {
 		return view, nil, config.ErrCustom
@@ -50,7 +53,7 @@ func (s *Server) customView(st config.State) (customView, []byte, error) {
 
 // No separate custom draft is published. Commit the mode only after reload.
 // Managed listener ports cannot change, so no firewall operations are needed.
-func (s *Server) restoreDefault(revision string) error {
+func (s *Server) switchCustom(revision string, restore bool, document []byte) error {
 	s.modeMu.Lock()
 	defer s.modeMu.Unlock()
 	unlock, e := update.AcquireLock(s.paths)
@@ -68,11 +71,22 @@ func (s *Server) restoreDefault(revision string) error {
 	if e != nil || revision != view.Revision {
 		return config.ErrCustom
 	}
-	if !view.Active {
-		return config.ErrCustom
+	var next []byte
+	if restore {
+		if !view.Active || len(document) != 0 {
+			return config.ErrCustom
+		}
+		next = st.DefaultConfig
+		st.DefaultConfig = nil
+	} else {
+		if !view.Active {
+			st.DefaultConfig = old
+		}
+		next, e = config.CustomCandidate(st.DefaultConfig, document)
+		if e != nil {
+			return e
+		}
 	}
-	next := st.DefaultConfig
-	st.DefaultConfig = nil
 	tmp := s.paths.ConfigJSON + ".custom-new"
 	if e = config.AtomicWrite(tmp, next, 0600); e != nil {
 		return config.ErrCustom
@@ -147,12 +161,8 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
-	case "restore":
-		if req.Document != "" {
-			reject(CodeCustomInvalid)
-			return
-		}
-		e := s.restoreDefault(req.Revision)
+	case "apply", "restore":
+		e := s.switchCustom(req.Revision, req.Action == "restore", []byte(req.Document))
 		if e == errRestore {
 			reject(CodeCustomRestore)
 			return

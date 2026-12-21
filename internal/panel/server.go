@@ -108,21 +108,22 @@ type Server struct {
 	ops         CoreOps
 	httpsMode   bool
 
-	stateMu     sync.Mutex
-	modeMu      sync.RWMutex // serialize mode transitions against managed mutations
-	recentAdds  map[string]recentAddEntry
-	certTaskMu  sync.Mutex
-	certTask    certTaskState
-	coreTaskMu  sync.Mutex
-	coreTask    coreTaskState
-	deployMu    sync.Mutex
-	deployTask  deployTaskState
-	sessions    *config.SessionStore
-	traffic     *config.TrafficTracker
-	certReload  *config.CertReloader
-	etagCacheMu sync.RWMutex
-	etagCache   map[string]string
-	mux         *http.ServeMux
+	stateMu         sync.Mutex
+	inventorySyncMu sync.Mutex
+	modeMu          sync.RWMutex // serialize mode transitions against managed mutations
+	recentAdds      map[string]recentAddEntry
+	certTaskMu      sync.Mutex
+	certTask        certTaskState
+	coreTaskMu      sync.Mutex
+	coreTask        coreTaskState
+	deployMu        sync.Mutex
+	deployTask      deployTaskState
+	sessions        *config.SessionStore
+	traffic         *config.TrafficTracker
+	certReload      *config.CertReloader
+	etagCacheMu     sync.RWMutex
+	etagCache       map[string]string
+	mux             *http.ServeMux
 }
 
 // NewServer constructs a configured panel HTTP handler.
@@ -284,6 +285,9 @@ func (s *Server) StartTrafficPoller(ctx context.Context) {
 func (s *Server) ListenAndServe(ctx context.Context, listenAddr string) error {
 	s.StartTrafficPoller(ctx)
 	s.StartUpdateWatcher(ctx)
+	if s.httpsMode {
+		s.startImportedNodeRefresh(ctx)
+	}
 
 	httpSrv := &http.Server{
 		Addr:              listenAddr,

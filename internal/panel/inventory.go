@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -16,8 +17,9 @@ import (
 )
 
 const (
-	maxSummaries     = 256
-	maxImportedNodes = 128
+	maxSummaries          = 256
+	maxImportedNodes      = 128
+	importRefreshInterval = 5 * time.Minute
 )
 
 var errDenied = errors.New("peer access denied")
@@ -155,8 +157,7 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	if e != nil || idx < 0 {
 		return clusterView{}, errPeer
 	}
-	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
-	reply, e := s.callPeer(ctx, target.Origin, "inventory", token, "")
+	reply, e := s.refreshPeerSnapshot(ctx, target)
 	result := "unreachable"
 	if errors.Is(e, errDenied) {
 		result = "denied"
@@ -190,6 +191,117 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 		mv.Nodes = reply.Nodes
 	}
 	return buildClusterView(current, c.current(), s.importedViews(), target.Origin, &mv), nil
+}
+
+// Serialize snapshot fetch and reconciliation so concurrent refreshes cannot
+// apply older credentials after newer ones. Do not hold a state lock over I/O.
+func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord) (peerMessage, error) {
+	s.inventorySyncMu.Lock()
+	defer s.inventorySyncMu.Unlock()
+	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
+	reply, err := s.callPeer(ctx, target.Origin, "inventory", token, "")
+	if err != nil {
+		return reply, err
+	}
+	if reply.Nodes == nil {
+		return peerMessage{}, errIncompatible
+	}
+	if err := s.reconcileImportedNodes(target, *reply.Nodes); err != nil {
+		return peerMessage{}, err
+	}
+	return reply, nil
+}
+
+// Only a successful, unambiguous snapshot can remove an imported node. We
+// leave entries with an unsupported/incomplete outbound unchanged.
+func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary) error {
+	byName := make(map[string]nodeSummary, len(nodes))
+	for _, n := range nodes {
+		if _, exists := byName[n.Name]; exists || !n.valid() {
+			return errIncompatible
+		}
+		byName[n.Name] = n
+	}
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
+	peers, err := s.peersLocked()
+	i := findPeerIndex(peers, target.Origin)
+	if err != nil || i < 0 || peers[i].Outgoing != target.Outgoing || peers[i].IncomingHash != target.IncomingHash {
+		return errPeer
+	}
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		return err
+	}
+	kept := make([]config.ImportedNode, 0, len(st.ImportedNodes))
+	changed := false
+	for _, entry := range st.ImportedNodes {
+		if entry.Origin == target.Origin {
+			node, present := byName[entry.NodeName]
+			if !present {
+				changed = true
+				continue
+			}
+			if node.Protocol == entry.Protocol && len(node.Outbounds) > 0 &&
+				(!reflect.DeepEqual(entry.Outbounds, node.Outbounds) || entry.ShareURI != node.ShareURI) {
+				entry.ShareURI, entry.Outbounds = node.ShareURI, node.Outbounds
+				changed = true
+			}
+		}
+		kept = append(kept, entry)
+	}
+	if !changed {
+		return nil
+	}
+	st.ImportedNodes = kept
+	if _, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, kept...); err != nil {
+		return err
+	}
+	return config.SaveState(s.paths, st)
+}
+
+func (s *Server) refreshImportedNodes(ctx context.Context) {
+	st, err := config.LoadState(s.paths)
+	if err != nil || len(st.ImportedNodes) == 0 {
+		return
+	}
+	origins := make(map[string]bool)
+	for _, node := range st.ImportedNodes {
+		origins[node.Origin] = true
+	}
+	s.cluster.Lock()
+	peers, err := s.peersLocked()
+	s.cluster.Unlock()
+	if err != nil {
+		return
+	}
+	for _, target := range peers {
+		if ctx.Err() != nil {
+			return
+		}
+		if origins[target.Origin] {
+			request, cancel := context.WithTimeout(ctx, 12*time.Second)
+			_, _ = s.refreshPeerSnapshot(request, target)
+			cancel()
+		}
+	}
+}
+
+func (s *Server) startImportedNodeRefresh(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(importRefreshInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				s.refreshImportedNodes(ctx)
+			}
+		}
+	}()
 }
 
 func makeImportedTag(origin, nodeName string) string {

@@ -271,6 +271,44 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 		t.Fatalf("imported node missing from subscription: %d", subW.Code)
 	}
 
+	// Import refresh uses only the remote live snapshot; failures do not prune.
+	currentB, _ := config.LoadState(b.paths)
+	currentB.Live[0].Password = "fixture-rotated-password"
+	if err := config.SaveState(b.paths, currentB); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshImportedNodes(context.Background())
+	subW = httptest.NewRecorder()
+	a.ServeHTTP(subW, subReq)
+	if !strings.Contains(subW.Body.String(), "fixture-rotated-password") {
+		t.Fatal("credential refresh missing from subscription")
+	}
+	if !strings.Contains(subW.Body.String(), "b.example.org-"+(*bInv.Nodes)[0].Name) {
+		t.Fatal("refresh changed the imported tag")
+	}
+	delete(peers, "b.example.org")
+	a.refreshImportedNodes(context.Background())
+	stAfterOffline, _ := config.LoadState(a.paths)
+	if len(stAfterOffline.ImportedNodes) != 1 {
+		t.Fatal("offline member caused pruning")
+	}
+	peers["b.example.org"] = b
+	savedLive := currentB.Live
+	currentB.Live = nil
+	if err := config.SaveState(b.paths, currentB); err != nil {
+		t.Fatal(err)
+	}
+	callA(map[string]any{"action": "inventory", "origin": originB}, 200)
+	stAfterDelete, _ := config.LoadState(a.paths)
+	if len(stAfterDelete.ImportedNodes) != 0 {
+		t.Fatal("confirmed remote deletion failed to prune the import")
+	}
+	currentB.Live = savedLive
+	if err := config.SaveState(b.paths, currentB); err != nil {
+		t.Fatal(err)
+	}
+	callA(map[string]any{"action": "import-node", "origin": originB, "node": (*bInv.Nodes)[0]}, 200)
+
 	// 3.5 Sync relay mesh A -> B and verify <host>|Cluster exit + cluster-in inbound
 	relayRes := callA(map[string]any{"action": "sync-relay", "origin": originB}, 200)
 	if relayRes["ok"] != true {

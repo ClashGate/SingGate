@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status (2026-12-21)
 
-- **Current source version: `0.17`.** Adds typed ordinary-mode node editing, preserves v0.10 WebSocket nodes and limited legacy cluster pairing, and aligns installation with tagged assets. See [GitHub Releases](https://github.com/ClashGate/SingGate/releases) for publication status. Full custom activation remains disabled (restore-only).
+- **Current source version: `0.18`.** Enables the guarded custom server editor and syncs already-imported SingGate member nodes. [GitHub Releases](https://github.com/ClashGate/SingGate/releases) lists published versions separately. No cross-project integration yet.
 - Both gates passed before the bump. The formerly uncompiled 0.03 settings and maintenance slice (section 3.8) passed the web build, both language checks and Go verification, including update and About guards. See the verification notes below. Live upgrades still require a published release and a separate authorized test.
 - 0.03 copy notes: the server info card (ClashGate `host_info`) was already copied in 0.01, so nothing was added there. ClashGate's formal / test update channel was **not** copied (decision 12: no branch process); there is one stable channel = latest GitHub release. Anonymous telemetry was not copied (decision 21: the remote endpoint does not exist yet).
 - v0.02 is built and compiled (`npm run check-i18n`, `npm run build`, `go build ./...`): added 5 new inbound protocols (**NaiveProxy**, **Snell v6**, **ShadowTLS v3** with loopback Shadowsocks `aes-256-gcm` detour, **VMess + TLS + WS** for CDN, and **Mixed** HTTP/SOCKS5) plus full **HTTPS certificate management** in the web panel (mode switch, domain/IP change with rollback, Cloudflare API Token update without re-issue, failure reason recording in `cert-failed.json`, async task polling) and CLI **`singgate cert [domain]`**.
@@ -225,6 +225,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.13 | Implemented — Shared cluster inbound (`cluster-in` -> direct), `<host>|Cluster` exits, portable cluster config sync, and SSH TOFU one-click deploy | `panel/cg_cluster.py`, `cg_deploy.py`, `ClusterPage.vue` |
 | 0.14 | Implemented — Home Zashboard card + `/clash-api/` proxy, MCP API Settings placeholder, and ClashGate-style README refresh | `panel/cg_http.py`, `InboundsPage.vue`, `README.md` |
 | 0.15 | Implemented — Portable Backup & Restore (`GET /api/backup`, `POST /api/backup/restore`) and opt-in MCP JSON-RPC API (`POST /mcp`) with Settings UI | `panel/cg_backup.py`, `panel/cg_mcp.py`, `SettingsPage.vue` |
+| 0.18 | Guarded custom server editing and SingGate imported-node synchronization | `internal/panel/custom.go`, `internal/panel/inventory.go` |
 | 0.17 | Review and release candidate — typed node edit, v0.10 upgrade compatibility, and release-matched installer | INSTALL.md |
 | 0.16 | Implemented — Replaced `vmess-ws` with `vmess-httpupgrade` and added classic `shadowsocks` (`aes-256-gcm`) | `internal/config/protocols.go`, `compiler.go`, `AddNodeModal.tsx` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
@@ -512,3 +513,12 @@ Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./..
 Owner decision: ordinary managed nodes retain their typed settings in add/edit even with full custom mode disabled. Edits preserve identity, credentials and the protocol, are staged for Apply, and can be discarded. Legacy WebSocket nodes retain their original transport and share/subscription format; new VMess nodes still use HTTPUpgrade. Existing single-peer cluster files are read without rewriting at startup. Migrated peers retain prior health and read-only inventory grants, but require a fresh pairing on both updated panels to enable newer management actions.
 
 Use the matching installer from the release archive; the repository badge describes source, not which binary is available. No changes to the owner's live panels.
+
+
+### 0.18 custom server mode and imported node refresh
+
+Owner reopened custom mode for 0.18. Restored the validated, masked JSON editor: routing, log level/timestamps, and existing selector defaults are editable. Managed listeners, TLS, credentials, file paths, and panel-owned state are protected. On apply, verify the editor revision and reject pending managed work, validate with sing-box before reload, commit mode after successful reload, and restore the original bytes on exit. Cluster relay ownership stays in managed mode; plain pairing and subscriptions remain separate.
+
+An authenticated, complete inventory refresh updates credentials and removes confirmed missing imports from that member only. Manual inventory refresh and the five-minute poll both use this path. Offline, denied, or malformed replies leave the subscription intact; older/incomplete entries with no outbound cannot replace imported credentials. Existing local tags stay stable. Identity for same-project imports is the member and node name; a rename is a deletion, not an implicit import of a new node.
+
+Next stage is bilateral ClashGate interoperability: one versioned interface in both repos, one-time cross-panel sign-in, node compatibility filtering and member discovery, but no cross-project configuration sync. Do not implement it in 0.18.

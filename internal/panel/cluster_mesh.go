@@ -217,6 +217,8 @@ func (s *Server) reloadServerWithCluster() error {
 }
 
 func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	c := &s.cluster
 	c.Lock()
 	members, e := s.peersLocked()
@@ -225,7 +227,7 @@ func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
 		return peerMessage{}, errPeer
 	}
 	st, err := config.LoadState(s.paths)
-	if err != nil {
+	if err != nil || st.CustomActive() {
 		return peerMessage{}, errPeer
 	}
 	inb, created, err := s.ensureClusterInbound(st)
@@ -251,6 +253,12 @@ func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
 }
 
 func (s *Server) syncPeerRelay(ctx context.Context, origin string) (clusterView, error) {
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
+	st, err := config.LoadState(s.paths)
+	if err != nil || st.CustomActive() {
+		return clusterView{}, errPeer
+	}
 	c := &s.cluster
 	c.Lock()
 	members, e := s.peersLocked()

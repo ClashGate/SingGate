@@ -6,7 +6,17 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.18',
+    zh: '开放受保护的自定义服务端编辑，并自动同步已导入的集群成员节点。',
+    en: 'Enabled guarded custom server editing and automatic synchronization of imported cluster nodes.',
+  },
+  {
     v: '0.17',
+    zh: '普通模式支持编辑节点草稿，安装脚本与发布包版本一致。',
+    en: 'Added managed node draft editing and aligned the installer with release archives.',
+  },
+  {
+    v: '0.16',
     zh: '将 VMess + TLS + WS 替换为更轻量的 VMess + TLS + HTTPUpgrade（适合 CDN 中转），并新增原版 Shadowsocks（aes-256-gcm）入站协议。',
     en: 'Replaced VMess + TLS + WS with VMess + TLS + HTTPUpgrade (lighter CDN transport) and added classic Shadowsocks (aes-256-gcm).',
   },
@@ -34,16 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.11',
     zh: '集群支持手动配对多个成员面板（最多 32 个），支持按成员独立检查健康状态、刷新只读节点清单、开关共享授权与退出移除。',
     en: 'Multi-member manual cluster pairing (up to 32 peers) with per-member health checks, read-only inventory refresh, sharing toggles, and removal/leave.',
-  },
-  {
-    v: '0.10',
-    zh: '首次公开发布 Linux amd64 和 arm64 安装包，附校验和及安装说明。',
-    en: 'First public Linux packages for amd64 and arm64 with checksums and installation instructions.',
-  },
-  {
-    v: '0.09',
-    zh: '新配对默认共享只读节点清单，已有授权保持不变。支持本地 Linux 安装包。',
-    en: 'New pairs share read-only node summaries by default. Existing permissions stay unchanged. Added local Linux install kits.',
   },
 ]
 
