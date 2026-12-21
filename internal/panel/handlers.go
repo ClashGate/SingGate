@@ -38,6 +38,8 @@ type ClientState struct {
 	PendingItems     []config.PendingItem `json:"pending_items"`
 	Updates          UpdatesView          `json:"updates"`
 	RepoURL          string               `json:"repo_url"`
+	ZbURL            string               `json:"zb_url,omitempty"`
+	ClashAPISecret   string               `json:"clash_api_secret,omitempty"`
 }
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
@@ -254,6 +256,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		PendingItems:     pendingItems,
 		Updates:          s.buildUpdatesView(coreSt.Version),
 		RepoURL:          version.RepoURL,
+		ZbURL:            zashboardURL(st.Settings),
+		ClashAPISecret:   st.Settings.ClashAPISecret,
 	}
 }
 

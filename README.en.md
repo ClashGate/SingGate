@@ -1,52 +1,96 @@
-# <img src="web/public/brand/singgate-mark.png" width="64" height="64" align="middle" alt=""> SingGate
+<p align="center">
+  <img src="web/public/brand/singgate-mark.png" width="88" height="88" alt="SingGate" />
+</p>
 
-![Version](https://img.shields.io/badge/version-v0.13-111318)
-![License](https://img.shields.io/badge/license-MIT-4b5563)
+<h1 align="center">SingGate</h1>
 
-[中文](README.md)
+<p align="center"><a href="README.md">中文</a> · <b>English</b></p>
 
-A one-click **sing-box** proxy server and HTTPS web panel for beginners.
+<p align="center">SingGate · a simple, safe proxy server on the sing-box core</p>
 
-## One-click install
+<p align="center">
+  <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
+  <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
+  <img alt="Version: v0.14" src="https://img.shields.io/badge/version-v0.14-1d6fe0" />
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
+</p>
 
-Works on common Linux VPS distros (Ubuntu / Debian / Rocky / Alma / Fedora / CentOS; requires `root` and `systemd`):
+## What it does
+
+- **One command to a working server**: deploy a sing-box (1.14+) proxy server and HTTPS web panel on a common Linux VPS; the installer prints a ready-to-use subscription URL.
+- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Switch modes or change domains directly in the panel.
+- **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + WS (CDN-capable), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
+- **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
+- **Native subscription**: serves sing-box 1.14+ native `singbox.json` subscriptions with QR codes, plus per-node share links, outbound JSON and QR codes.
+- **Server and client routing**: route domains and IP prefixes to different exits in the panel; import external outbounds, HTTPS subscriptions and convert node formats.
+- **Multi-member cluster**: pair multiple SingGate servers or deploy new ones over SSH; includes one-click SSO panel login, remote upgrades, importing member nodes into your local subscription, shared cluster inbound & `<host>|Cluster` routing exits, and config sync.
+- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, and open the **Zashboard** runtime dashboard from the Home page.
+- **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
+
+## Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
-> For manual checksum verification or local-binary installation, see [INSTALL.md](INSTALL.md) (latest release archives: [Releases](https://github.com/ClashGate/SingGate/releases/latest)).
->
-> One-click uninstall (firewall rules untouched): `curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/uninstall.sh | bash`
-
-## Features (v0.13)
-
-- **Multi-member cluster administration** — On `/cluster`, manually pair multiple existing public HTTPS panels (up to 32), check health per member, **quick-open member panels via one-time SSO**, trigger **remote member upgrades**, sync **shared cluster inbound & `<host>|Cluster` server routing exits** (direct exit, no multi-hop loops), **sync portable inbounds/outbounds/routing configs to members**, and run **SSH one-click remote VPS deployment** (TOFU host-key verification).
-- **Member nodes & subscription import** — Grant or revoke local node inventory sharing per member, manually refresh live member nodes and share links, copy links, and add/remove member nodes directly in your local `singbox.json` client subscription (auto-pruned when a member leaves).
-- **Under construction** — Backup and restore are unavailable.
-- **Custom server mode disabled** — Existing custom installations can restore their saved defaults from /advanced. Enabling and editing are disabled.
-- **Routing** — Build ordered server and subscription groups from domain suffixes, exact domains and IP prefixes. Choose preferred outbounds and a fallback, then save and apply. Client-only edits take effect on subscription refresh without a server reload.
-- **Server outbounds and converter** — Paste native JSON or basic share links, load a file, or add a public HTTPS subscription. Refresh manually, review the draft and apply. Server routing defaults to direct. See [supported formats and limits](handoff/README.md#39-server-outbounds-and-conversion).
-- **HTTPS certificate management**: powered by sing-box native ACME (`certificate_providers`), supporting IP certificates (default), port HTTP-01, Cloudflare DNS-01, and manual certificates; switch modes, change domains/IPs, update Cloudflare API Tokens without re-issuance, and inspect failure reasons directly in the panel.
-- **Protocols**: Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + WS (CDN-capable), and Mixed (HTTP / SOCKS5); fresh installs create 1 Hysteria2 node by default.
-- **Draft -> Apply**: edits are staged as drafts and applied atomically after `sing-box check`; unapplied credentials never leak to subscriptions.
-- **Native subscription**: serves `singbox.json` (sing-box 1.14+ format) with QR code, plus per-node share links, outbound JSON, and QR codes.
-- **Low-maintenance**: check for updates and upgrade from the panel, update the sing-box core in one click, optional weekly auto update.
-- **Web panel**: single Go binary with embedded React UI, Light / Dark skins, and Chinese / English localization.
+> For manual archive checksum verification or local-binary installation, see [INSTALL.md](INSTALL.md).
 
 ## Commands
 
+Run `singgate` for the interactive menu, or use a subcommand:
+
+### Everyday
+
 | Command | Description |
 | --- | --- |
-| `singgate` | Open interactive menu |
-| `singgate status` | Show core, panel, certificate, and port status |
+| `singgate status` | Show core, panel, certificate and port status |
 | `singgate info` | Show live node links and panel address |
-| `singgate sub` | Show subscription URL |
-| `singgate reset-sub` | Rotate subscription URL immediately |
-| `singgate reset-password` | Reset panel password to a random value |
-| `singgate restart` | Validate config and restart sing-box |
 | `singgate log` | Show recent service logs |
+| `singgate restart` | Validate config and restart sing-box |
+
+### Subscription and panel
+
+| Command | Description |
+| --- | --- |
+| `singgate sub` | Show the subscription URL |
+| `singgate reset-sub` | Rotate the subscription URL (old link stops at once) |
+| `singgate reset-password` | Reset the panel password to a random value |
 | `singgate cert [domain]` | Switch certificate mode or change domain / IP |
-| `singgate update` | Update sing-box core and panel |
+
+### Update and maintenance
+
+| Command | Description |
+| --- | --- |
+| `singgate update` | Update sing-box core and SingGate panel |
 | `singgate lang [zh\|en]` | Switch CLI language |
+| `singgate help` | List all subcommands |
+
+### Uninstall
+
+| Command | Description |
+| --- | --- |
 | `singgate uninstall` | Uninstall (firewall rules untouched) |
+
+## Layout
+
+Everything is under `/etc/singgate/`:
+
+- `sing-box`: proxy core binary
+- `bin/singgate`: single panel + CLI binary (symlinked to `/usr/local/bin/singgate`)
+- `config.json`: compiled server configuration
+- `state.json` / `panel.json` / `cluster.json`: panel state, auth and cluster trust records
+- `acme/`: HTTPS certificates managed by sing-box ACME
+- `certs/`: `fullchain.pem` and `privkey.pem` for manual certificate mode
+- `client/`: local `singbox.json` client backup
+
+## Acknowledgements
+
+- [sing-box](https://github.com/SagerNet/sing-box) — proxy core and built-in ACME
+- [Zashboard](https://github.com/Zephyruso/zashboard) — runtime dashboard
+- [React](https://react.dev/) — panel UI
+- [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) — styling
+- [Lucide](https://github.com/lucide-icons/lucide) — icons
+
+## License
+
+For learning and research on networking and automation. Obey local law. MIT License.

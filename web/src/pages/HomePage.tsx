@@ -265,6 +265,51 @@ export function HomePage({
           </div>
         </div>
       </section>
+
+      {/* Zashboard card */}
+      {state.zb_url && (
+        <section className="lg:col-span-12 sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-[15px] font-semibold tracking-tight">Zashboard</h2>
+              <span
+                className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full border"
+                style={{
+                  background: 'var(--sg-surface-muted)',
+                  borderColor: 'var(--sg-border)',
+                  color: 'var(--sg-text-secondary)',
+                }}
+              >
+                {t('运行状态面板')}
+              </span>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('查看实时连接、内核日志、流量与分流规则（由 sing-box Clash API 提供）')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <a
+              href={state.zb_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sg-btn-primary sg-btn-sm"
+            >
+              <ExternalLink size={13} />
+              {t('打开 Zashboard')}
+            </a>
+            {state.clash_api_secret && (
+              <button
+                type="button"
+                onClick={() => onCopy(state.clash_api_secret!, 'clash-secret')}
+                className="sg-btn-secondary sg-btn-sm"
+              >
+                {copiedKey === 'clash-secret' ? <Check size={13} /> : <Copy size={13} />}
+                {copiedKey === 'clash-secret' ? t('已复制') : t('复制 API 密钥')}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

@@ -136,6 +136,8 @@ export interface ClientState {
   pending_items: PendingItem[]
   updates: UpdatesView
   repo_url: string
+  zb_url?: string
+  clash_api_secret?: string
 }
 
 export interface UpdateSlot {

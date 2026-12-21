@@ -199,6 +199,7 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /cluster-login", s.handleClusterLogin)
+	s.mux.HandleFunc("/clash-api/", s.handleClashAPIProxy)
 	s.mux.HandleFunc("GET /sub/{token}/{file}", s.handleSubscription)
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("GET /api/session", s.handleSession)
