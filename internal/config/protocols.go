@@ -38,20 +38,22 @@ var (
 		ProtoAnyTLS:    "AnyTLS",
 		ProtoNaive:     "NaiveProxy",
 		ProtoSnell:     "Snell",
-		ProtoShadowTLS: "ShadowTLS",
-		ProtoVMessWS:   "VMess-WS",
-		ProtoMixed:     "Mixed",
+		ProtoShadowTLS:        "ShadowTLS",
+		ProtoVMessHTTPUpgrade: "VMess-HTTPUpgrade",
+		ProtoShadowsocks:      "Shadowsocks",
+		ProtoMixed:            "Mixed",
 	}
 
 	ProtocolLabels = map[ProtocolKind]string{
-		ProtoHysteria2: "Hysteria2",
-		ProtoTUIC:      "TUIC",
-		ProtoAnyTLS:    "AnyTLS",
-		ProtoNaive:     "NaiveProxy",
-		ProtoSnell:     "Snell v6",
-		ProtoShadowTLS: "ShadowTLS v3",
-		ProtoVMessWS:   "VMess + WS",
-		ProtoMixed:     "Mixed",
+		ProtoHysteria2:        "Hysteria2",
+		ProtoTUIC:             "TUIC",
+		ProtoAnyTLS:           "AnyTLS",
+		ProtoNaive:            "NaiveProxy",
+		ProtoSnell:            "Snell v6",
+		ProtoShadowTLS:        "ShadowTLS v3",
+		ProtoVMessHTTPUpgrade: "VMess + HTTPUpgrade",
+		ProtoShadowsocks:      "Shadowsocks",
+		ProtoMixed:            "Mixed",
 	}
 
 	reservedNodeNames = map[string]bool{
@@ -215,9 +217,9 @@ func ProtosForKind(kind ProtocolKind) []string {
 	switch kind {
 	case ProtoHysteria2, ProtoTUIC:
 		return []string{"udp"}
-	case ProtoNaive, ProtoSnell:
+	case ProtoNaive, ProtoSnell, ProtoShadowsocks:
 		return []string{"tcp", "udp"}
-	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessWS, ProtoMixed:
+	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed:
 		return []string{"tcp"}
 	default:
 		return []string{"tcp"}
@@ -371,7 +373,7 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 		inb.InnerPassword = TokenURLSafe(24)
 		inb.SNI = sni
 		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
-	case ProtoVMessWS:
+	case ProtoVMessHTTPUpgrade:
 		wsHost := NormalizeHost(in.WSHost)
 		if wsHost != "" && !IsValidDomain(wsHost, false) && !IsIP(wsHost) {
 			return Inbound{}, NewValidationError("invalid_ws_host", nil)
@@ -390,6 +392,8 @@ func BuildInbound(in AddInboundInput, st State, portCheck func(port int, protos 
 		inb.WSHost = wsHost
 		inb.WSPath = wsPath
 		inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
+	case ProtoShadowsocks:
+		inb.Password = TokenURLSafe(18)
 	case ProtoMixed:
 		inb.Username = "u" + TokenHex(5)
 		inb.Password = TokenURLSafe(18)
@@ -432,11 +436,13 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 		if cp.ClientFingerprint == "" {
 			cp.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
 		}
-	case ProtoVMessWS:
+	case ProtoVMessHTTPUpgrade:
 		cp.UUID = NewUUIDv4()
 		if cp.WSPath == "" {
 			cp.WSPath = "/" + TokenHex(6)
 		}
+	case ProtoShadowsocks:
+		cp.Password = TokenURLSafe(18)
 	case ProtoMixed:
 		if cp.Username == "" {
 			cp.Username = "u" + TokenHex(5)
@@ -540,7 +546,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		q.Set("plugin", pluginVal)
 		return fmt.Sprintf("ss://%s@%s:%d/?%s#%s", userInfo, uh, inb.Port, q.Encode(), frag)
 
-	case ProtoVMessWS:
+	case ProtoVMessHTTPUpgrade:
 		targetHost := inb.WSHost
 		if targetHost == "" {
 			targetHost = host
@@ -557,7 +563,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 			"id":   inb.UUID,
 			"aid":  "0",
 			"scy":  "auto",
-			"net":  "ws",
+			"net":  "httpupgrade",
 			"type": "none",
 			"host": targetHost,
 			"path": wsPath,
@@ -569,6 +575,10 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 			return ""
 		}
 		return "vmess://" + base64.StdEncoding.EncodeToString(raw)
+
+	case ProtoShadowsocks:
+		userInfo := base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:" + inb.Password))
+		return fmt.Sprintf("ss://%s@%s:%d#%s", userInfo, uh, inb.Port, frag)
 
 	case ProtoMixed:
 		return fmt.Sprintf("socks5://%s:%s@%s:%d#%s",
@@ -707,7 +717,7 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 			},
 		}
 
-	case ProtoVMessWS:
+	case ProtoVMessHTTPUpgrade:
 		targetHost := inb.WSHost
 		if targetHost == "" {
 			targetHost = host
@@ -737,12 +747,20 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 				},
 			},
 			"transport": map[string]any{
-				"type": "ws",
+				"type": "httpupgrade",
+				"host": targetHost,
 				"path": wsPath,
-				"headers": map[string]any{
-					"Host": targetHost,
-				},
 			},
+		}}
+
+	case ProtoShadowsocks:
+		return []map[string]any{{
+			"type":        "shadowsocks",
+			"tag":         inb.Name,
+			"server":      host,
+			"server_port": inb.Port,
+			"method":      "aes-256-gcm",
+			"password":    inb.Password,
 		}}
 
 	case ProtoMixed:

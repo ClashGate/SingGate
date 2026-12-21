@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.16',
+    zh: '将 VMess + TLS + WS 替换为更轻量的 VMess + TLS + HTTPUpgrade（适合 CDN 中转），并新增原版 Shadowsocks（aes-256-gcm）入站协议。',
+    en: 'Replaced VMess + TLS + WS with VMess + TLS + HTTPUpgrade (lighter CDN transport) and added classic Shadowsocks (aes-256-gcm).',
+  },
+  {
     v: '0.15',
     zh: '启用可移植配置备份与原子恢复（不含证书、密钥和集群身份），并新增默认关闭的 MCP JSON-RPC API（POST /mcp，支持 Bearer 令牌开关与重置）。',
     en: 'Enabled portable config backup & atomic restore (excluding certs, secrets and cluster identity), plus opt-in MCP JSON-RPC API (POST /mcp with Bearer token toggle and rotation).',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.09',
     zh: '新配对默认共享只读节点清单，已有授权保持不变。支持本地 Linux 安装包。',
     en: 'New pairs share read-only node summaries by default. Existing permissions stay unchanged. Added local Linux install kits.',
-  },
-  {
-    v: '0.08',
-    zh: '集群新增单向授权的只读成员节点清单、手动刷新和对方登录页入口。',
-    en: 'Opt-in read-only member inventory, manual refresh and a shortcut to the member login page.',
   },
 ]
 

@@ -27,9 +27,10 @@ const (
 	ProtoAnyTLS    ProtocolKind = "anytls"
 	ProtoNaive     ProtocolKind = "naive"
 	ProtoSnell     ProtocolKind = "snell"
-	ProtoShadowTLS ProtocolKind = "shadowtls"
-	ProtoVMessWS   ProtocolKind = "vmess-ws"
-	ProtoMixed     ProtocolKind = "mixed"
+	ProtoShadowTLS        ProtocolKind = "shadowtls"
+	ProtoVMessHTTPUpgrade ProtocolKind = "vmess-httpupgrade"
+	ProtoShadowsocks      ProtocolKind = "shadowsocks"
+	ProtoMixed            ProtocolKind = "mixed"
 )
 
 // Settings holds persisted server and certificate settings in state.json.

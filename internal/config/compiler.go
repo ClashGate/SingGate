@@ -213,7 +213,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				},
 			)
 
-		case ProtoVMessWS:
+		case ProtoVMessHTTPUpgrade:
 			wsPath := inb.WSPath
 			if wsPath == "" {
 				wsPath = "/"
@@ -232,9 +232,19 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				},
 				"tls": tlsObj,
 				"transport": map[string]any{
-					"type": "ws",
+					"type": "httpupgrade",
 					"path": wsPath,
 				},
+			})
+
+		case ProtoShadowsocks:
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":        "shadowsocks",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"method":      "aes-256-gcm",
+				"password":    inb.Password,
 			})
 
 		case ProtoMixed:

@@ -29,7 +29,8 @@ const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string 
   { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy' },
   { kind: 'snell', label: 'Snell v6', defaultName: 'Snell' },
   { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS' },
-  { kind: 'vmess-ws', label: 'VMess + WS', defaultName: 'VMess-WS' },
+  { kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', defaultName: 'VMess-HTTPUpgrade' },
+  { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks' },
   { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
 ]
 
@@ -57,9 +58,11 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
               ? t('sing-box 1.14 原生 Snell v6 协议，预共享密钥加密并启用默认流量整形')
               : kind === 'shadowtls'
                 ? t('外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）')
-                : kind === 'vmess-ws'
-                  ? t('标准 TLS + WebSocket 传输，支持套 Cloudflare 等 CDN 中转')
-                  : t('基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密')
+                : kind === 'vmess-httpupgrade'
+                  ? t('TLS + HTTPUpgrade 传输，无 WebSocket 帧头开销，适合 Cloudflare 等 CDN 中转')
+                  : kind === 'shadowsocks'
+                    ? t('原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用')
+                    : t('基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密')
 
   useEffect(() => {
     reqIdRef.current = ''
@@ -213,11 +216,11 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
           </div>
         )}
 
-        {kind === 'vmess-ws' && (
+        {kind === 'vmess-httpupgrade' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ws-host" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('CDN / WS Host（可选）')}
+                {t('CDN / HTTPUpgrade Host（可选）')}
               </label>
               <input
                 id="ws-host"
@@ -231,7 +234,7 @@ export function AddNodeModal({ open, busy, t, onClose, onSubmit }: AddNodeModalP
             </div>
             <div>
               <label htmlFor="ws-path" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('WebSocket 路径（可选）')}
+                {t('HTTPUpgrade 路径（可选）')}
               </label>
               <input
                 id="ws-path"

@@ -285,15 +285,17 @@ export const EN_UI: Record<string, string> = {
     'Native sing-box 1.14 Snell v6 protocol with PSK encryption and default traffic shaping',
   '外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）':
     'Camouflages TLS handshake with a real public SNI and pairs an internal Shadowsocks (aes-256-gcm) detour automatically',
-  '标准 TLS + WebSocket 传输，支持套 Cloudflare 等 CDN 中转':
-    'Standard TLS + WebSocket transport compatible with Cloudflare and other CDNs',
+  'TLS + HTTPUpgrade 传输，无 WebSocket 帧头开销，适合 Cloudflare 等 CDN 中转':
+    'TLS + HTTPUpgrade transport with zero WebSocket framing overhead, ideal for Cloudflare and other CDNs',
+  '原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用':
+    'Classic Shadowsocks (aes-256-gcm) with universal client compatibility, suited for relays or landing servers',
   '基础 HTTP / SOCKS5 混合代理，带随机账号密码，不含 TLS 加密':
     'Plain HTTP / SOCKS5 mixed proxy with random credentials and no TLS',
   '握手伪装域名（SNI，可选）': 'Handshake SNI (optional)',
   '留空随机（如 www.microsoft.com）': 'Blank for random (e.g. www.microsoft.com)',
-  'CDN / WS Host（可选）': 'CDN / WS Host (optional)',
+  'CDN / HTTPUpgrade Host（可选）': 'CDN / HTTPUpgrade Host (optional)',
   '留空默认使用面板域名': 'Blank to use panel domain',
-  'WebSocket 路径（可选）': 'WebSocket path (optional)',
+  'HTTPUpgrade 路径（可选）': 'HTTPUpgrade path (optional)',
   '留空自动生成随机路径': 'Blank for random path',
 
   // Certificates page

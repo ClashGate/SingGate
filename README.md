@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Version: v0.15" src="https://img.shields.io/badge/version-v0.15-1d6fe0" />
+  <img alt="Version: v0.16" src="https://img.shields.io/badge/version-v0.16-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -19,7 +19,7 @@
 
 - **一条命令装好服务端**：在常见 Linux VPS 上一键部署 sing-box（1.14+）服务端与 HTTPS 管理面板，装完直接输出客户端可用的订阅链接。
 - **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**，均可在面板里在线切换或更换域名。
-- **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + WS（支持 CDN）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、重置凭证或删除。
+- **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、重置凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
 - **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅链接与二维码，单节点支持分享链接、出站 JSON 与二维码。
 - **服务端与客户端分流**：在面板中按域名后缀、精确域名或 IP 网段将流量分到不同出口；支持导入外部出站、HTTPS 订阅与节点格式转换。
