@@ -497,3 +497,10 @@ Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./..
 Replaced `vmess-ws` with `vmess-httpupgrade` (`transport.type = "httpupgrade"`, optional CDN Host/Path, `vmess://` with `"net": "httpupgrade"`) and added classic `shadowsocks` (`aes-256-gcm`, random password, TCP + UDP, SIP002 `ss://` URI) across `internal/config` and `web/src`.
 
 Minimal checks per decision 27: `npm run check-i18n`, `npx tsc -b`, `go vet ./...`, and `go test -count=1 ./internal/config`. No archive build, tagging, or release.
+
+### Handoff for next maintainer (v0.16)
+
+- **Branch & release gap:** `main` is at `v0.16` (`a9128d4` + this handoff doc commit). The latest published GitHub Release is still `v0.10`, so `v0.11`–`v0.16` are source-only on `main` (per decision 27, no release archives were built or published). `README.md`, `README.en.md`, and `INSTALL.md` now feature the ClashGate-style one-click install command (`curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash`), and `install.sh` copies its bundled copy into `/etc/singgate/install.sh` in pipe mode (`a7c1feb`).
+- **Feature parity status:** All planned ClashGate features are implemented except explicitly deferred/disabled items: custom server mode activation remains disabled (restore-only, decision 24); Russian/Persian RTL, additional protocols beyond the current 9, and anonymous telemetry are indefinitely deferred (decision 26); extra client subscription formats (`clash.yaml` / `links.txt`) are skipped for now (decision 28).
+- **Before cutting the next public release:** run a full frontend Vite build (`cd web && npm ci && npm run check-i18n && npm run build`), full uncached `go test -count=1 ./...`, and `bash scripts/package.sh` + `SHA256SUMS`; note that `v0.11`–`v0.16` were verified with minimal automated checks only (decision 27) and still need real-VPS verification (clean `install.sh` run, ACME issuance, multi-member cluster pairing/SSO/relay/config-sync/SSH deploy, Zashboard `/clash-api/` proxy, Backup & Restore, MCP API, and VMess HTTPUpgrade / Shadowsocks with real `sing-box 1.14`).
+
