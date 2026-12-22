@@ -518,14 +518,6 @@ export function CertsPage({
             />
           </div>
 
-          {needsAddress && (
-            <div className="sg-callout">
-              {selectedMode === 'ip'
-                ? t('IP 证书需要将访问地址改为公网 IP。请先核对换址影响。')
-                : t('此模式需要更换为适用的域名。请先核对换址影响。')}
-            </div>
-          )}
-
           {selectedMode === 'dns' && !needsAddress && (
             <div className="space-y-1.5">
               <label
@@ -588,21 +580,22 @@ export function CertsPage({
             </p>
           )}
 
-          {needsAddress ? (
-            <SgButton className="w-full" disabled={busy || taskRunning} onClick={() => switchForm(true, selectedMode)}>
-              {t('前往更换服务器地址')}
-            </SgButton>
-          ) : (
-            <SgButton tone="primary" size="md" className="w-full" disabled={!canSubmit} onClick={handleSubmit}
-              icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}>
-              {busy || taskRunning ? t('处理中…')
-                : editingHost ? t('核对换址信息')
-                : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
-                : selectedMode === 'manual'
-                  ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
-                  : t('切换模式并签发证书')}
-            </SgButton>
-          )}
+          <SgButton
+            tone="primary"
+            size="md"
+            className="w-full"
+            disabled={needsAddress ? busy || taskRunning : !canSubmit}
+            onClick={needsAddress ? () => switchForm(true, selectedMode) : handleSubmit}
+            icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
+          >
+            {busy || taskRunning ? t('处理中…')
+              : needsAddress ? t('切换模式并更改证书')
+              : editingHost ? t('核对换址信息')
+              : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
+              : selectedMode === 'manual'
+                ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
+                : t('切换模式并签发证书')}
+          </SgButton>
         </section>
 
         <section

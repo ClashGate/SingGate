@@ -381,8 +381,6 @@ export const EN_UI: Record<string, string> = {
   '留空默认使用面板域名': 'Blank to use panel domain',
   'HTTPUpgrade 路径（可选）': 'HTTPUpgrade path (optional)',
   '留空自动生成随机路径': 'Blank for random path',
-  '留空自动生成随机密码': 'Leave blank to generate a random password',
-  '留空自动生成随机 UUID': 'Leave blank to generate a random UUID',
   '预共享密钥（PSK）': 'Pre-shared key (PSK)',
 
   // Certificates page
@@ -450,11 +448,9 @@ export const EN_UI: Record<string, string> = {
   '仅切换证书模式会保留原地址、节点和订阅链接。': 'Switching certificate modes keeps the current address, nodes and subscription link.',
   '新地址的证书模式': 'Certificate mode for the new address',
   '地址未变化。只需换证时，请返回「切换证书模式」。': 'Address unchanged. To replace only the certificate, go back to Switch certificate mode.',
-  'IP 证书需要将访问地址改为公网 IP。请先核对换址影响。': 'An IP certificate requires switching to a public IP address. Review the effects before continuing.',
-  '此模式需要更换为适用的域名。请先核对换址影响。': 'This mode requires a different domain. Review the effects before continuing.',
   '请先应用或丢弃草稿，再更换服务器地址。': 'Apply or discard pending changes before changing the server address.',
   '换址成功后，原节点和订阅链接失效，系统将生成新的默认 Hysteria2 节点、节点密码和订阅链接。面板登录密码和端口不变。': 'Changing the address replaces all nodes with one new Hysteria2 node and rotates its password and the subscription link. Your panel password and port stay the same.',
-  '前往更换服务器地址': 'Go to address change',
+  '切换模式并更改证书': 'Switch mode & change certificate',
   '核对换址信息': 'Review address change',
   '将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。': 'Place the new certificate and key in /etc/singgate/certs.new/ as fullchain.pem and privkey.pem.',
   '留空复用已保存的 Token': 'Blank to reuse saved token',
@@ -534,14 +530,10 @@ export const EN_UI: Record<string, string> = {
   '操作失败': 'Operation failed',
   '旧版 TLS + WebSocket 传输，仅为兼容已有节点保留': 'Legacy TLS + WebSocket transport retained only for existing nodes',
   '连接与协议参数': 'Connection & protocol settings',
-  '已回填当前值；留空会在保存时重新生成，输入后以你的值为准。':
-    'The current value is prefilled. Leave it blank to regenerate on save, or enter an exact replacement.',
   '当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。':
     'Current values are shown in plain text. Change only what is needed; clear a credential to regenerate only that field.',
   '凭证留空会自动生成安全随机值；填写后以你的输入为准。':
     'Leave credentials blank to generate secure random values, or enter the exact value to use.',
-  '留空自动生成随机预共享密钥': 'Leave blank to generate a random pre-shared key',
-  '留空自动生成随机用户名': 'Leave blank to generate a random username',
   '留空自动生成': 'Leave blank to generate',
   'UDP 混淆': 'UDP obfuscation',
   '混淆密码': 'Obfuscation password',

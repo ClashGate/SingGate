@@ -2156,30 +2156,99 @@ html[data-theme="liquid"] body {
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 60% 70% at 100% 0%, #ffd9c3, transparent 74%),
-    radial-gradient(ellipse 55% 70% at 60% 10%, #a9a1ff, transparent 75%),
-    radial-gradient(ellipse 65% 90% at 0% 24%, #71c1ff, transparent 72%),
-    radial-gradient(ellipse 72% 80% at 90% 100%, #65d6db, transparent 70%),
-    #b7c8fb;
+    radial-gradient(ellipse 58% 76% at 92% 4%, #d8cefa, transparent 76%),
+    radial-gradient(ellipse 66% 88% at 4% 10%, #76b2ee, transparent 74%),
+    radial-gradient(ellipse 70% 80% at 92% 100%, #74cddd, transparent 76%),
+    linear-gradient(145deg, #e2f5ff, #a0baf0 58%, #e3f6ff);
 }
 
 html[data-theme="liquid"] .sg-card,
 html[data-theme="liquid"] .sg-rail-cell {
-  background: linear-gradient(125deg, #ffffffd6, #ffffff94);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  backdrop-filter: blur(18px) saturate(130%);
-  border: 1px solid #ffffffdb;
-  border-radius: 18px;
-  box-shadow: inset 0 1px 0 white, 0 10px 32px -16px #223d772b;
+  background: linear-gradient(145deg, #ffffffe0, #f7fbffad);
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  backdrop-filter: blur(20px) saturate(120%);
+  border: 1px solid #ffffff91;
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 #ffffffeb, inset 0 -1px 0 #ffffff66,
+    0 2px 4px #21467306, 0 14px 38px -16px #21467330;
 }
 
 html[data-theme="liquid"] .sg-side,
 html[data-theme="liquid"] .sg-top {
-  background: #f8fbff9e;
-  -webkit-backdrop-filter: blur(24px) saturate(125%);
-  backdrop-filter: blur(24px) saturate(125%);
-  border-color: #ffffffbc;
-  box-shadow: none;
+  background: linear-gradient(120deg, #ffffff94, #eaf5ff73);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(26px) saturate(145%);
+  border-color: #ffffffb8;
+  box-shadow: inset 0 1px 0 #ffffffab, 0 4px 24px #153e740a;
+}
+
+html[data-theme="liquid"] :is(.sg-lang-btn, .sg-lang-menu) {
+  border: 1px solid #ffffffad;
+  background: linear-gradient(145deg, #ffffffd9, #edf6ffa6);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: inset 0 1px 0 white, 0 2px 6px #153e7414;
+}
+
+html[data-theme="liquid"] .sg-lang-btn {
+  border-radius: 999px;
+}
+
+html[data-theme="liquid"] .sg-lang-menu {
+  border-radius: 18px;
+  padding: 5px;
+  box-shadow: inset 0 1px 0 white, 0 4px 10px #153e7412, 0 16px 38px #153e7424;
+}
+
+html[data-theme="liquid"] .sg-lang-item {
+  border-radius: 13px;
+}
+
+html[data-theme="liquid"] :is(.sg-lang-btn:hover, .sg-lang-item:hover) {
+  background: #ffffffbd;
+}
+
+html[data-theme="liquid"] :is(.sg-lang-btn[aria-expanded="true"], .sg-lang-item.is-active) {
+  background: #cde5ffb8;
+  color: #124990;
+}
+
+/* Keep the dismiss control inside the clipped glass and clear of the message. */
+html[data-theme="liquid"] [data-glass-toast] > div:has(+ button) {
+  padding-right: 44px;
+}
+
+html[data-theme="liquid"] [data-glass-toast] > button:last-child {
+  left: auto;
+  right: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 26px;
+  height: 26px;
+  background: #ffffffa6;
+  color: #344761;
+  box-shadow: inset 0 1px 0 #ffffffcc;
+}
+
+.sg-node-form .grid > * {
+  min-width: 0;
+}
+
+html[data-theme="liquid"] .sg-node-select {
+  width: 100%;
+  gap: 6px;
+}
+
+html[data-theme="liquid"] .sg-node-select > :first-child {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sg-text-secondary);
+}
+
+html[data-theme="liquid"] .sg-node-select > [data-glass-host] {
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 14px;
 }
 
 html[data-theme="liquid"] .sg-actions {

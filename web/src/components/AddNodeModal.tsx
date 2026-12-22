@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { KeyRound } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
@@ -74,21 +74,12 @@ function credentialFields(node?: InboundView): CredentialFields {
   }
 }
 
-function secretHelp(node: InboundView | undefined, t: AddNodeModalProps['t'], kind: 'password' | 'uuid' | 'psk' | 'username') {
-  if (node) return t('已回填当前值；留空会在保存时重新生成，输入后以你的值为准。')
-  if (kind === 'uuid') return t('留空自动生成随机 UUID')
-  if (kind === 'psk') return t('留空自动生成随机预共享密钥')
-  if (kind === 'username') return t('留空自动生成随机用户名')
-  return t('留空自动生成随机密码')
-}
-
 function Field({
   id,
   label,
   value,
   onChange,
   placeholder,
-  help,
   readOnly,
   mono = true,
 }: {
@@ -97,7 +88,6 @@ function Field({
   value: string
   onChange?: (value: string) => void
   placeholder?: string
-  help?: string
   readOnly?: boolean
   mono?: boolean
 }) {
@@ -121,7 +111,6 @@ function Field({
         className="w-full"
         inputClassName={`${mono ? 'font-mono' : ''} ${readOnly ? 'opacity-70' : ''}`}
       />
-      {help && <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{help}</p>}
     </div>
   )
 }
@@ -231,7 +220,7 @@ export function AddNodeModal({
 
   return (
     <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="sg-node-form space-y-4">
         {node ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
             <div className="flex items-center gap-2 min-w-0">
@@ -245,6 +234,7 @@ export function AddNodeModal({
         ) : (
           <div>
             <SgSelect
+              className="sg-node-select"
               id="node-kind"
               label={t('协议类型')}
               value={kind}
@@ -254,10 +244,7 @@ export function AddNodeModal({
                 label: protocol.label,
               }))}
             />
-            <p className="mt-2 text-xs font-medium leading-relaxed text-slate-600 flex items-start gap-1.5">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--sg-live)] shrink-0 mt-1.5" />
-              <span><bdi>{current.label}</bdi>：{currentDesc}</span>
-            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--sg-text-secondary)]">{currentDesc}</p>
           </div>
         )}
 
@@ -279,20 +266,17 @@ export function AddNodeModal({
           />
         </div>
 
-        <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-4">
-          <div className="flex items-start gap-3">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 bg-sky-50 text-sky-700 border border-sky-100">
-              <KeyRound size={15} />
-            </span>
-            <div className="min-w-0">
-              <h4 className="text-sm font-bold text-slate-900">{t('连接与协议参数')}</h4>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                {node
-                  ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
-                  : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
-              </p>
-            </div>
-          </div>
+        <details open={!!node} className="group border-t border-[var(--sg-input-border)]">
+          <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={16} className="group-open:rotate-90" />
+            {t('连接与协议参数')}
+            {!node && <span className="ml-auto text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{t('留空自动生成')}</span>}
+          </summary>
+          <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
+            {node
+              ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
+              : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+          </p>
 
           {kind === 'hysteria2' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -301,9 +285,10 @@ export function AddNodeModal({
                 label={t('密码')}
                 value={credentials.primaryPassword}
                 onChange={(value) => setCredential('primaryPassword', value)}
-                placeholder={secretHelp(node, t, 'password')}
+                placeholder={t('留空自动生成')}
               />
               <SgSelect
+                className="sg-node-select"
                 id="hy2-obfs"
                 label={t('UDP 混淆')}
                 value={credentials.obfs}
@@ -319,7 +304,7 @@ export function AddNodeModal({
                   label={t('混淆密码')}
                   value={credentials.obfsPassword}
                   onChange={(value) => setCredential('obfsPassword', value)}
-                  placeholder={node ? secretHelp(node, t, 'password') : t('留空自动生成')}
+                  placeholder={t('留空自动生成')}
                 />
               )}
             </div>
@@ -327,9 +312,10 @@ export function AddNodeModal({
 
           {kind === 'tuic' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
-              <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
+              <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
+                className="sg-node-select"
                 id="tuic-cc"
                 label={t('拥塞控制')}
                 value={tuicCC}
@@ -345,8 +331,9 @@ export function AddNodeModal({
 
           {kind === 'anytls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
+                className="sg-node-select"
                 id="anytls-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -361,21 +348,22 @@ export function AddNodeModal({
 
           {kind === 'naive' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="naive-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} help={secretHelp(node, t, 'username')} />
-              <Field id="naive-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="naive-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
+              <Field id="naive-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
 
           {kind === 'snell' && (
-            <Field id="snell-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} help={secretHelp(node, t, 'psk')} />
+            <Field id="snell-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
           )}
 
           {kind === 'shadowtls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
-              <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} placeholder={t('留空自动生成')} />
               <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')} />
               <SgSelect
+                className="sg-node-select"
                 id="st-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -390,10 +378,11 @@ export function AddNodeModal({
 
           {(kind === 'vmess-httpupgrade' || kind === 'vmess-ws') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} help={secretHelp(node, t, 'uuid')} />
+              <Field id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
               <Field id="ws-host" label={t('CDN / Host（可选）')} value={wsHost} onChange={setWsHost} placeholder={t('留空默认使用面板域名')} />
               <Field id="ws-path" label={kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')} value={wsPath} onChange={setWsPath} placeholder={node?.ws_path || t('留空自动生成随机路径')} />
               <SgSelect
+                className="sg-node-select"
                 id="vmess-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -408,18 +397,18 @@ export function AddNodeModal({
 
           {kind === 'shadowsocks' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="ss-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="ss-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <Field id="ss-method" label={t('加密方式')} value="aes-256-gcm" readOnly />
             </div>
           )}
 
           {kind === 'mixed' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="mixed-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} help={secretHelp(node, t, 'username')} />
-              <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} help={secretHelp(node, t, 'password')} />
+              <Field id="mixed-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
+              <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
-        </section>
+        </details>
 
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <SgButton tone="secondary" size="md" onClick={handleClose}>
