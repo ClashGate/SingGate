@@ -855,6 +855,16 @@ export function App() {
     return t('已运行 {m} 分钟', { m: Math.max(1, m) })
   }, [state?.status.uptime_s, t])
 
+  const mobileNav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = mobileNav.current
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && active) {
+      nav.scrollLeft += active.getBoundingClientRect().left - nav.getBoundingClientRect().left
+        - (nav.clientWidth - active.offsetWidth) / 2
+    }
+  }, [activeTab, lang, booting, authed])
+
   const navItems: Array<{ tab: TabKey; label: string; icon: typeof House }> = [
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
@@ -1120,7 +1130,7 @@ export function App() {
         </header>
 
         <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-7 space-y-6 flex-1">
-          <nav className="sg-mobile-nav lg:hidden" aria-label={t('导航')}>
+          <nav ref={mobileNav} className="sg-mobile-nav lg:hidden" aria-label={t('导航')}>
             {navItems.map((item) => {
               const Icon = item.icon
               const active = navTab === item.tab

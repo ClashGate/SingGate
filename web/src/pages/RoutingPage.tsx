@@ -23,7 +23,7 @@ type Confirmation = { title: string; message: string; action: () => void }
 
 function clonePolicy(policy: Routing): Routing {
   return {
-    final: policy.final ?? '',
+    final: policy.final === 'direct' ? '' : policy.final ?? '',
     groups: (policy.groups ?? []).map((group) => ({
       name: group.name,
       members: [...(group.members ?? [])],
@@ -36,8 +36,22 @@ function clonePolicy(policy: Routing): Routing {
 function matchError(value: string): 'domain' | 'ip' | '' {
   const input = value.trim()
   if (!input) return ''
-  // IP prefixes are authoritatively validated by Go's netip.ParsePrefix.
-  if (input.includes('/')) return ''
+  if (input.includes('/')) {
+    const [host, bits, extra] = input.split('/')
+    if (extra !== undefined || !/^(0|[1-9]\d{0,2})$/.test(bits)) return 'ip'
+    if (host.includes(':')) {
+      if (Number(bits) > 128 || !/^[a-f0-9:.]+$/i.test(host)) return 'ip'
+      try {
+        new URL(`http://[${host}]/`)
+        return ''
+      } catch {
+        return 'ip'
+      }
+    }
+    const parts = host.split('.')
+    return Number(bits) <= 32 && parts.length === 4 &&
+      parts.every((n) => /^(0|[1-9]\d{0,2})$/.test(n) && Number(n) <= 255) ? '' : 'ip'
+  }
   const domain = input.startsWith('=') ? input.slice(1) : input
   if (domain.length > 253 || !domain.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(domain)) return 'domain'
   return domain.split('.').every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)) ? '' : 'domain'
@@ -51,29 +65,35 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const stateRef = useRef(state)
-  const policyKey = JSON.stringify(state.routing)
+  const policyKey = JSON.stringify(clonePolicy(state.routing))
+  const [baseline, setBaseline] = useState(policyKey)
+  const [filter, setFilter] = useState('')
   stateRef.current = state
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(clonePolicy(state.routing))
+  const dirty = JSON.stringify(draft) !== baseline
+  const conflict = dirty && policyKey !== baseline
+  const unsaved = dirty || !!editor
   const dirtyRef = useRef(dirty)
-  dirtyRef.current = dirty
+  dirtyRef.current = unsaved
   const groups = draft.groups ?? []
   const targets = state.route_targets ?? []
   const presets = state.rule_set_presets ?? []
   const targetLabel = useCallback((tag: string) => tag === 'direct' ? t('直连') : tag, [t])
 
   useEffect(() => {
-    if (editor || confirm || dirty) return
+    if (editor || confirm || dirty || baseline === policyKey) return
+    setBaseline(policyKey)
+    setMessage('')
     setDraft(clonePolicy(state.routing))
     setError('')
-  }, [confirm, dirty, editor, policyKey, state.routing])
+  }, [baseline, confirm, dirty, editor, policyKey, state.routing])
 
   useEffect(() => {
-    if (!dirty) return
+    if (!unsaved) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [unsaved])
 
   useEffect(() => {
     registerUnsavedGuard(() => {
@@ -108,9 +128,12 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       setConfirm({
         title: t('放弃未保存的修改？'),
         message: t('关闭后，本次在编辑窗口中的修改将丢失。'),
-        action: () => setEditor(null),
+        action: () => { setEditor(null); setError('') },
       })
-    } else setEditor(null)
+    } else {
+      setEditor(null)
+      setError('')
+    }
   }
 
   function commitEditor(event: FormEvent) {
@@ -119,9 +142,9 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     const group = {
       ...editor.group,
       name: editor.group.name.trim(),
-      matches: editor.group.matches.map((match) => match.trim()).filter(Boolean),
+      matches: [...new Set(editor.group.matches.map((match) => match.trim().toLowerCase()).filter(Boolean))],
     }
-    if (!group.name || Array.from(group.name).some((char) => char.charCodeAt(0) < 32)) {
+    if (!group.name || new TextEncoder().encode(group.name).length > 128 || /\p{Cc}/u.test(group.name)) {
       setError(t('请输入有效的策略组名称'))
       return
     }
@@ -129,7 +152,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       setError(t('策略组名称不能重复，也不能与出站名称相同'))
       return
     }
-    if (!group.members.length) {
+    if (!group.members.length || group.members.some((tag) => !targets.includes(tag))) {
       setError(t('请至少选择一个出站目标'))
       return
     }
@@ -146,13 +169,20 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     const previousName = editor.index === null ? '' : groups[editor.index].name
     if (editor.index === null) nextGroups.push(group)
     else nextGroups[editor.index] = group
-    setDraft({ ...draft, groups: nextGroups, final: draft.final === previousName ? group.name : draft.final })
+    const total = nextGroups.reduce((n, g) => n + g.matches.length + (g.rule_sets?.length ?? 0), 0)
+    if (total > 1024 || group.members.length > 64 || (group.rule_sets?.length ?? 0) > 32) {
+      setError(t('最多 1024 条匹配条件，每组最多 64 个出站和 32 个规则集'))
+      return
+    }
+    setFilter('')
+    setDraft({ ...draft, groups: nextGroups, final: editor.index !== null && draft.final === previousName ? group.name : draft.final })
     setEditor(null)
     setError('')
-    setMessage(t('规则已更新，请点击「保存分流草稿」'))
+    setMessage('')
   }
 
   function updateDraft(next: Routing) {
+    setFilter('')
     setDraft(next)
     setMessage('')
     setError('')
@@ -191,6 +221,8 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       message: t('将恢复为面板最近保存的分流草稿，不会丢弃其他模块的草稿。'),
       action: () => {
         dirtyRef.current = false
+        setFilter('')
+        setBaseline(JSON.stringify(clonePolicy(stateRef.current.routing)))
         setDraft(clonePolicy(stateRef.current.routing))
         setMessage('')
         setError('')
@@ -215,6 +247,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       }
       ingest(result.state)
       dirtyRef.current = false
+      setBaseline(JSON.stringify(clonePolicy(result.state.routing)))
       setDraft(clonePolicy(result.state.routing))
       setMessage(t('分流草稿已保存，还需点击顶部「应用配置」才会生效'))
     } catch (cause) {
@@ -226,49 +259,45 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     }
   }
 
-  const ruleSetCount = groups.reduce((total, group) => total + (group.rule_sets?.length ?? 0), 0)
-  const customCount = groups.reduce((total, group) => total + group.matches.filter(Boolean).length, 0)
+  const query = filter.trim().toLowerCase()
+  const rows = groups.map((group, index) => ({
+    group, index, conditions: [...(group.rule_sets ?? []).map(presetName), ...group.matches],
+  })).filter(({ group, conditions }) => !query ||
+    [group.name, ...group.members.map(targetLabel), ...conditions].some((item) => item.toLowerCase().includes(query)))
   const finalOptions = Array.from(new Set([
     ...targets,
     ...groups.map((group) => group.name).filter(Boolean),
     ...(draft.final ? [draft.final] : []),
-  ]))
+  ])).filter((tag) => tag !== 'direct')
 
   return (
     <div className="space-y-4">
-      <section className="sg-card p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3 min-w-0">
-            <span className="sg-routing-icon"><Route size={19} /></span>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold tracking-tight">{t('服务端分流')}</h2>
-              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('决定服务器收到的流量从哪个出口发出。规则从上到下匹配，命中后不再继续。')}
-              </p>
-            </div>
-          </div>
-          <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
-            {t('添加规则')}
-          </SgButton>
-        </div>
-        <div className="sg-routing-stats mt-4">
-          <span>{t('规则')} <strong>{groups.length}</strong></span>
-          <span>{t('规则集')} <strong>{ruleSetCount}</strong></span>
-          <span>{t('自定义规则')} <strong>{customCount}</strong></span>
-        </div>
-      </section>
-
       {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
       {error && !editor && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} /> <span>{error}</span></div>}
-
-      <section className="sg-card overflow-hidden">
+      {conflict && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} />{t('面板分流已变更，请先撤销本页修改以载入最新草稿。')}</div>}
+      <section className="sg-card">
         <div className="sg-routing-section-header">
           <div>
-            <h3>{t('匹配规则')}</h3>
-            <p>{t('数字越小，优先级越高')}</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-bold">{t('匹配规则')} · {groups.length}</h2>
+              {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
+            </div>
+            <p>{t('从上到下匹配，命中第一条后停止。')}</p>
           </div>
-          {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
+          {(groups.length > 0 || filter) && (
+            <div className="sg-routing-tools flex gap-2 items-center flex-wrap">
+              <SgInput size="sm" className="min-w-0 w-full sm:w-60" value={filter} placeholder={t('搜索分流')}
+                aria-label={t('搜索规则、条件或出站')} start={<Search size={14} />}
+                onChange={(event) => setFilter(event.target.value)}
+                end={filter ? <button type="button" className="sg-routing-clear" aria-label={t('清除搜索')} onClick={() => setFilter('')}><X size={14} /></button> : undefined}
+              />
+              <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
+                {t('添加规则')}
+              </SgButton>
+            </div>
+          )}
         </div>
+        {!!groups.length && !rows.length && <p className="py-8 text-center text-sm">{t('没有匹配的规则')}</p>}
         {groups.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <Route size={24} className="mx-auto mb-3" style={{ color: 'var(--sg-text-muted)' }} />
@@ -278,60 +307,63 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
           </div>
         ) : (
           <div className="sg-routing-list">
-            {groups.map((group, index) => (
-              <div className="sg-routing-row" key={index}>
+            {rows.map(({ group, index, conditions }) => (
+              <div className="sg-routing-row" key={group.name}>
                 <div className="sg-routing-order" aria-label={t('优先级 {n}', { n: index + 1 })}>{index + 1}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm sg-wrap">{group.name || t('未命名规则')}</span>
-                    <span className="sg-routing-destination">
-                      <ChevronRight size={12} /> {targetLabel(group.members[0] ?? '')}
-                    </span>
                   </div>
                   <div className="sg-routing-summary">
-                    {(group.rule_sets ?? []).length > 0 && (
-                      <span>{t('规则集：')} {(group.rule_sets ?? []).map(presetName).join('、')}</span>
-                    )}
-                    {group.matches.filter(Boolean).length > 0 && (
-                      <span>{t('自定义：')} {group.matches.filter(Boolean).join('、')}</span>
-                    )}
-                    <span>{t('可用出站：')} {group.members.map(targetLabel).join('、')}</span>
+                    {conditions.length > 3 ? (
+                      <details>
+                        <summary className="cursor-pointer">{conditions.slice(0, 2).join(' · ')} · +{conditions.length - 2}</summary>
+                        <div className="mt-1">{conditions.slice(2).join(' · ')}</div>
+                      </details>
+                    ) : conditions.join(' · ')}
                   </div>
                 </div>
+                <div className="sg-routing-exit">
+                  <span className="sg-routing-destination"><ChevronRight size={15} />{targetLabel(group.members[0])}</span>
+                  {group.members.length > 1 && <details className="sg-routing-summary">
+                    <summary className="cursor-pointer">{t('其他出站')} · {group.members.length - 1}</summary>
+                    {group.members.slice(1).map(targetLabel).join(' · ')}
+                  </details>}
+                </div>
                 <div className="sg-routing-actions">
-                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
-                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
+                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy || !!query} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
+                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy || !!query} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
                   <SgButton size="sm" onClick={() => openEditor(index)} disabled={busy} icon={<Pencil size={13} />}>{t('编辑')}</SgButton>
-                  <SgButton size="sm" tone="danger" onClick={() => remove(index)} disabled={busy} icon={<Trash2 size={13} />} aria-label={t('删除规则')} title={t('删除规则')} />
+                  <SgButton size="sm" tone="quiet" onClick={() => remove(index)} disabled={busy} icon={<Trash2 size={13} />} aria-label={t('删除规则')} title={t('删除规则')} />
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
-
-      <section className="sg-card p-4 sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <SgSelect
-            id="routing-final"
-            className="w-full lg:max-w-sm"
-            label={t('默认出站（未命中任何规则时）')}
-            value={draft.final ?? ''}
-            onValueChange={(value) => updateDraft({ ...draft, final: value })}
-            options={[{ value: '', label: t('直连') }, ...finalOptions.map((tag) => ({ value: tag, label: targetLabel(tag) }))]}
-          />
-          <div className="flex items-center gap-2 flex-wrap">
-            <SgButton onClick={reset} disabled={busy} icon={<RotateCcw size={13} />}>{t('恢复默认分流')}</SgButton>
-            {dirty && <SgButton onClick={discard} disabled={busy} icon={<X size={13} />}>{t('撤销修改')}</SgButton>}
-            <SgButton tone="primary" onClick={() => void save()} disabled={busy || !dirty} icon={busy ? <Spinner size={13} /> : <Save size={13} />}>
-              {busy ? t('保存中…') : t('保存分流草稿')}
-            </SgButton>
+        <div className="sg-routing-default p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <SgSelect
+              id="routing-final"
+              disabled={busy}
+              className="w-full lg:max-w-sm"
+              label={t('默认出站（未命中任何规则时）')}
+              value={draft.final ?? ''}
+              onValueChange={(value) => updateDraft({ ...draft, final: value })}
+              options={[{ value: '', label: t('直连') }, ...finalOptions.map((tag) => ({ value: tag, label: targetLabel(tag) }))]}
+            />
+            <div className="flex items-center gap-2 flex-wrap">
+              <SgButton onClick={reset} disabled={busy} icon={<RotateCcw size={13} />}>{t('恢复默认分流')}</SgButton>
+              {dirty && <SgButton onClick={discard} disabled={busy} icon={<X size={13} />}>{t('撤销修改')}</SgButton>}
+              <SgButton tone="primary" onClick={() => void save()} disabled={busy || !dirty || conflict} icon={busy ? <Spinner size={13} /> : <Save size={13} />}>
+                {busy ? t('保存中…') : t('保存分流草稿')}
+              </SgButton>
+            </div>
           </div>
+          <p className="flex items-start gap-1.5 mt-3 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+            <Info size={13} className="shrink-0 mt-0.5" />
+            {t('这里保存的是草稿。确认无误后，还需点击页面顶部的「应用配置」才会重载服务端。客户端订阅始终使用固定的 ACL4SSR 模板。')}
+          </p>
         </div>
-        <p className="flex items-start gap-1.5 mt-3 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-          <Info size={13} className="shrink-0 mt-0.5" />
-          {t('这里保存的是草稿。确认无误后，还需点击页面顶部的「应用配置」才会重载服务端。客户端订阅始终使用固定的 ACL4SSR 模板。')}
-        </p>
       </section>
 
       {editor && (
@@ -381,11 +413,13 @@ function RuleEditor({
   editor, setEditor, targets, presets, lang, t, targetLabel, presetName, error, setError, onSubmit, onClose,
 }: RuleEditorProps) {
   const [search, setSearch] = useState('')
+  const [targetSearch, setTargetSearch] = useState('')
   const group = editor.group
   const selectedSets = group.rule_sets ?? []
   const query = search.trim().toLocaleLowerCase()
   const visiblePresets = presets.filter((preset) => !query || `${preset.name} ${preset.name_en} ${preset.id}`.toLocaleLowerCase().includes(query))
   const options = Array.from(new Set([...targets, ...group.members]))
+  const visibleTargets = options.filter((tag) => targetLabel(tag).toLowerCase().includes(targetSearch.trim().toLowerCase()))
   const matches = group.matches.join('\n')
   const invalidMatch = group.matches.map((match) => ({ match, kind: matchError(match) })).find((item) => item.kind)
 
@@ -402,7 +436,8 @@ function RuleEditor({
   }
 
   function makePrimary(tag: string) {
-    patch({ members: [tag, ...group.members.filter((member) => member !== tag)] })
+    const keep = group.members.includes(tag) ? group.members : group.members.slice(1)
+    patch({ members: [tag, ...keep.filter((member) => member !== tag)] })
   }
 
   function toggleSet(id: string) {
@@ -423,6 +458,7 @@ function RuleEditor({
           <section>
             <h4 className="sg-routing-form-title"><span>1</span>{t('基本信息')}</h4>
             <SgInput
+              className="w-full"
               data-autofocus
               aria-label={t('规则名称')}
               placeholder={t('例如：国内直连、海外服务')}
@@ -453,6 +489,7 @@ function RuleEditor({
               )}
               <SgInput
                 id="routing-set-search"
+                className="w-full"
                 size="sm"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -495,27 +532,37 @@ function RuleEditor({
 
           <section>
             <h4 className="sg-routing-form-title"><span>3</span>{t('出站选择')}</h4>
-            <div className="sg-routing-form-block">
-              <p className="text-[11px] mb-2" style={{ color: 'var(--sg-text-muted)' }}>{t('勾选一个或多个可用出口，默认出站必须包含在其中。')}</p>
+            <fieldset className="min-w-0">
+              <legend className="text-xs font-medium mb-2 break-all">{t('命中时的首选出站')} · {targetLabel(group.members[0])}</legend>
+              {options.length > 6 && (
+                <SgInput size="sm" className="w-full mb-2" start={<Search size={14} />}
+                  value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)}
+                  aria-label={t('搜索出站')} placeholder={t('搜索出站')} />
+              )}
               <div className="sg-routing-target-grid">
-                {options.map((tag) => (
-                  <label key={tag} className={`sg-routing-check ${group.members.includes(tag) ? 'is-selected' : ''}`}>
-                    <input type="checkbox" checked={group.members.includes(tag)} onChange={() => toggleMember(tag)} />
+                {visibleTargets.map((tag) => (
+                  <label key={tag} className={`sg-routing-check ${group.members[0] === tag ? 'is-selected' : ''}`}>
+                    <input type="radio" name="routing-primary" checked={group.members[0] === tag} onChange={() => makePrimary(tag)} />
                     <span className="min-w-0 break-all">{targetLabel(tag)}</span>
                   </label>
                 ))}
+                {!visibleTargets.length && <p className="text-xs">{t('没有匹配的出站')}</p>}
               </div>
-            </div>
-            <SgSelect
-              id="routing-primary"
-              className="mt-3"
-              label={t('默认出站')}
-              value={group.members[0] ?? ''}
-              onValueChange={makePrimary}
-              options={group.members.length
-                ? group.members.map((tag) => ({ value: tag, label: targetLabel(tag) }))
-                : [{ value: '', label: t('请先选择出站目标') }]}
-            />
+            </fieldset>
+            {options.length > 1 && (
+              <details className="mt-3 sg-routing-form-block">
+                <summary className="cursor-pointer text-xs font-semibold">{t('其他出站')} · {group.members.length - 1}</summary>
+                <p className="text-xs my-2" style={{ color: 'var(--sg-text-muted)' }}>{t('可选成员供手动切换，不会自动故障转移。')}</p>
+                <div className="sg-routing-target-grid">
+                  {options.filter((tag) => tag !== group.members[0]).map((tag) => (
+                    <label key={tag} className={`sg-routing-check ${group.members.includes(tag) ? 'is-selected' : ''}`}>
+                      <input type="checkbox" checked={group.members.includes(tag)} onChange={() => toggleMember(tag)} />
+                      <span className="min-w-0 break-all">{targetLabel(tag)}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
           </section>
         </fieldset>
         {error && <div role="alert" className="sg-routing-notice is-error mt-4"><AlertCircle size={16} /><span>{error}</span></div>}

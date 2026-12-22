@@ -90,8 +90,6 @@ export function NodesPage({
             {state.inbounds.map((item) => {
               const itemState = nodeState(item)
               const deleting = busyKey === `del-${item.key}`
-              const copyKey = `node-config:${item.id}`
-              const copied = copiedKey === copyKey
               const linkKey = `node-link:${item.id}`
               const linkCopied = copiedKey === linkKey
               return (
@@ -152,16 +150,6 @@ export function NodesPage({
                           {linkCopied ? t('已复制') : t('复制链接')}
                         </SgButton>
                       )}
-                      <SgButton
-                        tone="secondary"
-                        size="sm"
-                        disabled={!item.outbound_json}
-                        title={item.outbound_json ? t('复制 sing-box 出站配置') : t('应用配置后可复制')}
-                        onClick={() => onCopy(item.outbound_json, copyKey)}
-                        icon={copied ? <Check size={14} /> : <Copy size={14} />}
-                      >
-                        {copied ? t('已复制') : t('复制配置')}
-                      </SgButton>
                       <SgButton
                         tone="secondary"
                         size="sm"

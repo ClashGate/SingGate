@@ -6,7 +6,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status for 0.29
+## Unreleased panel changes based on 0.29
+
+The owner now permits choosing the glass framework on visual quality. A local comparison of the same routing list and editor with Glisse 1.0.2 and Liquid Glass UI retained Liquid Glass UI for its refractive controls and translucent dialog. No Glisse dependency was added. The new backdrop and surface styles live outside the registry. The mobile header groups actions into two rows and centers the current navigation item.
+
+- Inbound cards expose the share link only. The API representation is unchanged.
+- Server routing uses first-match order. Search includes conditions and targets. Clear the search before reordering. The first selector member is the primary exit. Additional members allow manual switching. A new rule must never capture unmatched traffic. Only renaming an existing group referenced by the final route should rename that reference. Empty and explicit direct final values display as one choice.
+- The UI trims and deduplicates matches and checks prefix syntax and policy limits before saving. Keep Go validation authoritative. A separate baseline follows refreshed drafts when clean and blocks saving an observed conflict until the operator discards local edits. There is no server-side compare-and-swap guarantee. Save the draft, then apply it globally.
+- HTTPS shows the current address next to an inline edit action and asks for an address automatically when the new mode requires a different kind of host. Keep the destructive-change warning, outstanding-draft guard and final confirmation. Changing the target resets nodes and subscription links after certificate success. Token-only updates still use the token endpoint.
+- Validation used the production web build, Chinese/English parity checks and local Chromium with simulated session, state and routing responses. Covered rule search, primary selection, IPv4 rejection, IPv6 acceptance, deduplication, final-route preservation, rename, reorder, refresh conflict and discard, certificate confirmation cancellation and node actions. No live certificate issuance, service reload, traffic test or release.
+
+## 0. Status for 0.29 (released baseline)
 
 **Current source version is 0.29.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status.
 
