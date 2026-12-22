@@ -6,6 +6,14 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
+## Unreleased HTTPS changes after 0.30
+
+- **切换证书模式** operates on the existing host. Keep node credentials and subscription links intact. A mode requiring a different host guides the operator into the separate address workflow. DNS token-only updates still use the token endpoint.
+- **更换地址** sits next to the address on the certificate card. Both workflows share the certificate selector and setup instructions. During address changes, filter methods by the new host and keep the preferred method when compatible. Manual replacements can be staged under `/etc/singgate/certs.new/`.
+- The owner confirmed that a successful address change replaces all inbound nodes with one fresh default Hysteria2 node and rotates the subscription token. **Keep the panel login password and port.** This default node uses TLS and an automatically generated node password. Do not generalize that to custom authentication configurations.
+- Reject unchanged addresses across modes, including equivalent IPv6 spellings. Check for drafts again after issuance. On credential write failure attempt to restore the previous state, core config and staged certificate changes. Multi-file recovery is best effort.
+- Verified with targeted Go tests (real temporary state and auth files, simulated core and issuance), a production web build, translation parity and Chromium with simulated API responses across three themes. No live ACME request or VPS change.
+
 ## 0. Status for 0.30
 
 **Current source version is 0.30.** Check GitHub Releases for publication status.

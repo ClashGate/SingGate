@@ -2,6 +2,8 @@ package panel
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -560,7 +562,12 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 
-	if strings.EqualFold(target, st.Settings.Domain) && mode == st.Settings.CertMode {
+	// This endpoint destroys existing nodes. A mode change alone must never reach it.
+	current := config.NormalizeHost(st.Settings.Domain)
+	if current == "" {
+		current = config.NormalizeHost(st.Settings.ServerIP)
+	}
+	if ip := net.ParseIP(target); target == current || (ip != nil && ip.Equal(net.ParseIP(current))) {
 		s.respondMutation(w, r, false, CodeCertDomainUnchanged, nil, "", sess.CSRF)
 		return
 	}
@@ -754,6 +761,14 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
+	// A draft can appear while ACME is waiting. Never overwrite it with the fresh node.
+	if len(config.ComputePending(cur)) > 0 {
+		s.stateMu.Unlock()
+		rollback()
+		s.finishCertTask(false, CodeCertPendingDrafts, nil, "")
+		return
+	}
+	previous := cur
 	auth, err := config.LoadPanelAuth(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()
@@ -835,11 +850,14 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 
 	if err := config.SaveState(s.paths, cur); err != nil {
 		s.stateMu.Unlock()
+		rollback()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
 	if err := config.SavePanelAuth(s.paths, auth); err != nil {
+		err = errors.Join(err, config.SaveState(s.paths, previous))
 		s.stateMu.Unlock()
+		rollback()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
