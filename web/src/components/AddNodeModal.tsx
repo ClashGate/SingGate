@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
@@ -45,20 +45,21 @@ interface CredentialFields {
   fingerprint: string
 }
 
-const PROTOCOLS: Array<{ kind: ProtocolKind; label: string; defaultName: string; legacy?: boolean }> = [
-  { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2' },
-  { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC' },
-  { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS' },
-  { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy' },
-  { kind: 'snell', label: 'Snell v6', defaultName: 'Snell' },
-  { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS' },
-  { kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', defaultName: 'VMess-HTTPUpgrade' },
-  { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true },
-  { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks' },
-  { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed' },
-]
+function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; defaultName: string; description: string; legacy?: boolean }> {
+  return [
+    { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2', description: t('QUIC / UDP，可选 Salamander 混淆') },
+    { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC', description: t('QUIC / UDP，原生转发 UDP，已关闭 0-RTT') },
+    { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS', description: t('TCP / TLS，支持随机填充和客户端指纹') },
+    { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy', description: t('使用本机证书，支持 HTTP/2 和 HTTP/3') },
+    { kind: 'snell', label: 'Snell v6', defaultName: 'Snell', description: t('使用预共享密钥（PSK），默认启用流量整形') },
+    { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS', description: t('TLS 握手伪装，自动配对本机 Shadowsocks') },
+    { kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', defaultName: 'VMess-HTTPUpgrade', description: t('TLS + HTTPUpgrade，支持 CDN 中转') },
+    { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true, description: t('TLS + WebSocket，仅兼容已有节点') },
+    { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks', description: t('使用 aes-256-gcm 加密') },
+    { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed', description: t('HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密') },
+  ]
+}
 
-const ADD_PROTOCOLS = PROTOCOLS.filter((protocol) => !protocol.legacy)
 const FINGERPRINTS = ['chrome', 'safari', 'firefox', 'ios']
 
 function credentialFields(node?: InboundView): CredentialFields {
@@ -133,28 +134,8 @@ export function AddNodeModal({
   const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node))
   const reqIdRef = useRef('')
 
-  const current = PROTOCOLS.find((protocol) => protocol.kind === kind) ?? PROTOCOLS[0]
-  const currentDesc =
-    kind === 'hysteria2'
-      ? t('高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，可选 Salamander 混淆')
-      : kind === 'tuic'
-        ? t('低延迟 QUIC / UDP 协议，原生 UDP 转发，关闭 0-RTT 重放风险')
-        : kind === 'anytls'
-          ? t('新一代 TCP TLS 协议，内置随机填充方案与客户端指纹伪装')
-          : kind === 'naive'
-            ? t('复用本机证书，同时支持 HTTP/2（TCP）与 HTTP/3（QUIC），高隐蔽流量特征')
-            : kind === 'snell'
-              ? t('sing-box 1.14 原生 Snell v6 协议，预共享密钥加密并启用默认流量整形')
-              : kind === 'shadowtls'
-                ? t('外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）')
-                : kind === 'vmess-httpupgrade'
-                  ? t('TLS + HTTPUpgrade 传输，无 WebSocket 帧头开销，适合 Cloudflare 等 CDN 中转')
-                  : kind === 'vmess-ws'
-                    ? t('旧版 TLS + WebSocket 传输，仅为兼容已有节点保留')
-                    : kind === 'shadowsocks'
-                      ? t('原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用')
-                      : t('基础 HTTP / SOCKS5 混合代理，带独立账号密码，不含 TLS 加密')
-
+  const choices = protocols(t)
+  const current = choices.find((protocol) => protocol.kind === kind) ?? choices[0]
   useEffect(() => {
     reqIdRef.current = ''
   }, [kind, name, port, tuicCC, sni, wsHost, wsPath, credentials])
@@ -164,7 +145,7 @@ export function AddNodeModal({
   }
 
   const selectKind = (next: ProtocolKind) => {
-    const nextProtocol = PROTOCOLS.find((protocol) => protocol.kind === next) ?? PROTOCOLS[0]
+    const nextProtocol = choices.find((protocol) => protocol.kind === next) ?? choices[0]
     if (!name.trim() || name.trim() === current.defaultName) setName(nextProtocol.defaultName)
     setKind(next)
   }
@@ -195,6 +176,11 @@ export function AddNodeModal({
     }
     return payload
   }
+
+  const customOptions = !!((kind === 'shadowtls' && sni.trim()) ||
+    (kind.startsWith('vmess-') && (wsHost.trim() || wsPath.trim())) ||
+    (kind === 'tuic' && tuicCC !== 'bbr') ||
+    Object.entries(credentialPayload()).some(([key, value]) => key !== 'obfs' || value !== 'off'))
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -232,19 +218,18 @@ export function AddNodeModal({
             <span className="text-xs tabular-nums text-slate-500">{t('端口')} {port.trim() || node.port}</span>
           </div>
         ) : (
-          <div>
+          <div className="sg-node-protocol">
             <SgSelect
-              className="sg-node-select"
               id="node-kind"
               label={t('协议类型')}
               value={kind}
               onValueChange={(value) => selectKind(value as ProtocolKind)}
-              options={ADD_PROTOCOLS.map((protocol) => ({
+              options={choices.filter((protocol) => !protocol.legacy).map((protocol) => ({
                 value: protocol.kind,
                 label: protocol.label,
               }))}
             />
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--sg-text-secondary)]">{currentDesc}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--sg-text-secondary)]">{current.description}</p>
           </div>
         )}
 
@@ -266,11 +251,12 @@ export function AddNodeModal({
           />
         </div>
 
-        <details open={!!node} className="group border-t border-[var(--sg-input-border)]">
-          <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={16} className="group-open:rotate-90" />
+        <details open={!!node} className="group sg-node-options">
+          <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             {t('连接与协议参数')}
-            {!node && <span className="ml-auto text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{t('留空自动生成')}</span>}
+            {!node && <span className="text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{customOptions ? t('已自定义') : t('凭证自动生成')}</span>}
+            <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
           </summary>
           <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
             {node
@@ -288,7 +274,6 @@ export function AddNodeModal({
                 placeholder={t('留空自动生成')}
               />
               <SgSelect
-                className="sg-node-select"
                 id="hy2-obfs"
                 label={t('UDP 混淆')}
                 value={credentials.obfs}
@@ -315,7 +300,6 @@ export function AddNodeModal({
               <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
               <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
-                className="sg-node-select"
                 id="tuic-cc"
                 label={t('拥塞控制')}
                 value={tuicCC}
@@ -333,7 +317,6 @@ export function AddNodeModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
-                className="sg-node-select"
                 id="anytls-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -361,9 +344,8 @@ export function AddNodeModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} placeholder={t('留空自动生成')} />
-              <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机（如 www.microsoft.com）')} />
+              <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机选择域名')} />
               <SgSelect
-                className="sg-node-select"
                 id="st-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -382,7 +364,6 @@ export function AddNodeModal({
               <Field id="ws-host" label={t('CDN / Host（可选）')} value={wsHost} onChange={setWsHost} placeholder={t('留空默认使用面板域名')} />
               <Field id="ws-path" label={kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')} value={wsPath} onChange={setWsPath} placeholder={node?.ws_path || t('留空自动生成随机路径')} />
               <SgSelect
-                className="sg-node-select"
                 id="vmess-fingerprint"
                 label={t('客户端 TLS 指纹')}
                 value={credentials.fingerprint}
@@ -410,7 +391,7 @@ export function AddNodeModal({
           )}
         </details>
 
-        <div className="flex items-center justify-end gap-2.5 pt-2">
+        <div className="flex items-center justify-end gap-2.5 pt-1">
           <SgButton tone="secondary" size="md" onClick={handleClose}>
             {t('取消')}
           </SgButton>

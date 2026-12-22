@@ -111,6 +111,7 @@ export function HomePage({
                   {copiedKey === 'sub-url' ? t('已复制') : t('复制链接')}
                 </SgButton>
                 <SgButton
+                  grouped
                   id="sub-qr-btn"
                   tone="secondary"
                   size="sm"
@@ -119,6 +120,7 @@ export function HomePage({
                   {t('二维码')}
                 </SgButton>
                 <SgButton
+                  grouped
                   tone="secondary"
                   size="sm"
                   disabled={state.custom_active || busyKey === '/api/reset-sub'}
@@ -128,6 +130,7 @@ export function HomePage({
                   {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
                 </SgButton>
                 <SgLinkButton
+                  grouped
                   href={state.sub_url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -224,6 +227,7 @@ export function HomePage({
               )}
               {state.zb_url && (
                 <SgButton
+                  grouped
                   tone="secondary"
                   size="sm"
                   onClick={() => onCopy(state.zb_url!, 'zb-url')}
@@ -233,6 +237,7 @@ export function HomePage({
                 </SgButton>
               )}
               <SgLinkButton
+                grouped
                 href="/config/server.json"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -308,6 +313,7 @@ export function HomePage({
             {state.clash_api_secret && (
               <div className="flex items-center gap-2 shrink-0">
                 <SgButton
+                  grouped
                   tone="secondary"
                   size="sm"
                   onClick={() => onCopy(state.clash_api_secret!, 'clash-secret')}

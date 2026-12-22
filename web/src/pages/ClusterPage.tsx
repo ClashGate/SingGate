@@ -58,11 +58,13 @@ export function ClusterPage({
   const [addMode, setAddMode] = useState<'deploy' | 'existing'>('deploy')
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
   const savedNodeName = state.settings.node_name || ''
+  const [nameTouched, setNameTouched] = useState(false)
   const [nodeNameInput, setNodeNameInput] = useState(savedNodeName)
   const [nameBusy, setNameBusy] = useState(false)
 
   useEffect(() => {
     setNodeNameInput(savedNodeName)
+    setNameTouched(false)
   }, [savedNodeName])
 
   useEffect(() => {
@@ -179,6 +181,7 @@ export function ClusterPage({
           : LOCAL_NODE_NAME_RESERVED.includes(nodeNameTrimmed.toUpperCase())
             ? t('「{name}」是内核保留名称，请换一个', { name: nodeNameTrimmed })
             : ''
+  const showNameError = nameTouched && !!nodeNameError
   const nodeNameUnchanged = !!state.settings.node_name_set && nodeNameTrimmed === savedNodeName
 
   async function saveNodeName() {
@@ -295,9 +298,9 @@ export function ClusterPage({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-5 items-start">
         <section
-          className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1' : 'hidden'}`}
+          className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2' : 'hidden'}`}
           data-cg-card="cluster-add"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -357,7 +360,7 @@ export function ClusterPage({
         </section>
 
         <section
-          className={`${addMode === 'deploy' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1' : 'hidden'}`}
+          className={`${addMode === 'deploy' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2' : 'hidden'}`}
           data-cg-card="cluster-deploy"
         >
           <div className="min-w-0">
@@ -888,7 +891,7 @@ export function ClusterPage({
         </section>
       )}
         <section
-          className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-2"
+          className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-2 lg:row-start-2"
           data-cg-card="node-name"
         >
           <div>
@@ -913,11 +916,14 @@ export function ClusterPage({
                 autoComplete="off"
                 spellCheck={false}
                 aria-label={t('本机名称')}
-                aria-invalid={nodeNameError ? 'true' : undefined}
-                aria-describedby={nodeNameError ? 'node-name-help' : undefined}
+                aria-invalid={showNameError ? 'true' : undefined}
+                aria-describedby={showNameError ? 'node-name-help' : undefined}
                 className="min-w-0 flex-1"
                 value={nodeNameInput}
-                onChange={(event) => setNodeNameInput(event.target.value)}
+                onChange={(event) => {
+                  setNameTouched(true)
+                  setNodeNameInput(event.target.value)
+                }}
               />
               <SgButton
                 type="submit"
@@ -930,7 +936,7 @@ export function ClusterPage({
                 {nameBusy ? t('保存中…') : t('保存')}
               </SgButton>
             </div>
-            {nodeNameError && (
+            {showNameError && (
               <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
                 {nodeNameError}
               </div>

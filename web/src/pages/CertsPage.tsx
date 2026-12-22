@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Pencil,
+  Shield,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -296,20 +297,31 @@ export function CertsPage({
 
   return (
     <div id="certs-panel" className="space-y-6">
-      <section id="cert-status-card" className="sg-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span
-            className="w-2.5 h-2.5 rounded-full shrink-0"
-            style={{
-              background: isMissing ? 'var(--sg-text-muted)' : isExpiring ? 'var(--sg-warn)' : 'var(--sg-live)',
-            }}
-          />
-          <h2 className="text-base font-bold tracking-tight">{t('HTTPS 证书管理')}</h2>
-          <span className={isMissing ? 'sg-pill' : isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
-            {statusText}
+      <section id="cert-status-card" aria-label={t('HTTPS 证书管理')} className="sg-card p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="hidden sm:grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--sg-accent-soft)] text-[var(--sg-accent-text)]">
+            <Shield size={23} aria-hidden="true" />
           </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-xs font-medium text-[var(--sg-text-secondary)]">
+                {cert.is_ip ? t('IP 地址') : t('域名')}
+              </h2>
+              <span className={isMissing ? 'sg-pill' : isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
+                {statusText}
+              </span>
+            </div>
+            <div dir="ltr" className="mt-1 text-lg sm:text-xl font-semibold tabular-nums break-all text-start">
+              {domainDisplay}
+            </div>
+          </div>
+          <div className="shrink-0">
+            <SgButton size="sm" aria-label={t('更换服务器地址')} icon={<Pencil size={13} />} disabled={taskRunning || busy || editingHost}
+              onClick={() => switchForm(true, selectedMode)}>
+              {t('更换地址')}
+            </SgButton>
+          </div>
         </div>
-
         {isMissing && (
           <div className="sg-callout is-warn">
             {t('当前未检测到有效证书。请在下方选择证书模式并完成配置。')}
@@ -395,89 +407,34 @@ export function CertsPage({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-              {cert.is_ip ? t('IP 地址') : t('域名')}
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-[var(--sg-border)] pt-4">
+          {[
+            { label: t('当前模式'), value: modeLabel },
+            { label: t('颁发者'), value: cert.issuer || '—' },
+            { label: t('过期时间'), value: cert.expires || '—' },
+            { label: t('剩余天数'), value: days !== null ? t('{n} 天', { n: days }) : '—', warn: isExpiring },
+          ].map(({ label, value, warn }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-[var(--sg-text-secondary)]">{label}</dt>
+              <dd className="mt-1 text-sm font-semibold tabular-nums wrap-anywhere"
+                style={{ color: warn ? 'var(--sg-warn)' : 'var(--sg-text)' }}>
+                {value}
+              </dd>
             </div>
-            <div dir="ltr" className="mt-1 text-base font-bold font-mono break-all text-start">
-              {domainDisplay}
-            </div>
-          </div>
-          <div className="shrink-0">
-            <SgButton size="sm" aria-label={t('更换服务器地址')} icon={<Pencil size={13} />} disabled={taskRunning || busy || editingHost}
-              onClick={() => switchForm(true, selectedMode)}>
-              {t('更换地址')}
-            </SgButton>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
-          <div
-            className="rounded-xl p-3.5 border min-w-0"
-            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-          >
-            <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('当前模式')}
-            </div>
-            <div className="mt-1.5 text-sm font-bold break-words">{modeLabel}</div>
-          </div>
-
-          <div
-            className="rounded-xl p-3.5 border min-w-0"
-            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-          >
-            <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('颁发者')}
-            </div>
-            <div className="mt-1.5 text-sm font-bold break-all">{cert.issuer || '—'}</div>
-          </div>
-
-          <div
-            className="rounded-xl p-3.5 border min-w-0"
-            style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-          >
-            <div className="text-xs font-medium" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('过期时间')}
-            </div>
-            <div dir="ltr" className="mt-1.5 text-sm font-bold font-mono tabular-nums text-start">
-              {cert.expires || '—'}
-            </div>
-          </div>
-
-          <div
-            className="rounded-xl p-3.5 border min-w-0 sm:col-span-2 lg:col-span-1"
-            style={
-              isExpiring
-                ? { background: 'var(--sg-warn-bg)', borderColor: 'var(--sg-warn-border)' }
-                : { background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }
-            }
-          >
-            <div
-              className="text-xs font-medium"
-              style={{ color: isExpiring ? 'var(--sg-warn)' : 'var(--sg-text-muted)' }}
-            >
-              {t('剩余天数')}
-            </div>
-            <div
-              className="mt-1.5 text-sm font-bold tabular-nums"
-              style={{ color: isExpiring ? 'var(--sg-warn)' : 'var(--sg-text)' }}
-            >
-              {days !== null ? t('{n} 天', { n: days }) : '—'}
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-5">
         <section ref={formRef} tabIndex={-1} id="cert-dns-form-card" aria-labelledby="cert-form-heading"
-          className="sg-card p-5 sm:p-6 space-y-4 lg:col-span-6 min-w-0 scroll-mt-40 outline-none">
+          className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 scroll-mt-40 outline-none">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
                 {editingHost ? t('更换服务器地址') : t('切换证书模式')}
               </h3>
-              <p className="text-xs leading-relaxed mt-1 break-all" style={{ color: 'var(--sg-text-secondary)' }}>
-                {editingHost ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
+              <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
+                {editingHost || needsAddress ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
               </p>
             </div>
             {editingHost && <SgButton size="sm" disabled={busy || taskRunning} onClick={() => switchForm(false, settings.cert_mode)}>
@@ -580,22 +537,24 @@ export function CertsPage({
             </p>
           )}
 
-          <SgButton
-            tone="primary"
-            size="md"
-            className="w-full"
-            disabled={needsAddress ? busy || taskRunning : !canSubmit}
-            onClick={needsAddress ? () => switchForm(true, selectedMode) : handleSubmit}
-            icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
-          >
-            {busy || taskRunning ? t('处理中…')
-              : needsAddress ? t('切换模式并更改证书')
-              : editingHost ? t('核对换址信息')
-              : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
-              : selectedMode === 'manual'
-                ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
-                : t('切换模式并签发证书')}
-          </SgButton>
+          <div className="mt-auto">
+            <SgButton
+              tone="primary"
+              size="md"
+              className="w-full"
+              disabled={needsAddress ? busy || taskRunning : !canSubmit}
+              onClick={needsAddress ? () => switchForm(true, selectedMode) : handleSubmit}
+              icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
+            >
+              {busy || taskRunning ? t('处理中…')
+                : needsAddress ? t('切换模式并更改证书')
+                : editingHost ? t('核对换址信息')
+                : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
+                : selectedMode === 'manual'
+                  ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
+                  : t('切换模式并签发证书')}
+            </SgButton>
+          </div>
         </section>
 
         <section
@@ -608,7 +567,7 @@ export function CertsPage({
                   ? 'cert-port-guide-card'
                   : 'cf-token-guide-card'
           }
-          className="sg-card p-5 sm:p-6 space-y-3.5 lg:col-span-6 min-w-0"
+          className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 lg:min-h-[235px]"
         >
           <h3 className="text-base font-bold tracking-tight">
             {selectedMode === 'manual'
@@ -621,7 +580,7 @@ export function CertsPage({
           </h3>
 
           {selectedMode === 'manual' && (
-            <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+            <ol className="sg-cert-steps">
               <li>{t('准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。', { domain: manualGuideTarget })}</li>
               <li>{editingHost
                 ? t('将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。')
@@ -631,7 +590,7 @@ export function CertsPage({
           )}
 
           {selectedMode === 'ip' && (
-            <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+            <ol className="sg-cert-steps">
               <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: ipGuideTarget })}</li>
               <li>{t('证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。')}</li>
               <li>{t('放行防火墙 / 安全组 TCP 80 端口，且本机 80 端口未被占用（到期自动续期同样需要）。')}</li>
@@ -639,7 +598,7 @@ export function CertsPage({
           )}
 
           {selectedMode === 'port' && (
-            <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+            <ol className="sg-cert-steps">
               <li>{t('{domain} 的 A / AAAA 记录需指向本机公网 IP（删除无关 AAAA 记录）。', { domain: domainGuideTarget })}</li>
               <li>{t('Cloudflare 解析请设为灰云（DNS only）。')}</li>
               <li>{t('放行防火墙 / 安全组 TCP 80 端口，且本机 80 端口未被占用（到期自动续期同样需要）。')}</li>
@@ -648,7 +607,7 @@ export function CertsPage({
 
           {selectedMode === 'dns' && (
             <>
-              <ol className="space-y-2 text-xs leading-relaxed list-decimal list-inside" style={{ color: 'var(--sg-text-secondary)' }}>
+              <ol className="sg-cert-steps">
                 <li>
                   {t('打开 Cloudflare Dashboard → My Profile →')}{' '}
                   <a

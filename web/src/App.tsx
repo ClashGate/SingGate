@@ -125,7 +125,10 @@ function LanguageMenu({
       if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
@@ -146,6 +149,7 @@ function LanguageMenu({
         type="button"
         className="sg-lang-btn"
         aria-expanded={open}
+        aria-haspopup="menu"
         aria-controls="sg-language-menu"
         aria-label={t('语言')}
         onClick={() => {
@@ -172,6 +176,7 @@ function LanguageMenu({
               onClick={() => {
                 onChange(code)
                 setOpen(false)
+                buttonRef.current?.focus()
               }}
             >
               <span>{label}</span>
@@ -1015,7 +1020,7 @@ export function App() {
           onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
           onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
         />
-        <GlassToaster gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+        <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
         </div>
       </ThemeModeProvider>
     )
@@ -1042,8 +1047,8 @@ export function App() {
           <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl object-cover" alt="" />
           <div className="min-w-0">
             <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
-            <div className="text-[11px] mt-1 truncate" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('简单安全的 sing-box 服务端')}
+            <div className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('sing-box 管理面板')}
             </div>
           </div>
         </div>
@@ -1062,7 +1067,7 @@ export function App() {
                 onClick={() => selectTab(item.tab)}
                 className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
               >
-                <Icon size={16} className="shrink-0" />
+                <Icon size={18} strokeWidth={1.8} className="shrink-0" />
                 <span>{item.label}</span>
                 {locked && <Lock size={12} className="ms-auto opacity-70" />}
               </button>
@@ -1089,7 +1094,8 @@ export function App() {
 
             <div className="sg-actions justify-end">
               <SgButton
-                tone="primary"
+                grouped
+                tone={state.pending_count > 0 ? 'primary' : 'secondary'}
                 size="md"
                 icon={busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
                 disabled={state.custom_active || busyKey === '/api/apply'}
@@ -1100,6 +1106,7 @@ export function App() {
               </SgButton>
 
               <SgButton
+                grouped
                 tone={panelHasUpdate ? 'primary' : 'secondary'}
                 size="md"
                 icon={
@@ -1124,6 +1131,7 @@ export function App() {
               <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
 
               <SgButton
+                grouped
                 tone="quiet"
                 size="md"
                 icon={<LogOut size={14} />}
@@ -1497,7 +1505,7 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-      <GlassToaster gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+      <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
       </div>
     </ThemeModeProvider>
   )

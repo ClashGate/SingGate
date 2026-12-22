@@ -114,7 +114,7 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
         {view ? (
           <textarea
             aria-label="config.json"
-            className="sg-input w-full font-mono text-xs leading-5 p-4 min-h-[420px]"
+            className="sg-input w-full font-mono text-[13px] leading-6 p-5 min-h-[320px] lg:h-[clamp(320px,48vh,720px)]"
             rows={20}
             wrap="off"
             spellCheck={false}

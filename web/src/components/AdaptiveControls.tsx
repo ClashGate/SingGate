@@ -22,6 +22,7 @@ interface SgButtonProps
     ComponentProps<typeof GlassButton>,
     'children' | 'className' | 'size' | 'icon' | 'iconPosition' | 'material'
   > {
+  grouped?: boolean
   tone?: ButtonTone
   size?: ControlSize
   icon?: ReactNode
@@ -49,6 +50,7 @@ function legacySize(size: ControlSize): string {
 }
 
 export function SgButton({
+  grouped = false,
   tone = 'secondary',
   size = 'sm',
   icon,
@@ -60,7 +62,7 @@ export function SgButton({
 }: SgButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid) {
+  if (!liquid || (grouped && tone !== 'primary')) {
     return (
       <button
         type={type}
@@ -90,6 +92,7 @@ export function SgButton({
 }
 
 interface SgLinkButtonProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  grouped?: boolean
   tone?: ButtonTone
   size?: ControlSize
   icon?: ReactNode
@@ -97,6 +100,7 @@ interface SgLinkButtonProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 export function SgLinkButton({
+  grouped = false,
   tone = 'secondary',
   size = 'sm',
   icon,
@@ -107,7 +111,7 @@ export function SgLinkButton({
 }: SgLinkButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid) {
+  if (!liquid || (grouped && tone !== 'primary')) {
     return (
       <a className={`${legacyTone[tone]} ${legacySize(size)} ${className}`} {...rest}>
         {icon && iconPosition === 'start' ? icon : null}
@@ -200,7 +204,7 @@ export function SgInput({
   return (
     <GlassInput
       size={size as GlassInputSize}
-      className={className}
+      className={`sg-field-input ${className}`}
       inputClassName={inputClassName}
       clearable={clearable}
       clearLabel={clearLabel}
@@ -254,7 +258,7 @@ export function SgSelect({
         placeholder={placeholder}
         disabled={disabled}
         name={name}
-        className={`w-full ${className}`}
+        className={`sg-field-select w-full ${className}`}
       />
     )
   }

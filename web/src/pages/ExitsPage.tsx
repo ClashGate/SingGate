@@ -239,7 +239,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-bold tracking-tight">{t('服务端出站')}</h2>
@@ -403,8 +403,8 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
             </div>
           )}
 
-          <form onSubmit={(event) => void addRemote(event)} className="flex flex-wrap gap-3 items-end">
-            <div className="flex-[3_1_16rem] min-w-0">
+          <form onSubmit={(event) => void addRemote(event)} className="grid gap-4 justify-items-start [&>div]:w-full">
+            <div className="min-w-0">
               <label htmlFor="remote-source-url" className="block text-xs font-semibold mb-1.5">
                 {t('订阅链接 (HTTP / HTTPS)')}
               </label>
@@ -415,12 +415,12 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                 autoComplete="off"
                 value={remoteUrl}
                 onChange={(event) => setRemoteUrl(event.target.value)}
-                placeholder="https://example.com/subscription.json"
+                placeholder="https://example.com/sub"
                 className="w-full"
                 inputClassName="font-mono"
               />
             </div>
-            <div className="flex-[1_1_9rem] min-w-0">
+            <div className="min-w-0">
               <label htmlFor="remote-source-name" className="block text-xs font-semibold mb-1.5">
                 {t('来源名称')}
               </label>

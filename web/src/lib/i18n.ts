@@ -238,7 +238,7 @@ export const EN_UI: Record<string, string> = {
   '撤销清单授权': 'Revoke inventory access',
   '共享本机节点清单': 'Share local inventory',
   // Brand & Nav
-  '简单安全的 sing-box 服务端': 'Simple, secure sing-box server',
+  'sing-box 管理面板': 'sing-box control panel',
   '采用 sing-box 核心，简单安全。': 'Powered by sing-box. Simple and secure.',
   '导航': 'Navigation',
   '首页': 'Home',
@@ -357,26 +357,17 @@ export const EN_UI: Record<string, string> = {
   'bbr（默认）': 'bbr (default)',
   '正在添加…': 'Adding…',
   '添加入站节点': 'Add inbound node',
-  '高速 QUIC / UDP 协议，默认标准 HTTP/3 伪装，可选 Salamander 混淆':
-    'Fast QUIC/UDP protocol with standard HTTP/3 camouflage and optional Salamander obfuscation',
-  '低延迟 QUIC / UDP 协议，原生 UDP 转发，关闭 0-RTT 重放风险':
-    'Low-latency QUIC/UDP protocol with native UDP relay and 0-RTT disabled',
-  '新一代 TCP TLS 协议，内置随机填充方案与客户端指纹伪装':
-    'Modern TCP TLS protocol with randomized padding and uTLS fingerprint',
-  '复用本机证书，同时支持 HTTP/2（TCP）与 HTTP/3（QUIC），高隐蔽流量特征':
-    'Reuses the server certificate over HTTP/2 (TCP) and HTTP/3 (QUIC) with Chrome-like traffic',
-  'sing-box 1.14 原生 Snell v6 协议，预共享密钥加密并启用默认流量整形':
-    'Native sing-box 1.14 Snell v6 protocol with PSK encryption and default traffic shaping',
-  '外层借用真实大站 TLS 握手伪装，内部自动配对本地 Shadowsocks（aes-256-gcm）':
-    'Camouflages TLS handshake with a real public SNI and pairs an internal Shadowsocks (aes-256-gcm) detour automatically',
-  'TLS + HTTPUpgrade 传输，无 WebSocket 帧头开销，适合 Cloudflare 等 CDN 中转':
-    'TLS + HTTPUpgrade transport with zero WebSocket framing overhead, ideal for Cloudflare and other CDNs',
-  '原版 Shadowsocks（aes-256-gcm），兼容全平台客户端，适合中转或落地机使用':
-    'Classic Shadowsocks (aes-256-gcm) with universal client compatibility, suited for relays or landing servers',
-  '基础 HTTP / SOCKS5 混合代理，带独立账号密码，不含 TLS 加密':
-    'Plain HTTP / SOCKS5 mixed proxy with independent credentials and no TLS',
+  'QUIC / UDP，可选 Salamander 混淆': 'QUIC / UDP with optional Salamander obfuscation',
+  'QUIC / UDP，原生转发 UDP，已关闭 0-RTT': 'QUIC with native UDP relay and 0-RTT disabled',
+  'TCP / TLS，支持随机填充和客户端指纹': 'TCP / TLS with random padding and client fingerprints',
+  '使用本机证书，支持 HTTP/2 和 HTTP/3': 'HTTP/2 and HTTP/3 using the server certificate',
+  '使用预共享密钥（PSK），默认启用流量整形': 'Pre-shared key (PSK) with traffic shaping enabled by default',
+  'TLS 握手伪装，自动配对本机 Shadowsocks': 'TLS handshake camouflage paired with local Shadowsocks',
+  'TLS + HTTPUpgrade，支持 CDN 中转': 'TLS + HTTPUpgrade with CDN support',
+  '使用 aes-256-gcm 加密': 'Uses aes-256-gcm encryption',
+  'HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密': 'HTTP / SOCKS5 with separate credentials and no TLS encryption',
   '握手伪装域名（SNI）': 'Handshake SNI',
-  '留空随机（如 www.microsoft.com）': 'Blank for random (e.g. www.microsoft.com)',
+  '留空随机选择域名': 'Random if blank',
   'CDN / Host（可选）': 'CDN / Host (optional)',
   '留空默认使用面板域名': 'Blank to use panel domain',
   'HTTPUpgrade 路径（可选）': 'HTTPUpgrade path (optional)',
@@ -528,7 +519,9 @@ export const EN_UI: Record<string, string> = {
   '请求超时，请稍后刷新查看状态': 'Request timed out; refresh to check the latest status.',
   '操作成功': 'Done',
   '操作失败': 'Operation failed',
-  '旧版 TLS + WebSocket 传输，仅为兼容已有节点保留': 'Legacy TLS + WebSocket transport retained only for existing nodes',
+  'TLS + WebSocket，仅兼容已有节点': 'TLS + WebSocket for existing nodes only',
+  '已自定义': 'Customized',
+  '凭证自动生成': 'Auto-generated credentials',
   '连接与协议参数': 'Connection & protocol settings',
   '当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。':
     'Current values are shown in plain text. Change only what is needed; clear a credential to regenerate only that field.',

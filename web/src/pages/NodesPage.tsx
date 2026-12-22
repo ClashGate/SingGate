@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
@@ -73,6 +73,7 @@ export function NodesPage({
 
           <SgButton
             id="add-node-btn"
+            icon={<Plus size={16} />}
             tone="primary"
             size="sm"
             onClick={onOpenAddModal}
@@ -86,7 +87,7 @@ export function NodesPage({
             {t('暂无入站节点，点击右上角「添加节点」创建第一个代理入口。')}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl overflow-hidden">
+          <div className="divide-y divide-[var(--sg-border)] border-t border-[var(--sg-border)]">
             {state.inbounds.map((item) => {
               const itemState = nodeState(item)
               const deleting = busyKey === `del-${item.key}`
@@ -95,7 +96,7 @@ export function NodesPage({
               return (
                 <div
                   key={item.key}
-                  className={`p-4 transition flex flex-wrap items-center justify-between gap-3 ${
+                  className={`py-4 px-1 last:pb-0 transition flex flex-wrap items-center justify-between gap-3 ${
                     item.pending_delete ? 'bg-slate-50/70' : 'hover:bg-sky-50/35'
                   }`}
                 >
@@ -139,9 +140,10 @@ export function NodesPage({
                       {t('点顶部「应用配置」后删除')}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
+                    <div className="sg-node-actions flex items-center gap-2 flex-wrap min-w-0 max-w-full">
                       {item.share_uri && !item.pending_reload && item.kind !== 'shadowtls' && (
                         <SgButton
+                          grouped
                           tone="secondary"
                           size="sm"
                           onClick={() => onCopy(item.share_uri, linkKey)}
@@ -151,19 +153,23 @@ export function NodesPage({
                         </SgButton>
                       )}
                       <SgButton
+                        grouped
                         tone="secondary"
                         size="sm"
                         disabled={!!busyKey}
+                        icon={<Pencil size={13} />}
                         onClick={() => onOpenEditModal(item)}
                       >
                         {t('编辑节点')}
                       </SgButton>
                       <SgButton
-                        tone="danger"
+                        grouped
+                        tone="quiet"
+                        className="sg-node-delete"
                         size="sm"
                         disabled={deleting}
                         onClick={() => onDeleteInbound(item)}
-                        icon={deleting ? <Spinner size={13} /> : undefined}
+                        icon={deleting ? <Spinner size={13} /> : <Trash2 size={14} />}
                       >
                         {deleting ? t('删除中…') : t('删除')}
                       </SgButton>
