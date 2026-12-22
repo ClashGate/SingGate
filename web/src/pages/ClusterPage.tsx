@@ -1,3 +1,4 @@
+import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
@@ -38,7 +39,9 @@ export function ClusterPage({
   t,
   tCode,
   ingest,
+  onNotify,
 }: {
+  onNotify: (message: string, ok: boolean) => void
   state: ClientState
   csrf: string
   ingest: (next: ClientState) => void
@@ -166,8 +169,9 @@ export function ClusterPage({
     }
   }
 
-  function copyLink(uri: string) {
-    navigator.clipboard?.writeText(uri).then(() => setNotice(t('已复制分享链接'))).catch(() => {})
+  async function copyLink(uri: string) {
+    const ok = await copyText(uri)
+    onNotify(ok ? t('已复制分享链接') : t('复制失败，请检查浏览器剪贴板权限'), ok)
   }
 
   const nodeNameTrimmed = nodeNameInput.trim()
@@ -216,7 +220,37 @@ export function ClusterPage({
   const [sshCertMode, setSshCertMode] = useState<'ip' | 'port' | 'dns'>('ip')
   const [sshDomain, setSshDomain] = useState('')
   const [sshCFToken, setSshCFToken] = useState('')
-  const [deployStatus, setDeployStatus] = useState<{ running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string }>()
+  const [deployStatus, setDeployStatus] = useState<{ host?: string; running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string }>()
+
+  const [deployCheck, setDeployCheck] = useState(0)
+  const [deployOffline, setDeployOffline] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer = 0
+    const poll = async () => {
+      try {
+        const r = await fetch('/api/cluster/deploy-task', {
+          credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        })
+        if (!r.ok) throw new Error()
+        const task = await r.json()
+        if (controller.signal.aborted) return
+        setDeployOffline(false)
+        setDeployStatus(task)
+        if (task.running) timer = window.setTimeout(poll, 2500)
+      } catch {
+        if (controller.signal.aborted) return
+        setDeployOffline(true)
+        timer = window.setTimeout(poll, 5000)
+      }
+    }
+    void poll()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [deployCheck])
 
   async function startSSHDeploy() {
     setBusy(true)
@@ -234,26 +268,18 @@ export function ClusterPage({
         cf_token: sshCertMode === 'dns' ? sshCFToken.trim() : '',
       }, csrf, 15000)
       if (!res.ok) {
-        setFailed(true)
+        if (res.running) onNotify(t('已有部署任务正在进行，本次请求未启动'), false)
+        else setFailed(true)
         return
       }
       setSshPass('')
       setSshKey('')
       setSshCFToken('')
-      setDeployStatus({ running: true })
-      const poll = async () => {
-        try {
-          const r = await fetch('/api/cluster/deploy-task', { credentials: 'same-origin' })
-          if (!r.ok) return
-          const d = await r.json()
-          setDeployStatus(d)
-          if (d.running) window.setTimeout(poll, 2500)
-        } catch {}
-      }
-      window.setTimeout(poll, 2000)
+      setDeployStatus({ running: true, host: sshHost.trim() })
     } catch {
       setFailed(true)
     } finally {
+      setDeployCheck(n => n + 1)
       setBusy(false)
     }
   }
@@ -439,12 +465,15 @@ export function ClusterPage({
           <SgButton
             tone="primary"
             size="sm"
-            disabled={!sshHost.trim() || deployStatus?.running || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
+            disabled={!deployStatus || deployOffline || deployStatus.running || !sshHost.trim() ||
+              (sshCertMode !== 'ip' && !sshDomain.trim()) || (sshCertMode === 'dns' && !sshCFToken.trim()) || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
             onClick={() => void startSSHDeploy()}
             icon={deployStatus?.running ? <Spinner size={13} /> : undefined}
           >
             {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
           </SgButton>
+          {deployOffline && <p role="status" className="sg-callout is-warn">{t('暂时无法获取部署状态，正在重试')}</p>}
+          {deployStatus?.host && <p className="text-xs">{t('部署目标')} · {deployStatus.host}</p>}
           {deployStatus?.done && (
             <p
               role="status"
@@ -456,16 +485,20 @@ export function ClusterPage({
               }
             >
               {deployStatus.ok ? t('SSH 部署完成') : t('SSH 部署失败')}
+              {!deployStatus.ok && deployStatus.error && <span> · {deployStatus.error}</span>}
             </p>
           )}
           {deployStatus?.log && (
-            <pre
-              dir="ltr"
-              className="p-3 rounded-xl border text-[11px] font-mono overflow-x-auto max-h-60 whitespace-pre-wrap"
-              style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-            >
-              {deployStatus.log}
-            </pre>
+            <details>
+              <summary className="text-xs cursor-pointer">{t('部署日志（可能包含凭据）')}</summary>
+              <pre
+                dir="ltr"
+                className="p-3 rounded-xl border text-[11px] font-mono overflow-x-auto max-h-60 whitespace-pre-wrap"
+                style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+              >
+                {deployStatus.log}
+              </pre>
+            </details>
           )}
         </section>
 

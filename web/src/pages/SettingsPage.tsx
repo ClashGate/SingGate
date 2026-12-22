@@ -1,3 +1,4 @@
+import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
 import { ChevronRight, Copy, RefreshCw } from 'lucide-react'
 import { postApi } from '../lib/api'
@@ -14,6 +15,7 @@ interface SettingsPageProps {
   busyKey: string
   upgrading: boolean
   t: (k: string, params?: Record<string, string | number>) => string
+  tCode: (code: string) => string
   onOpenPasswordModal: () => void
   onChangeTheme: (next: ThemeMode) => void
   onSwitchChannel: (channel: 'stable' | 'test') => void
@@ -67,6 +69,7 @@ export function SettingsPage({
   busyKey,
   upgrading,
   t,
+  tCode,
   onOpenPasswordModal,
   onChangeTheme,
   onSwitchChannel,
@@ -131,6 +134,10 @@ export function SettingsPage({
 
   async function handleRestoreFile(file: File | undefined) {
     if (!file) return
+    if (!window.confirm(t('恢复备份会修改当前配置并重载内核，现有连接将中断。确认继续？'))) {
+      if (fileRef.current) fileRef.current.value = ''
+      return
+    }
     setRestoreBusy(true)
     try {
       const buf = await file.arrayBuffer()
@@ -144,6 +151,8 @@ export function SettingsPage({
       if (resp.ok && data?.ok && data.state) {
         onStateChange(data.state)
         onNotify(t('备份已恢复并生效'), true)
+      } else if (data?.code && data.code !== 'bad_request') {
+        onNotify(tCode(data.code), false)
       } else {
         onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
       }
@@ -155,8 +164,9 @@ export function SettingsPage({
     }
   }
 
-  function copyText(val: string, msg: string) {
-    navigator.clipboard?.writeText(val).then(() => onNotify(msg, true)).catch(() => {})
+  async function copyText(val: string, msg: string) {
+    const ok = await copyToClipboard(val)
+    onNotify(ok ? msg : t('复制失败，请检查浏览器剪贴板权限'), ok)
   }
 
   return (

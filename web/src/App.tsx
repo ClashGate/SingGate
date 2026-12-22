@@ -1,3 +1,4 @@
+import { copyText } from './lib/clipboard'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -304,7 +305,9 @@ export function App() {
     [customServerEnabled, state?.custom_active, t]
   )
 
+  const stateRevision = useRef(0)
   const ingestState = useCallback((next: ClientState) => {
+    stateRevision.current++
     setState(next)
     setMetaVersion(next.version)
     if (next.core_version) setMetaCoreVer(next.core_version)
@@ -392,15 +395,17 @@ export function App() {
   // Silent 15-second state refresh & visibility return refresh
   useEffect(() => {
     if (!authed) return
+    let active = true
     let inFlight = false
     const refresh = async () => {
       if (document.hidden || busyKeyRef.current || inFlight) return
       inFlight = true
+      const revision = stateRevision.current
       try {
         const fresh = await fetchState()
-        if (!busyKeyRef.current) ingestState(fresh)
+        if (active && revision === stateRevision.current && !busyKeyRef.current) ingestState(fresh)
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
+        if (active && err instanceof ApiError && err.status === 401) {
           setAuthed(false)
           setState(null)
           showToast(tCode('session_expired'), false)
@@ -415,6 +420,7 @@ export function App() {
     }
     document.addEventListener('visibilitychange', onVis)
     return () => {
+      active = false
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVis)
     }
@@ -461,33 +467,14 @@ export function App() {
   }, [])
 
   const handleCopy = useCallback(async (text: string, key: string) => {
-    if (!text) return
-    const mark = () => {
-      setCopiedKey(key)
-      window.setTimeout(() => {
-        setCopiedKey((cur) => (cur === key ? '' : cur))
-      }, 1600)
+    setCopiedKey('')
+    if (!await copyText(text)) {
+      showToast(t('复制失败，请检查浏览器剪贴板权限'), false)
+      return
     }
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text)
-        mark()
-        return
-      }
-    } catch {}
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    try {
-      document.execCommand('copy')
-      mark()
-    } finally {
-      document.body.removeChild(ta)
-    }
-  }, [])
+    setCopiedKey(key)
+    window.setTimeout(() => setCopiedKey(cur => cur === key ? '' : cur), 1600)
+  }, [showToast, t])
 
   const runMutation = useCallback(
     async (url: string, body: Record<string, unknown>, key: string): Promise<boolean> => {
@@ -735,11 +722,22 @@ export function App() {
   }
 
   const handleLogout = async () => {
+    if (unsavedGuardRef.current && !unsavedGuardRef.current()) return
     try {
-      await postApi('/api/logout', {}, state?.csrf)
-    } catch {}
+      const result = await postApi('/api/logout', {}, state?.csrf, 10000)
+      if (!result.ok) {
+        showToast(t('退出未确认，请重试'), false)
+        return
+      }
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) {
+        showToast(t('退出未确认，请重试'), false)
+        return
+      }
+    }
     setAuthed(false)
     setState(null)
+    setActiveTab('home')
     window.history.replaceState(null, '', '/login')
   }
 
@@ -1359,9 +1357,9 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'cluster' && <ClusterPage state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
+              {activeTab === 'cluster' && <ClusterPage onNotify={showToast} state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
               {customServerEnabled && activeTab === 'advanced' && (
-                <CustomPage state={state} ingest={ingestState} t={t} tCode={tCode} />
+                <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
               {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} />}
               {!state.custom_active && activeTab === 'outbounds' && (
@@ -1412,6 +1410,7 @@ export function App() {
                   busyKey={busyKey}
                   upgrading={upgrading}
                   t={t}
+                  tCode={tCode}
                   onOpenPasswordModal={() => setPwModalOpen(true)}
                   onChangeTheme={handleChangeTheme}
                   onSwitchChannel={confirmChannel}

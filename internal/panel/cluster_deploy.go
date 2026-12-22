@@ -83,7 +83,7 @@ func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ s
 	s.deployMu.Lock()
 	if s.deployTask.running {
 		s.deployMu.Unlock()
-		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "running": true})
+		s.writeJSON(w, r, http.StatusConflict, map[string]any{"ok": false, "running": true})
 		return
 	}
 	s.deployTask = deployTaskState{running: true, host: req.Host, startedAt: time.Now()}

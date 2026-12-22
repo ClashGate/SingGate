@@ -6,19 +6,36 @@ import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
+  registerUnsavedGuard: (guard: (() => boolean) | null) => void
   state: ClientState
   t: (key: string) => string
   tCode: (code: string) => string
   ingest: (next: ClientState) => void
 }
 
-export function CustomPage({ state, t, tCode, ingest }: Props) {
+export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Props) {
   const [view, setView] = useState<ApiResult['custom']>()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [confirm, setConfirm] = useState<'apply' | 'restore' | null>(null)
+  const dirty = !!view && text !== view.document
+  const mode = dirty ? view.active : !!state.custom_active
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    registerUnsavedGuard(() => window.confirm(t('放弃未保存的修改？')))
+    return () => {
+      registerUnsavedGuard(null)
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty, registerUnsavedGuard, t])
+
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -37,7 +54,7 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
       if (current) setError('custom_invalid')
     })
     return () => { current = false }
-  }, [state.csrf, state.custom_active, reload])
+  }, [state.csrf, mode, reload])
 
   async function commit() {
     if (!view || !confirm || busy) return
@@ -61,7 +78,9 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
   async function loadFile(file: File | undefined) {
     if (!file) return
     try {
-      setText(await file.text())
+      const contents = await file.text()
+      if (dirty && !window.confirm(t('放弃未保存的修改？'))) return
+      setText(contents)
       setConfirm(null)
       setError('')
     } catch {
@@ -177,13 +196,15 @@ export function CustomPage({ state, t, tCode, ingest }: Props) {
             <SgButton
               tone="secondary"
               size="sm"
-              disabled={busy}
+              disabled={busy || !view}
               onClick={() => fileRef.current?.click()}
               icon={<FileUp size={13} />}
             >
               {t('从本地文件载入')}
             </SgButton>
-            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setReload((n) => n + 1)}>
+            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => {
+              if (!dirty || window.confirm(t('放弃未保存的修改？'))) setReload(n => n + 1)
+            }}>
               {t('重新载入线上配置')}
             </SgButton>
           </div>

@@ -249,6 +249,13 @@ export const EN_UI: Record<string, string> = {
   '语言': 'Language',
   '玻璃': 'Glass',
   '退出': 'Sign out',
+  '恢复备份会修改当前配置并重载内核，现有连接将中断。确认继续？': 'Restoring this backup will change your configuration and reload the core, disconnecting active sessions. Continue?',
+  '部署日志（可能包含凭据）': 'Deployment log (may contain credentials)',
+  '部署目标': 'Deployment target',
+  '已有部署任务正在进行，本次请求未启动': 'A deployment is already running. This request was not started.',
+  '暂时无法获取部署状态，正在重试': 'Deployment status unavailable. Retrying…',
+  '退出未确认，请重试': 'Sign-out could not be confirmed. Please try again.',
+  '复制失败，请检查浏览器剪贴板权限': 'Copy failed. Check your browser clipboard permissions.',
 
   // Login
   '管理员账号': 'Admin username',

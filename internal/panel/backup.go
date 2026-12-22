@@ -51,7 +51,8 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
-	plan, err := b.Plan(s.paths, st, s.ops.PortIsAvailable, s.clusterCompileOptions())
+	cluster := s.clusterCompileOptions()
+	plan, err := b.Plan(s.paths, st, s.ops.PortIsAvailable, cluster)
 	if err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
@@ -70,39 +71,45 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 
-	oldCfg, _ := os.ReadFile(s.paths.ConfigJSON)
+	oldCfg, oldErr := os.ReadFile(s.paths.ConfigJSON)
+	if oldErr != nil && !os.IsNotExist(oldErr) {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, oldErr.Error(), sess.CSRF)
+		return
+	}
 	if err := config.AtomicWrite(s.paths.ConfigJSON, plan.Server, 0o640); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
 	var fwSpecs []string
-	var ports []int
 	for _, inb := range plan.State.Live {
 		fwSpecs = append(fwSpecs, config.FirewallSpecsForInbound(inb)...)
-		ports = append(ports, inb.Port)
 	}
-	if cc := s.clusterCompileOptions(); cc.Inbound != nil && cc.Inbound.Port > 0 {
-		fwSpecs = append(fwSpecs, fmt.Sprintf("%d/tcp", cc.Inbound.Port))
-		ports = append(ports, cc.Inbound.Port)
+	clusterPort := 0
+	if cluster.Inbound != nil && cluster.Inbound.Port > 0 {
+		clusterPort = cluster.Inbound.Port
+		fwSpecs = append(fwSpecs, fmt.Sprintf("%d/tcp", clusterPort))
 	}
 	s.ops.OpenFirewall(fwSpecs)
-	if detail, err := s.ops.ReloadCore(s.paths, ports); err != nil {
-		if len(oldCfg) > 0 {
-			_ = config.AtomicWrite(s.paths.ConfigJSON, oldCfg, 0o640)
-			_, _ = s.ops.RestartCore()
+	rollback := func(code, detail string) {
+		if err := s.restoreAppliedConfig(oldCfg, oldErr); err != nil {
+			code = CodeCustomRestore
+			detail = err.Error()
 		}
 		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeCoreReloadFailed, nil, detail, sess.CSRF)
+		s.respondMutation(w, r, false, code, nil, maskSecrets(detail, st.Settings), sess.CSRF)
+	}
+	if detail, err := s.ops.ReloadCore(s.paths, expectedCorePorts(plan.State, clusterPort)); err != nil {
+		rollback(CodeCoreReloadFailed, detail)
+		return
+	}
+	if err := config.SaveState(s.paths, plan.State); err != nil {
+		rollback(CodeInternalError, err.Error())
 		return
 	}
 	if len(plan.Client) > 0 {
-		_ = config.AtomicWrite(s.paths.Root+"/client/singbox.json", plan.Client, 0o640)
-	}
-	if err := config.SaveState(s.paths, plan.State); err != nil {
-		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
-		return
+		s.saveClientCopy(plan.Client)
 	}
 	s.stateMu.Unlock()
 	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)

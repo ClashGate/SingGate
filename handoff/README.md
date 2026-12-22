@@ -6,6 +6,14 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
+## 0. Panel review after 0.32 (local changes)
+
+- Desktop login animation is settled. Keep the lighter frame, static blue fur accents and lit windows at night.
+- Logout requires confirmation from the server or an expired session. A late background state response cannot supersede newer accepted state. Clipboard failures are reported consistently. The custom editor uses the existing unsaved-navigation guard plus confirmations before reloading or importing over local edits. Preview generates its baseline from applied nodes.
+- The cluster page reads the existing deployment task on mount and retries status reads after connection failures. It never retries the deployment request automatically. A concurrent deployment receives HTTP 409. Task state remains in memory and does not survive a panel restart.
+- Confirm backup restoration before uploading. Check API listener ports during reload and restore the prior server config on reload or state persistence failure. The optional client copy is written after commit. Recovery is best effort and does not undo firewall changes.
+- Verified with targeted Go tests, translation checks, production builds and Chromium against a local preview. Covered clipboard failure, aborted logout, unsaved edits, delayed refresh, invalid archive and cancellation. Deployment polling used simulated responses. Core operations were simulated. No live deployment or release.
+
 ## 0. Desktop sign-in after 0.32
 
 The owner removed the V relay, the flying star and butterfly sequence, and the balloon emblem. Keep the independent music-box notes, the rabbit's cap badge and the privacy gestures. All watchtowers use the same simplified blue, pink and white three-band motif. The SVG flags share the canvas tower coordinates and sit outside the dark theme's luminosity blend.

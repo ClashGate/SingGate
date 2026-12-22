@@ -205,7 +205,20 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 		Inbounds: []config.Inbound{hy2, tuic, anytls},
 		Live:     []config.Inbound{hy2, tuic},
 	}
-	_ = config.SaveState(p, st)
+	// The editor checks the on-disk baseline against applied nodes, not drafts.
+	if _, err := config.EnsureRuntimeAPI(&st, func(int, []string) bool { return true }); err != nil {
+		return err
+	}
+	if err := config.SaveState(p, st); err != nil {
+		return err
+	}
+	raw, err := config.CompileRoutedServer(p, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
+	if err != nil {
+		return err
+	}
+	if err := config.AtomicWrite(p.ConfigJSON, raw, 0640); err != nil {
+		return err
+	}
 	_ = config.SaveTraffic(p, config.TrafficStore{
 		TotalUp:   1842319872,
 		TotalDown: 14923411200,
