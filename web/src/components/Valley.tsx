@@ -12,6 +12,9 @@ function Flags() {
     <svg className="sky-flags" viewBox="0 0 1600 950" preserveAspectRatio="none">
       {towers.map(([x, y, scale]) => (
         <g key={x} transform={`translate(${x} ${y - 129 * scale}) scale(${scale})`}>
+          <g className="sky-windows">
+            {[-27, 0, 12, 24].map(x => <rect key={x} x={x - 3} y={78} width="6" height="15" rx="3" />)}
+          </g>
           {stripes.map((fill, i) => (
             <path key={fill} fill={fill} d={`M0 ${8 * i}c15 -8 25 8 42 0V24c-17 8-27-8-42 0Z`} />
           ))}
@@ -22,7 +25,7 @@ function Flags() {
 }
 
 // A single painted background. Keep the same brush strokes across resizes and
-// leave the two travellers and the flight on their own moving layers.
+// leave the two travellers on their own moving layers.
 function paint(c: CanvasRenderingContext2D) {
   let seed = 2718
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647

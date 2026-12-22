@@ -128,6 +128,8 @@ function PaperPlane() {
         <path d="M127 88L129 31Q146 39 163 66ZM272 65Q287 40 302 31L303 88Z" fill="#ffc1b1" strokeWidth="3.2"/>
         <path d="M137 69L134 46L151 62ZM282 64L297 46L295 70Z" fill="#ed887e" stroke="none"/>
         <path d="M163 82Q210 51 257 73M133 20L157 41M278 42L300 20" stroke="#c7f3ff" strokeWidth="4"/>
+        <path d="M124 105L127 126L142 120L134 131L152 129Q124 150 124 105M302 97L289 124L303 120L292 132L308 130" fill="#135ac2" opacity=".7" stroke="none"/>
+        <path d="M139 91L149 83M151 87L156 83M267 82L274 87" stroke="#caefff" strokeWidth="3"/>
         <path d="M188 66L196 80M209 62L212 82M230 63L227 78" stroke="#1260c8" strokeWidth="8"/>
         <path d="M121 142C120 125 159 148 178 128Q204 100 225 128C254 158 272 118 307 145C286 195 143 193 121 142Z" fill="#fdfbf0" stroke="none"/>
         <g className="sky-eyes" fill="#112f53" stroke="none">
