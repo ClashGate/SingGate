@@ -822,20 +822,6 @@ html[data-theme="dark"] .sg-wordmark {
   line-height: 1.35;
 }
 
-.sg-brand img {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 12px;
-  object-fit: cover;
-  background: var(--sg-surface);
-  box-shadow: 0 0 0 1px rgba(26, 35, 48, 0.08), 0 4px 10px -6px rgba(22, 48, 86, 0.35);
-}
-
-html[data-theme="dark"] .sg-brand img {
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.176), 0 4px 10px -6px rgba(22, 48, 86, 0.35);
-}
-
 .sg-nav-label {
   margin: 22px 10px 8px;
   font-size: 10px;
@@ -1922,7 +1908,7 @@ html[data-theme="dark"] .sg-about-hero {
 }
 
 .sg-about-logo {
-  box-shadow: 0 10px 24px -12px rgba(29, 111, 224, 0.55), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  filter: drop-shadow(0 4px 5px #1c597328);
 }
 
 .sg-about-pill {

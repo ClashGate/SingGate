@@ -363,7 +363,7 @@ export function SettingsPage({
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 flex items-center gap-3">
-            <img src="/brand/singgate-96.png" alt="" className="w-9 h-9 rounded-xl shrink-0 object-cover" />
+            <img src="/brand/singgate.svg" alt="" className="w-9 h-9 shrink-0" />
             <span className="block text-base font-bold tracking-tight">{t('关于 SingGate')}</span>
           </span>
           <span className="sg-btn-secondary sg-btn-sm shrink-0">

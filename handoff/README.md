@@ -6,9 +6,16 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status for 0.31
+## 0. Status for 0.32
 
-### Desktop UI and sign-in (2026-12-22, source only)
+The stable release candidate on `main` includes the desktop UI work through `7fb7f41` and the illustrated sign-in revision below. Use the existing manual release workflow for v0.32. Check GitHub Latest for publication status. Keep the test branch and prereleases independent.
+
+- Focus on desktop. The signed-out form in `web/src/App.tsx` keeps the existing authentication endpoints, language selector, autofill and password visibility button. A successful login now resets password visibility for the next session.
+- `web/src/components/Valley.tsx` paints a seeded landscape once on mount. The watchtowers and wall represent the GFW. `LoginSky.tsx` draws the pilots in SVG. The blue cat shields its eyes while the rabbit raises a telescope. Keep the decorative input limited to a boolean indicating whether the password field is nonempty.
+- `SkyFlight.tsx` keeps the butterfly, ribbon and V relay. Its final note targets the SVG inside `.sky-music-box`. The continuous notes in `login-sky.css` are independent of that journey. Respect reduced motion. The single vector source for the music box, favicon, navigation, Settings, About and both READMEs is `web/public/brand/singgate.svg`. Preserve its `music-box` group ID. The old PNG clip and sizing guidance is historical.
+- Checked translation parity, production TypeScript/Vite build and the version and About guards. Local desktop Chromium ran against the built Go binary with `serve --preview` on loopback. Exercised Chinese and English, bad credentials, login, visibility controls, clearing, logout, session reload and reduced motion across the default, Glass and dark themes. The preview uses temporary credentials and simulated core operations. No live VPS or mobile acceptance.
+
+### Earlier desktop UI and sign-in work (0.31 source, superseded by 0.32)
 
 Update this guide alongside meaningful UI or workflow changes even between releases. Record the owner's decisions, what was checked and what still needs a live environment. This iteration keeps 0.31 and the existing manual release process.
 
@@ -17,6 +24,8 @@ Update this guide alongside meaningful UI or workflow changes even between relea
 - The sign-in panel uses a feathered backdrop. The login music box emits notes independently of the flight. The clip path for the login and navigation marks follows the existing square brand artwork. Recheck it if the artwork changes. Desktop Chrome was checked with an empty field, dummy input and a cleared field without submitting credentials. Keep only the language menu in the upper corner. Reduced motion disables animation and transitions. The scene needs no external assets or animation library. Authentication and session APIs are unchanged.
 - To preview from `web/`, install dependencies with `npm ci --no-audit --no-fund` if needed, then run `npm run dev -- --host 127.0.0.1 --port 5173`. The local Mac launcher in `.scratch/` is optional and untracked. Vite proxies API calls to port 18443. Rendering the form alone does not verify sign-in.
 - Both `npm run check-i18n` and `npm run build` passed. Desktop Chrome checks covered the flight, password interaction, Chinese and English forms, and an invalid-credentials alert with a mocked API. Successful authentication needs a running backend. Keep temporary test pages out of commits.
+
+## 0.31 baseline (historical)
 
 ### Update channels
 
@@ -159,6 +168,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 45 | Use a playful animated sign-in background with an unobstructed form. Keep this guide current between releases as well as at each version bump. |
 | 46 | The blue, pink, white, pink and blue ribbon and butterfly represent trans femininity and transformation. The original headphone cat, V relay and blue paper plane pay tribute to Clash, V2Ray and Shadowsocks. Keep the animation narrative and omit a separate pause button. |
 | 47 | Blend the logo and sign-in form into the sky without visible tiles. Continuous musical notes come from the box. Contrast the dark cat shielding its eyes with the original pink rabbit spying through a telescope, a visual critique of state surveillance and violations of privacy. |
+| 48 | The 0.32 login page is desktop only for now. Use an original illustrated landscape, blue cat, cute rabbit, wall and a simpler code-drawn musical box. Preserve the privacy contrast and continuous notes. Art direction and balloon details are flexible. This supersedes the specific colors and form treatment in decision 47. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -346,12 +356,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.29 | Rebuild the official Glass skin, repair the language portal, move certificate targets into a dialog, correct node-link placement and harden public-address fetching | `web/src/components/AdaptiveControls.tsx`, `web/src/components/Modal.tsx`, `web/src/App.tsx`, `web/src/pages/CertsPage.tsx`, `internal/config/public_ip.go` |
 | 0.30 | Refine Glass, simplify node sharing and HTTPS target editing, preserve the default route when adding rules | `web/src/pages/RoutingPage.tsx`, `web/src/pages/CertsPage.tsx`, `web/src/pages/NodesPage.tsx`, `web/src/index.css` |
 | 0.31 | Paired channels, compact backup card, separate certificate replacement and address changes | `internal/update/channel.go`, `web/src/pages/SettingsPage.tsx`, `internal/panel/certs.go` |
+| 0.32 | Desktop sign-in scene and music box, refined Glass navigation, certificates and node forms | `web/src/App.tsx`, `web/src/components/LoginSky.tsx`, `web/src/components/Valley.tsx`, `web/public/brand/singgate.svg` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
 | 0.31 | Switch both components between stable and test builds, streamline backups and separate certificate changes from server address changes. |
 | 0.30 | Refined Glass and mobile navigation, added routing search, primary selection, prefix checks and conflict warnings, preserved unmatched traffic routing, simplified node sharing and inlined certificate target editing. |
 | 0.29 | Restored and redesigned **玻璃** with unchanged official WebGL2 controls and readable content panels; fixed language-menu clipping, certificate target dialogs and misleading outbound link placement; strengthened subscription/peer IP validation. |

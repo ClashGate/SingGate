@@ -7,7 +7,8 @@ import {
   Braces,
   Link2,
   Activity,
-  ArrowRight,
+  Send,
+  UserRound,
   ArrowUp,
   ArrowUpDown,
   Check,
@@ -195,7 +196,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.31')
+  const [metaVersion, setMetaVersion] = useState('0.32')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -334,7 +335,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.31')
+        setMetaVersion(sess.version || '0.32')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -715,6 +716,7 @@ export function App() {
         ingestState(res.state)
         setAuthed(true)
         setLoginPass('')
+        setLoginShowPw(false)
         if (window.location.pathname === '/login') {
           window.history.replaceState(null, '', '/')
         }
@@ -910,7 +912,9 @@ export function App() {
           <section className="sg-login-panel" aria-labelledby="login-title">
             <header>
               <div className="sky-music-box" aria-hidden="true">
-                <img src="/brand/singgate-mark.png" width="88" height="88" alt="" />
+                <svg viewBox="0 0 112 100">
+                  <use href="/brand/singgate.svg#music-box" />
+                </svg>
                 {['♪', '♫', '♩', '♪', '♫'].map((note, i) => (
                   <span key={i} style={{ animationDelay: `-${i * 1.1}s` }}>{note}</span>
                 ))}
@@ -933,15 +937,9 @@ export function App() {
               </div>
             )}
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="sg-login-form">
               <div>
-                <label
-                  htmlFor="login-u"
-                  className="block text-xs font-medium mb-1.5"
-                  style={{ color: 'var(--sg-text-secondary)' }}
-                >
-                  {t('管理员账号')}
-                </label>
+                <label htmlFor="login-u">{t('管理员账号')}</label>
                 <SgInput
                   id="login-u"
                   type="text"
@@ -949,22 +947,17 @@ export function App() {
                   onChange={(e) => setLoginUser(e.target.value)}
                   autoComplete="username"
                   required
-                  clearLabel={t('清空')}
+                  start={<UserRound size={18} />}
                   className="w-full"
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="login-p"
-                  className="block text-xs font-medium mb-1.5"
-                  style={{ color: 'var(--sg-text-secondary)' }}
-                >
-                  {t('面板密码')}
-                </label>
+                <label htmlFor="login-p">{t('面板密码')}</label>
                 <div dir="ltr">
                   <SgInput
                     id="login-p"
+                    start={<Lock size={17} />}
                     type={loginShowPw ? 'text' : 'password'}
                     value={loginPass}
                     onChange={(e) => setLoginPass(e.target.value)}
@@ -980,7 +973,7 @@ export function App() {
                         aria-label={loginShowPw ? t('隐藏密码') : t('显示密码')}
                         className="flex size-8 items-center justify-center rounded-full"
                       >
-                        {loginShowPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                        {loginShowPw ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
                     }
                   />
@@ -990,7 +983,7 @@ export function App() {
               <button type="submit" disabled={loginBusy} className="sg-login-submit">
                 {loginBusy && <Spinner size={14} />}
                 {loginBusy ? t('登录中…') : t('登录')}
-                {!loginBusy && <ArrowRight size={17} />}
+                {!loginBusy && <Send size={18} />}
               </button>
             </form>
           </section>
@@ -1026,7 +1019,7 @@ export function App() {
       <div className="sg-shell relative z-10 min-h-screen flex">
       <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
         <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
-          <img src="/brand/singgate-96.png" width="40" height="40" className="sg-box-mark shrink-0 object-cover" alt="" />
+          <img src="/brand/singgate.svg" width="40" height="40" className="shrink-0" alt="" />
           <div className="min-w-0">
             <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--sg-text-muted)' }}>
@@ -1070,7 +1063,7 @@ export function App() {
               <h1 className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
-              <img src="/brand/singgate-96.png" width="32" height="32" className="sg-box-mark shrink-0" alt="" />
+              <img src="/brand/singgate.svg" width="32" height="32" className="shrink-0" alt="" />
               <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
             </div>
 

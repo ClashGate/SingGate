@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.32',
+    zh: '重绘登录页与音乐盒标志，加入山谷飞行场景和密码输入互动。优化桌面玻璃导航、证书操作指引和节点编辑表单。',
+    en: 'A new illustrated sign-in page with a musical box, an animated valley flight and password gestures. Refined desktop Glass navigation, certificate guidance and node forms.',
+  },
+  {
     v: '0.31',
     zh: '新增正式与测试通道切换，面板和 sing-box 内核一起切换。精简备份与恢复卡片，分开换证与换址，防止换证误重置节点。',
     en: 'Switch the panel and sing-box together between stable and test releases. Compact backup controls and separate certificate and address changes help prevent unintended node resets.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.23',
     zh: '全面重做界面并补齐可用性：轻量 ACL4SSR 订阅、iOS sing-box 二维码导入、修复 Zashboard、出站与分流，节点转换退出界面，自定义服务端默认关闭。',
     en: 'Reworked the UI and fixed core workflows: lightweight ACL4SSR subscriptions, native iOS sing-box QR import, Zashboard, outbounds and routing, with custom server mode now opt-in.',
-  },
-  {
-    v: '0.22',
-    zh: '修复双向互联、成员移除、订阅刷新和集群内的自定义模式。同项目同步需验证目标密码。',
-    en: 'Fixed two-way links, removal, subscription refresh and custom mode in clusters. Config sync checks the destination password.',
   },
 ]
 
@@ -81,11 +81,11 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
       <section className="sg-about-hero sg-card p-6 sm:p-8">
         <div className="flex items-center gap-4 sm:gap-5">
           <img
-            src="/brand/singgate-96.png"
+            src="/brand/singgate.svg"
             alt=""
             width="64"
             height="64"
-            className="sg-about-logo w-16 h-16 rounded-2xl object-cover shrink-0"
+            className="sg-about-logo w-16 h-16 shrink-0"
           />
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight">SingGate</h2>

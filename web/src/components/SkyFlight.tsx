@@ -9,7 +9,7 @@ const route = [
   [0, -.06, .71],
   [2.4, .04, .69, .08, .03, .23, .13],
   [4, .36, .21, .26, .8, .11, .72],
-  [5.6, -.02, .63, .12, .28, .32, .51],
+  [5.6, -.02, .63, .14, .26, .25, .62],
   [8, .46, .7, .56, .75, .69, .39],
   [10, .82, .02, .99, .16, .94, .44],
   [12.2, .9, .69, .69, .89, .69, .58],
@@ -75,7 +75,7 @@ function relay(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
   const scale = clamp((t - 4.25) * 1.6) * clamp((7.1 - t) * 1.6)
   if (!scale) return
   ctx.save()
-  ctx.translate(.32 * w, .51 * h)
+  ctx.translate(.25 * w, .62 * h)
   ctx.scale(scale, scale)
   ctx.fillStyle = '#ffffffb0'
   ctx.strokeStyle = '#fff'
@@ -172,7 +172,7 @@ function draw(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
     wings(ctx, t, x, y)
     ctx.shadowColor = '#ffea97'
     ctx.shadowBlur = 18
-    star(ctx, x, y, 22, .32 * Math.sin(t * 5), true)
+    star(ctx, x, y, 18, .32 * Math.sin(t * 5), true)
     ctx.shadowBlur = 0
   } else {
     const age = t - 14
@@ -196,7 +196,7 @@ export function SkyFlight({ typing }: { typing: boolean }) {
     const el = canvas.current!
     const ctx = el.getContext('2d')
     const login = el.closest<HTMLElement>('.sg-login')
-    const logo = login?.querySelector<HTMLImageElement>('header img')
+    const logo = login?.querySelector<SVGSVGElement>('.sky-music-box svg')
     const note = login?.querySelector<HTMLElement>('.sky-note')
     const plane = el.parentElement?.querySelector<SVGSVGElement>('.sky-plane')
     if (!ctx || !plane) return
@@ -235,9 +235,9 @@ export function SkyFlight({ typing }: { typing: boolean }) {
       // Bank into the turn, trail the star and settle back after the burst.
       const chase = clamp((time - 7) / 2) * clamp((16.5 - time) / 2.5)
       const [x, y] = position(time - .75, w, h)
-      const dx = (x - w * .82) * .42 * chase
-      const dy = (y - h * .57) * .64 * chase + Math.sin(time * 1.8) * 11
-      plane.style.transform = `translate(${dx}px, ${dy}px) rotate(${chase * Math.cos(time * 1.65) * 12}deg)`
+      const dx = (x - w * .82) * .17 * chase
+      const dy = (y - h * .4) * .32 * chase + Math.sin(time * 1.8) * 11
+      plane.style.transform = `translate(${dx}px, ${dy}px) rotate(${chase * Math.cos(time * 1.65) * 7}deg)`
     }
     const start = () => {
       cancelAnimationFrame(frame)
