@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Network,
@@ -41,10 +42,13 @@ import type {
 import { AddNodeModal, type AddNodePayload } from './components/AddNodeModal'
 import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
+import { LiquidBackdrop } from './components/LiquidBackdrop'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
 import { Toast, type ToastState } from './components/Toast'
+import { GlassToaster, toast as glassToast } from '@/components/liquid-glass/glass-toast'
+import { ThemeModeProvider } from '@/lib/theme-context'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
@@ -99,38 +103,62 @@ function LanguageMenu({
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
+
+  const positionMenu = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setMenuStyle({
+      position: 'fixed',
+      top: Math.min(rect.bottom + 6, window.innerHeight - 116),
+      insetInlineEnd: Math.max(12, window.innerWidth - rect.right),
+      zIndex: 120,
+    })
+  }
 
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', positionMenu)
+    window.addEventListener('scroll', positionMenu, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', positionMenu)
+      window.removeEventListener('scroll', positionMenu, true)
     }
   }, [open])
 
   return (
     <div ref={rootRef} className="sg-lang">
       <button
+        ref={buttonRef}
         type="button"
         className="sg-lang-btn"
         aria-expanded={open}
+        aria-controls="sg-language-menu"
         aria-label={t('语言')}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) positionMenu()
+          setOpen((value) => !value)
+        }}
       >
         <Languages size={14} />
         <span>{lang === 'zh' ? '中文' : 'English'}</span>
         <ChevronDown size={12} className="opacity-70" />
       </button>
-      {open && (
-        <div className="sg-lang-menu" role="menu">
+      {open && createPortal(
+        <div ref={menuRef} id="sg-language-menu" className="sg-lang-menu" role="menu" style={menuStyle}>
           {([
             ['zh', '中文'],
             ['en', 'English'],
@@ -151,6 +179,7 @@ function LanguageMenu({
             </button>
           ))}
         </div>
+        , document.body,
       )}
     </div>
   )
@@ -159,7 +188,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.28')
+  const [metaVersion, setMetaVersion] = useState('0.29')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -237,6 +266,12 @@ export function App() {
   const showToast = useCallback(
     (msg: string, ok = true, detail = '') => {
       if (!msg) return
+      if (document.documentElement.dataset.theme === 'liquid') {
+        const options = detail && !ok ? { description: detail } : undefined
+        if (ok) glassToast.success(msg, options)
+        else glassToast.error(msg, options)
+        return
+      }
       const cleanDetail = ok ? '' : detail
       setToast({ show: true, ok, msg, detail: cleanDetail, detailOpen: false })
       armToastTimer(cleanDetail ? 12000 : 4200)
@@ -292,7 +327,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.28')
+        setMetaVersion(sess.version || '0.29')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -842,12 +877,14 @@ export function App() {
   // Login view
   if (!authed || !state) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <ThemeModeProvider mode={theme}>
+        {theme === 'liquid' && <LiquidBackdrop />}
+        <div className="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="sg-card w-full max-w-[400px] p-6 sm:p-8"
+          className="sg-card liquid-login-card w-full max-w-[400px] p-6 sm:p-8"
         >
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -962,7 +999,9 @@ export function App() {
           onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
           onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
         />
-      </div>
+        <GlassToaster gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+        </div>
+      </ThemeModeProvider>
     )
   }
 
@@ -979,7 +1018,9 @@ export function App() {
     : ''
 
   return (
-    <div className="sg-shell min-h-screen flex">
+    <ThemeModeProvider mode={theme}>
+      {theme === 'liquid' && <LiquidBackdrop />}
+      <div className="sg-shell relative z-10 min-h-screen flex">
       <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
         <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
           <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl object-cover" alt="" />
@@ -1439,6 +1480,8 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-    </div>
+      <GlassToaster gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+      </div>
+    </ThemeModeProvider>
   )
 }

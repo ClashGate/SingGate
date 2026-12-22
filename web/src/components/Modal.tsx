@@ -2,6 +2,14 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { useLiquidTheme } from '@/lib/theme-context'
 
 interface ModalProps {
   open: boolean
@@ -18,9 +26,10 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const titleId = useId()
+  const liquid = useLiquidTheme()
 
   useEffect(() => {
-    if (!open) return
+    if (!open || liquid) return
     const previous = document.activeElement as HTMLElement | null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -68,7 +77,32 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
       document.body.style.overflow = overflow
       previous?.focus?.()
     }
-  }, [open])
+  }, [open, liquid])
+
+  if (liquid) {
+    const width =
+      maxWidth === 'max-w-2xl'
+        ? 'w-[min(42rem,calc(100%-2rem))]'
+        : maxWidth === 'max-w-xl'
+          ? 'w-[min(36rem,calc(100%-2rem))]'
+          : maxWidth === 'max-w-sm'
+            ? 'w-[min(24rem,calc(100%-2rem))]'
+            : 'w-[min(28rem,calc(100%-2rem))]'
+    return (
+      <GlassDialog open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>
+        <GlassDialogContent className={width}>
+          <div className="sg-glass-dialog-heading flex items-start justify-between gap-3 px-1">
+            <div className="min-w-0">
+              <GlassDialogTitle id={titleId}>{title}</GlassDialogTitle>
+              {subtitle && <GlassDialogDescription className="mt-1!">{subtitle}</GlassDialogDescription>}
+            </div>
+            <GlassButton size="sm" icon={<X size={16} />} aria-label={closeLabel} className="px-0" onClick={onClose} />
+          </div>
+          <div className="sg-modal-content min-h-0 min-w-0">{children}</div>
+        </GlassDialogContent>
+      </GlassDialog>
+    )
+  }
 
   return createPortal(
     <AnimatePresence>

@@ -11,7 +11,7 @@ export type ProtocolKind =
   | 'shadowsocks'
   | 'mixed'
 export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'nodes' | 'certs' | 'settings' | 'about'
-export type ThemeMode = 'default' | 'dark'
+export type ThemeMode = 'default' | 'dark' | 'liquid'
 export type LangCode = 'zh' | 'en'
 
 export interface PublicSettings {

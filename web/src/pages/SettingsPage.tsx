@@ -4,6 +4,9 @@ import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Spinner } from '../components/Spinner'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
+import { GlassTabs } from '@/components/liquid-glass'
+import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
+import { useLiquidTheme } from '@/lib/theme-context'
 
 interface SettingsPageProps {
   state: ClientState
@@ -31,7 +34,18 @@ function Switch({
   busy?: boolean
   onChange: (next: boolean) => void
 }) {
-  return (
+  const liquid = useLiquidTheme()
+  return liquid ? (
+    <span className="inline-flex shrink-0" role="group" aria-label={label} title={label}>
+      <GlassSwitch
+        checked={checked}
+        onChange={onChange}
+        label=""
+        size="sm"
+        disabled={busy}
+      />
+    </span>
+  ) : (
     <button
       type="button"
       role="switch"
@@ -60,6 +74,7 @@ export function SettingsPage({
   onStateChange,
   onNotify,
 }: SettingsPageProps) {
+  const liquid = useLiquidTheme()
   const autoUpdate = !!state.settings.auto_update
   const mcpEnabled = !!state.settings.mcp_enabled
   const customEnabled = !!(state.custom_active || state.custom_server_enabled || state.settings.custom_server_enabled)
@@ -208,8 +223,20 @@ export function SettingsPage({
               {t('仅改变面板外观，保存在当前浏览器')}
             </p>
           </div>
+          {liquid ? (
+            <GlassTabs
+              aria-label={t('皮肤')}
+              value={theme}
+              onValueChange={onChangeTheme}
+              options={[
+                { value: 'default', label: t('默认') },
+                { value: 'dark', label: t('深色') },
+                { value: 'liquid', label: t('玻璃') },
+              ]}
+            />
+          ) : (
           <div role="radiogroup" aria-label={t('皮肤')} className="sg-segmented">
-            {(['default', 'dark'] as ThemeMode[]).map((mode) => (
+            {(['default', 'dark', 'liquid'] as ThemeMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -218,10 +245,11 @@ export function SettingsPage({
                 onClick={() => onChangeTheme(mode)}
                 className={theme === mode ? 'is-active' : ''}
               >
-                {mode === 'dark' ? t('深色') : t('默认')}
+                {mode === 'dark' ? t('深色') : mode === 'liquid' ? t('玻璃') : t('默认')}
               </button>
             ))}
           </div>
+          )}
         </div>
       </section>
 

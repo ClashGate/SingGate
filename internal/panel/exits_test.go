@@ -24,26 +24,18 @@ func (failingBody) Close() error               { return nil }
 
 func TestSourcePolicy(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.10.1", "::ffff:127.0.0.1", "::1", "fe80::1", "fc00::1", "100.64.0.1", "::", "224.0.0.1", "64:ff9b::1"} {
-		if publicIP(netip.MustParseAddr(addr)) {
+		if config.IsPublicIP(netip.MustParseAddr(addr)) {
 			t.Errorf("accepted %s", addr)
 		}
 	}
-	if !publicIP(netip.MustParseAddr("8.8.8.8")) {
-		t.Fatal("public IPv4 rejected")
-	}
-	for _, addr := range []string{"1.1.1.1", "1.0.0.1", "9.9.9.9", "1.2.3.4", "168.63.129.16", "192.0.0.192", "192.31.196.1", "192.52.193.1", "192.175.48.1"} {
-		if !publicIP(netip.MustParseAddr(addr)) {
-			t.Errorf("public IPv4 rejected: %s", addr)
+	for _, addr := range []string{"8.8.8.8", "::ffff:8.8.8.8", "1.1.1.1", "1.0.0.1", "9.9.9.9", "1.2.3.4", "168.63.129.16", "192.0.0.192", "192.31.196.1", "192.52.193.1", "192.175.48.1", "2001:1::1", "2001:1::2", "2001:3::1", "2001:4:112::1", "2001:4860:4860::8888"} {
+		if !config.IsPublicIP(netip.MustParseAddr(addr)) {
+			t.Errorf("public address rejected: %s", addr)
 		}
 	}
-	for _, addr := range []string{"0.0.0.0", "255.255.255.255", "192.0.0.1", "240.0.0.1", "::ffff:8.8.8.8", "2001:db8::1"} {
-		if publicIP(netip.MustParseAddr(addr)) {
+	for _, addr := range []string{"0.0.0.0", "255.255.255.255", "192.0.0.1", "240.0.0.1", "2001:db8::1"} {
+		if config.IsPublicIP(netip.MustParseAddr(addr)) {
 			t.Errorf("non-public address accepted: %s", addr)
-		}
-	}
-	for _, addr := range []string{"2001:1::1", "2001:1::2", "2001:3::1", "2001:4:112::1", "2001:4860:4860::8888"} {
-		if !publicIP(netip.MustParseAddr(addr)) {
-			t.Errorf("public IPv6 rejected: %s", addr)
 		}
 	}
 	for _, u := range []string{"http://example.org", "https://127.0.0.1", "https://[::1]"} {
@@ -110,6 +102,63 @@ func TestSubscriptionDialsOnlyCheckedLiteral(t *testing.T) {
 	}
 	if _, err := publicDial(context.Background(), "tcp", "provider.example:443"); err == nil {
 		t.Fatal("mixed public/private DNS answers accepted")
+	}
+	dialed := 0
+	dialSourceAddress = func(context.Context, string, string) (net.Conn, error) {
+		dialed++
+		return nil, errors.New("injected dial failure")
+	}
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		t.Fatal("literal IP unexpectedly resolved through DNS")
+		return nil, nil
+	}
+	if _, err := publicDial(context.Background(), "tcp", "8.8.8.8:443"); err == nil {
+		t.Fatal("dial error was lost")
+	}
+	if dialed != 1 {
+		t.Fatalf("literal public IP dial attempts = %d, want 1", dialed)
+	}
+	for _, address := range []string{"127.0.0.1:443", "169.254.169.254:443", "[::ffff:127.0.0.1]:443", "192.0.2.1:443"} {
+		if _, err := publicDial(context.Background(), "tcp", address); err == nil {
+			t.Errorf("unsafe literal address accepted: %s", address)
+		}
+	}
+	if dialed != 1 {
+		t.Fatalf("unsafe literal addresses reached dialer: attempts = %d", dialed)
+	}
+	lookupSourceIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("192.0.2.1")}, nil
+	}
+	if _, err := publicDial(context.Background(), "tcp", "provider.example:443"); err == nil || dialed != 1 {
+		t.Fatal("mixed public and reserved answers reached the dialer")
+	}
+}
+
+func TestSubscriptionRedirectUsesCheckedDial(t *testing.T) {
+	oldLookup, oldDial := lookupSourceIPs, dialSourceAddress
+	t.Cleanup(func() { lookupSourceIPs, dialSourceAddress = oldLookup, oldDial })
+	answers := map[string][]netip.Addr{
+		"source.example": {netip.MustParseAddr("8.8.8.8")},
+		"next.example":   {netip.MustParseAddr("127.0.0.1")},
+	}
+	lookupSourceIPs = func(_ context.Context, host string) ([]netip.Addr, error) {
+		return answers[host], nil
+	}
+	dials := []string{}
+	dialSourceAddress = func(_ context.Context, _, address string) (net.Conn, error) {
+		dials = append(dials, address)
+		left, right := net.Pipe()
+		go func() {
+			defer right.Close()
+			_, _ = io.WriteString(right, "HTTP/1.1 302 Found\r\nLocation: https://next.example/private\r\nContent-Length: 0\r\n\r\n")
+		}()
+		return left, nil
+	}
+	if _, err := fetchSubscription(context.Background(), "https://source.example/list"); err == nil {
+		t.Fatal("private redirect target accepted")
+	}
+	if len(dials) != 1 || dials[0] != "8.8.8.8:443" {
+		t.Fatalf("redirect dial chain = %v", dials)
 	}
 }
 

@@ -38,9 +38,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
   const manualSources = state.sources.filter((source) => !source.remote)
   const remoteSources = state.sources.filter((source) => source.remote)
-  const localNodes = state.inbounds.filter(
-    (node) => !node.pending_reload && !node.pending_delete && node.share_uri && node.kind !== 'shadowtls'
-  )
   const fail = t('请检查节点格式、标签是否重复或订阅地址是否可用')
 
   const failureText = (code?: string, params?: Record<string, string | number>) => {
@@ -369,47 +366,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
             </div>
           </form>
 
-          {localNodes.length > 0 && (
-            <details
-              className="rounded-xl border overflow-hidden"
-              style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface-muted)' }}
-            >
-              <summary className="cursor-pointer select-none px-3.5 py-3 text-xs font-semibold">
-                {t('从本机节点复制链接')}
-              </summary>
-              <div className="border-t p-3 space-y-2" style={{ borderColor: 'var(--sg-border)' }}>
-                <p className="text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                  {t('复制可被服务端出站导入的已应用节点链接，粘贴到另一台服务器的「服务端出站」。ShadowTLS 需要双出站链路，当前不支持通过此入口导入。链接含节点凭证，请勿公开。')}
-                </p>
-                {localNodes.map((node) => {
-                  const key = `local-exit-link-${node.id}`
-                  return (
-                    <div
-                      key={node.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                      style={{ background: 'var(--sg-surface)', borderColor: 'var(--sg-border)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold">{node.name}</div>
-                        <div className="text-[11px] font-mono truncate" style={{ color: 'var(--sg-text-muted)' }}>
-                          {node.share_uri}
-                        </div>
-                      </div>
-                      <SgButton
-                        tone="secondary"
-                        size="sm"
-                        className="shrink-0"
-                        onClick={() => onCopy?.(node.share_uri, key)}
-                        icon={copiedKey === key ? <Check size={13} /> : <Copy size={13} />}
-                      >
-                        {copiedKey === key ? t('已复制') : t('复制链接')}
-                      </SgButton>
-                    </div>
-                  )
-                })}
-              </div>
-            </details>
-          )}
         </section>
 
         <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">

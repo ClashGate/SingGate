@@ -92,6 +92,8 @@ export function NodesPage({
               const deleting = busyKey === `del-${item.key}`
               const copyKey = `node-config:${item.id}`
               const copied = copiedKey === copyKey
+              const linkKey = `node-link:${item.id}`
+              const linkCopied = copiedKey === linkKey
               return (
                 <div
                   key={item.key}
@@ -140,6 +142,16 @@ export function NodesPage({
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
+                      {item.share_uri && !item.pending_reload && item.kind !== 'shadowtls' && (
+                        <SgButton
+                          tone="secondary"
+                          size="sm"
+                          onClick={() => onCopy(item.share_uri, linkKey)}
+                          icon={linkCopied ? <Check size={14} /> : <Copy size={14} />}
+                        >
+                          {linkCopied ? t('已复制') : t('复制链接')}
+                        </SgButton>
+                      )}
                       <SgButton
                         tone="secondary"
                         size="sm"

@@ -41,8 +41,6 @@ export const EN_UI: Record<string, string> = {
   '优先使用每行一个的分享链接，支持 VLESS、VMess、Shadowsocks、Trojan、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、HTTP / SOCKS；也兼容 sing-box JSON 与订阅内容，最大 512 KiB。': 'Use one share link per line. Supports VLESS, VMess, Shadowsocks, Trojan, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell and HTTP / SOCKS. sing-box JSON and subscription content remain supported as compatible input. Maximum 512 KiB.',
   '分享链接 / 节点内容': 'Share links / node content',
   'NAIVE+HTTPS 是 NaiveProxy 社区兼容格式，并非官方标准；sing-box JSON 仅作为高级兼容输入。': 'NAIVE+HTTPS is a community-compatible NaiveProxy format, not an official standard. sing-box JSON is supported only as an advanced compatibility input.',
-  '从本机节点复制链接': 'Copy links from local nodes',
-  '复制可被服务端出站导入的已应用节点链接，粘贴到另一台服务器的「服务端出站」。ShadowTLS 需要双出站链路，当前不支持通过此入口导入。链接含节点凭证，请勿公开。': 'Copy an applied local node link that Server outbounds can import and paste it into Server outbounds on another server. ShadowTLS needs a two-outbound chain and is not supported by this import path yet. The link contains node credentials; do not share it publicly.',
   '读取文件': 'Load file',
   '添加到草稿': 'Add to draft',
   '刷新订阅': 'Refresh subscription',
@@ -240,6 +238,7 @@ export const EN_UI: Record<string, string> = {
   'HTTPS 证书': 'Certificates',
   '设置': 'Settings',
   '语言': 'Language',
+  '玻璃': 'Glass',
   '退出': 'Sign out',
 
   // Login
@@ -407,7 +406,8 @@ export const EN_UI: Record<string, string> = {
   '仅修改 Cloudflare API Token 不会重新签发证书，仅更新后续自动续期所用凭证。':
     'Updating only the Cloudflare API Token does not re-issue a certificate; it updates credentials for future renewals.',
   '更换目标地址': 'Change target address',
-  '收起更换目标地址': 'Cancel target change',
+  '填写新目标地址，与上方选择的证书模式一起切换。': 'Enter a new target address and apply it with the certificate mode selected above.',
+  '仅修改当前证书绑定的域名或公网 IP，证书模式保持不变。': 'Only change the domain or public IP bound to the current certificate. The certificate mode stays the same.',
   '当前绑定的是域名，请填写要切换到的公网 IP。': 'This server is currently bound to a domain. Enter the public IP to switch to.',
   '当前绑定的是 IP 地址，请填写要切换到的域名。': 'This server is currently bound to an IP address. Enter the domain to switch to.',
   '目标域名或公网 IP': 'Target domain or public IP',

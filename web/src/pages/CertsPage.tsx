@@ -11,6 +11,7 @@ import { ApiError, fetchCertTask, postApi } from '../lib/api'
 import type { CertMode, CertTaskStatus, ClientState } from '../lib/types'
 import type { ConfirmState } from '../components/ConfirmDialog'
 import { SgButton, SgInput, SgLinkButton, SgSelect } from '../components/AdaptiveControls'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface CertsPageProps {
@@ -48,7 +49,7 @@ export function CertsPage({
   const [cfTokenDirty, setCfTokenDirty] = useState(false)
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [changeHost, setChangeHost] = useState(false)
+  const [hostModalOpen, setHostModalOpen] = useState(false)
   const [newDomain, setNewDomain] = useState('')
   const [newPanelUrl, setNewPanelUrl] = useState('')
 
@@ -90,7 +91,7 @@ export function CertsPage({
       if (snap.ok && snap.action === 'domain' && snap.params?.url) {
         setNewPanelUrl(String(snap.params.url))
         setNewDomain('')
-        setChangeHost(false)
+        setHostModalOpen(false)
       }
     },
     [onShowToast, onStateUpdated, stopPolling, t, tCode]
@@ -163,13 +164,12 @@ export function CertsPage({
   const modeHostMismatch =
     (selectedMode === 'ip' && !currentHostIsIP) ||
     ((selectedMode === 'port' || selectedMode === 'dns') && currentHostIsIP)
-  const showHostInput = modeHostMismatch || changeHost
   const hostTarget = newDomain.trim()
-  const hostInputMissing = showHostInput && selectedMode !== 'ip' && hostTarget === ''
-  const pendingBlocksChange = showHostInput && state.pending_count > 0
+  const hostInputMissing = selectedMode !== 'ip' && hostTarget === ''
+  const pendingBlocksChange = state.pending_count > 0
 
   const isTokenOnlyUpdate =
-    !showHostInput &&
+    !modeHostMismatch &&
     settings.cert_mode === 'dns' &&
     selectedMode === 'dns' &&
     cfTokenDirty &&
@@ -178,9 +178,7 @@ export function CertsPage({
   const canSubmit =
     !taskRunning &&
     !busy &&
-    !hostInputMissing &&
-    !pendingBlocksChange &&
-    (showHostInput || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual')
+    (modeHostMismatch || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual')
 
   const selectMode = (next: CertMode) => {
     setSelectedMode(next)
@@ -189,23 +187,18 @@ export function CertsPage({
       ((next === 'port' || next === 'dns') && currentHostIsIP)
     if (mismatch) {
       setNewDomain(next === 'ip' ? settings.server_ip || (currentHostIsIP ? currentTarget : '') : '')
-    } else if (!changeHost) {
+    } else {
       setNewDomain('')
     }
   }
 
-  const toggleHostChange = () => {
-    if (changeHost) {
-      setChangeHost(false)
-      setNewDomain('')
-      return
-    }
-    setChangeHost(true)
+  const openHostChange = () => {
     if (selectedMode === 'ip') {
       setNewDomain(currentHostIsIP ? currentTarget : settings.server_ip || '')
-    } else {
+    } else if (!modeHostMismatch) {
       setNewDomain(currentTarget)
     }
+    setHostModalOpen(true)
   }
 
   const executeSubmit = async (changeTarget: boolean) => {
@@ -253,10 +246,15 @@ export function CertsPage({
 
   const handleSubmit = () => {
     if (!canSubmit) return
-    if (!showHostInput) {
+    if (!modeHostMismatch) {
       void executeSubmit(false)
       return
     }
+    openHostChange()
+  }
+
+  const confirmHostChange = () => {
+    if (taskRunning || busy || hostInputMissing || pendingBlocksChange) return
     const target = newDomain.trim() || (selectedMode === 'ip' ? settings.server_ip || t('本机公网 IP') : '')
     onOpenConfirm({
       open: true,
@@ -267,14 +265,17 @@ export function CertsPage({
       ),
       confirmText: t('确认更换'),
       tone: 'warn',
-      onConfirm: () => void executeSubmit(true),
+      onConfirm: () => {
+        setHostModalOpen(false)
+        void executeSubmit(true)
+      },
     })
   }
 
   const failureTimeText = failure?.at ? new Date(failure.at * 1000).toLocaleString() : ''
-  const ipGuideTarget = showHostInput && hostTarget ? hostTarget : settings.server_ip || t('本机公网 IP')
-  const domainGuideTarget = (showHostInput && hostTarget) || (currentHostIsIP ? '' : domainDisplay) || t('你的域名')
-  const manualGuideTarget = (showHostInput && hostTarget) || domainDisplay || t('当前目标地址')
+  const ipGuideTarget = settings.server_ip || t('本机公网 IP')
+  const domainGuideTarget = (currentHostIsIP ? '' : domainDisplay) || t('你的域名')
+  const manualGuideTarget = domainDisplay || t('当前目标地址')
 
   return (
     <div id="certs-panel" className="space-y-6">
@@ -474,65 +475,12 @@ export function CertsPage({
             <SgButton
               tone="quiet"
               size="sm"
-              onClick={toggleHostChange}
-              icon={changeHost ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              onClick={openHostChange}
+              icon={<ChevronDown size={13} />}
               iconPosition="end"
             >
-              {changeHost ? t('收起更换目标地址') : t('更换目标地址')}
+              {t('更换目标地址')}
             </SgButton>
-          )}
-
-          {showHostInput && (
-            <div
-              className="rounded-xl border p-3.5 space-y-2.5"
-              style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-            >
-              {modeHostMismatch && (
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {selectedMode === 'ip'
-                    ? t('当前绑定的是域名，请填写要切换到的公网 IP。')
-                    : t('当前绑定的是 IP 地址，请填写要切换到的域名。')}
-                </p>
-              )}
-              <div>
-                <label
-                  htmlFor="cert-new-host"
-                  className="block text-xs font-semibold mb-1.5"
-                  style={{ color: 'var(--sg-text-secondary)' }}
-                >
-                  {selectedMode === 'ip'
-                    ? t('目标公网 IP')
-                    : selectedMode === 'manual'
-                      ? t('目标域名或公网 IP')
-                      : t('目标域名')}
-                </label>
-                <SgInput
-                  id="cert-new-host"
-                  dir="ltr"
-                  type="text"
-                  value={newDomain}
-                  onChange={(event) => setNewDomain(event.target.value)}
-                  disabled={taskRunning}
-                  placeholder={
-                    selectedMode === 'ip'
-                      ? settings.server_ip || t('输入服务器公网 IP')
-                      : selectedMode === 'dns'
-                        ? t('例如 node.example.com 或 *.example.com')
-                        : t('例如 node.example.com')
-                  }
-                  className="w-full"
-                  inputClassName="font-mono"
-                />
-              </div>
-              <p
-                className="text-[11px] leading-relaxed"
-                style={{ color: pendingBlocksChange ? 'var(--sg-danger)' : 'var(--sg-text-muted)' }}
-              >
-                {pendingBlocksChange
-                  ? t('存在未应用的节点草稿，请先点击顶部「应用配置」或「丢弃草稿」后再更换域名。')
-                  : t('会先获取并校验新证书（失败则原配置零变动）；成功后节点将重置为 1 个默认 Hysteria2 并更换订阅链接，面板密码与端口保持不变。')}
-              </p>
-            </div>
           )}
 
           {selectedMode === 'dns' && (
@@ -573,7 +521,7 @@ export function CertsPage({
                   }
                 />
               </div>
-              {settings.cert_mode === 'dns' && !showHostInput && (
+              {settings.cert_mode === 'dns' && !modeHostMismatch && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
                   {t('仅修改 Cloudflare API Token 不会重新签发证书，仅更新后续自动续期所用凭证。')}
                 </p>
@@ -605,7 +553,7 @@ export function CertsPage({
                   ? settings.cert_mode === 'manual'
                     ? t('重新校验证书')
                     : t('校验并启用手动证书')
-                  : showHostInput
+                  : modeHostMismatch
                     ? t('切换并签发证书')
                     : t('切换模式并签发证书')}
           </SgButton>
@@ -694,6 +642,81 @@ export function CertsPage({
           )}
         </section>
       </div>
+
+      <Modal
+        open={hostModalOpen}
+        title={t('更换目标地址')}
+        subtitle={
+          modeHostMismatch
+            ? t('填写新目标地址，与上方选择的证书模式一起切换。')
+            : t('仅修改当前证书绑定的域名或公网 IP，证书模式保持不变。')
+        }
+        closeLabel={t('关闭')}
+        onClose={() => { if (!taskRunning) setHostModalOpen(false) }}
+      >
+        <div className="space-y-4">
+          {modeHostMismatch && (
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+              {selectedMode === 'ip'
+                ? t('当前绑定的是域名，请填写要切换到的公网 IP。')
+                : t('当前绑定的是 IP 地址，请填写要切换到的域名。')}
+            </p>
+          )}
+          <div>
+            <label
+              htmlFor="cert-new-host"
+              className="block text-xs font-semibold mb-1.5"
+              style={{ color: 'var(--sg-text-secondary)' }}
+            >
+              {selectedMode === 'ip'
+                ? t('目标公网 IP')
+                : selectedMode === 'manual'
+                  ? t('目标域名或公网 IP')
+                  : t('目标域名')}
+            </label>
+            <SgInput
+              id="cert-new-host"
+              data-autofocus
+              dir="ltr"
+              type="text"
+              value={newDomain}
+              onChange={(event) => setNewDomain(event.target.value)}
+              disabled={taskRunning}
+              placeholder={
+                selectedMode === 'ip'
+                  ? settings.server_ip || t('输入服务器公网 IP')
+                  : selectedMode === 'dns'
+                    ? t('例如 node.example.com 或 *.example.com')
+                    : t('例如 node.example.com')
+              }
+              className="w-full"
+              inputClassName="font-mono"
+            />
+          </div>
+          <p
+            className="text-[11px] leading-relaxed"
+            style={{ color: pendingBlocksChange ? 'var(--sg-danger)' : 'var(--sg-text-muted)' }}
+          >
+            {pendingBlocksChange
+              ? t('存在未应用的节点草稿，请先点击顶部「应用配置」或「丢弃草稿」后再更换域名。')
+              : t('会先获取并校验新证书（失败则原配置零变动）；成功后节点将重置为 1 个默认 Hysteria2 并更换订阅链接，面板密码与端口保持不变。')}
+          </p>
+          <div className="flex justify-end gap-2">
+            <SgButton tone="secondary" size="md" disabled={taskRunning} onClick={() => setHostModalOpen(false)}>
+              {t('取消')}
+            </SgButton>
+            <SgButton
+              tone="primary"
+              size="md"
+              disabled={taskRunning || busy || hostInputMissing || pendingBlocksChange}
+              onClick={confirmHostChange}
+              icon={taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
+            >
+              {taskRunning ? t('处理中…') : t('切换并签发证书')}
+            </SgButton>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

@@ -53,7 +53,7 @@ func peerOrigin(raw string) (string, error) {
 }
 
 func peerIP(ip netip.Addr) bool {
-	return publicIP(ip) && ip.Unmap() != netip.MustParseAddr("168.63.129.16")
+	return config.IsPublicIP(ip) && ip.Unmap() != netip.MustParseAddr("168.63.129.16")
 }
 func checkPeerIPs(ips []netip.Addr, self map[netip.Addr]bool) error {
 	if len(ips) == 0 {
@@ -97,13 +97,13 @@ func peerDial(settings config.Settings) func(context.Context, string, string) (n
 		for _, ip := range ownIPs {
 			self[ip.Unmap()] = true
 		}
-		ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		ips, e := checkedPublicIPs(ctx, host)
 		if e != nil || checkPeerIPs(ips, self) != nil {
 			return nil, errPeer
 		}
 		d := net.Dialer{Timeout: 3 * time.Second}
 		for _, ip := range ips {
-			c, e := d.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+			c, e := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 			if e == nil {
 				return c, nil
 			}
