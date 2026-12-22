@@ -2724,19 +2724,12 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
   }
 }
 
-/* Keep desktop rule editing compact without squeezing the action buttons. */
-.sg-routing-card {
-  width: clamp(590px, 50%, 860px);
-  max-width: 100%;
-  margin-inline: auto;
-}
 .sg-routing-card .sg-routing-section-header { padding: 16px 18px; }
 .sg-routing-card .sg-routing-row { padding: 12px 18px; gap: 10px; }
-.sg-routing-card .sg-routing-tools > :first-child { max-width: 164px; }
 .sg-routing-card .sg-routing-summary { font-size: 11.5px; margin-top: 2px; }
 .sg-routing-card .sg-routing-default { padding: 14px 18px; }
 .sg-routing-card .sg-routing-actions { gap: 4px; }
-.sg-routing-form-block textarea, #routing-custom-matches {
+.sg-routing-form-block textarea {
   height: auto;
   resize: vertical;
   line-height: 1.65;

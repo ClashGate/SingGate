@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, Info, Pencil, Plus,
+  AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, Pencil, Plus,
   RotateCcw, Route, Save, Search, Trash2, X,
 } from 'lucide-react'
 import { ApiError, postApi } from '../lib/api'
 import { translateCode } from '../lib/i18n'
 import type { ClientState, LangCode, RouteGroup, Routing } from '../lib/types'
-import { SgButton, SgInput, SgLinkButton } from '../components/AdaptiveControls'
+import { SgButton, SgInput } from '../components/AdaptiveControls'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
@@ -319,7 +319,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
         <div className="sg-routing-section-header">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-bold">{t('匹配规则')} · {groups.length}</h2>
+              <h2 className="font-bold">{t('分流规则')} · {groups.length}</h2>
               {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
             </div>
             <p>{t('从上到下匹配，命中第一条后停止。')}</p>
@@ -381,10 +381,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
               <SgButton tone="primary" onClick={() => void save()} disabled={busy || !dirty || conflict} icon={busy ? <Spinner size={13} /> : <Save size={13} />}>
                 {busy ? t('保存中…') : t('保存分流草稿')}
               </SgButton>
-          </div>
-          <div className="flex items-center justify-between gap-2 mt-3 text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-            <span className="flex items-center gap-1.5"><Info size={14} className="shrink-0" />{t('应用配置后，在 Dashboard 切换出站。')}</span>
-            {state.zb_url && <SgLinkButton href={state.zb_url} target="_blank" rel="noopener noreferrer" size="sm">Dashboard ↗</SgLinkButton>}
           </div>
         </div>
       </section>
@@ -487,29 +483,30 @@ function RuleEditor({
                 </div>
               )}
               <textarea id="routing-urls" rows={3} spellCheck={false} autoCapitalize="none"
-                className="sg-input w-full font-mono text-xs p-3"
+                className="sg-input block w-full font-mono text-xs p-3"
                 placeholder="https://example.org/rules.srs" value={editor.urls}
                 onChange={(event) => { setEditor({ ...editor, urls: event.target.value }); setError('') }}
                 aria-describedby="routing-url-help" />
-              <p id="routing-url-help" className="mt-2 text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
+              <p id="routing-url-help" className="mt-2 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
                 {t('每行一个 HTTPS 地址。保存草稿时下载，应用后从本地读取。')}
               </p>
             </div>
 
-            <div className="mt-4">
-              <label className="block text-xs font-semibold mb-1.5" htmlFor="routing-custom-matches">{t('自定义域名 / IP 网段')}</label>
+            <div className="sg-routing-form-block mt-4">
+              <label className="block text-xs font-semibold mb-2" htmlFor="routing-custom-matches">{t('自定义域名 / IP 网段')}</label>
               <textarea
                 id="routing-custom-matches"
-                className="sg-input w-full font-mono text-xs p-3"
+                className="sg-input block w-full font-mono text-xs p-3"
                 rows={3}
                 spellCheck={false}
+                autoCapitalize="none"
                 placeholder={'example.org\n=app.example.net\n192.0.2.0/24'}
                 value={matches}
                 onChange={(event) => patch({ matches: event.target.value.split('\n') })}
                 aria-invalid={!!invalidMatch}
                 aria-describedby="routing-custom-help"
               />
-              <p id="routing-custom-help" className="mt-1.5 text-[11px] leading-relaxed" style={{ color: invalidMatch ? 'var(--sg-danger)' : 'var(--sg-text-muted)' }}>
+              <p id="routing-custom-help" className="mt-2 text-xs leading-relaxed text-[var(--sg-text-secondary)]" style={invalidMatch ? { color: 'var(--sg-danger)' } : undefined}>
                 {invalidMatch
                   ? invalidMatch.kind === 'ip' ? t('IP 网段格式无效，请使用 192.0.2.0/24 这样的格式') : t('域名格式无效，请检查：{rule}', { rule: invalidMatch.match })
                   : t('每行一条。example.org 匹配域名及其子域名；=example.org 只匹配精确域名；IP 请填写网段。')}
