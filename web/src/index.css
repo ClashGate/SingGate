@@ -719,12 +719,9 @@ html[data-theme="dark"] .sg-btn-primary:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
-.sg-routing-clear { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--sg-text-muted); }
 .sg-routing-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--sg-border); }
 
 @media (max-width: 639px) {
-  .sg-routing-tools { width: 100%; flex-wrap: nowrap; }
-  .sg-routing-tools > :first-child { flex: 1; }
   .sg-routing-row { flex-wrap: wrap; gap: 10px; padding: 14px; }
   .sg-routing-row > .min-w-0 { flex-basis: calc(100% - 38px); }
   .sg-routing-actions { width: 100%; justify-content: flex-end; padding-left: 38px; }

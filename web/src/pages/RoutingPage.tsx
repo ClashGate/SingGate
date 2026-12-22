@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, Pencil, Plus,
-  RotateCcw, Route, Save, Search, Trash2, X,
+  RotateCcw, Route, Save, Trash2, X,
 } from 'lucide-react'
 import { ApiError, postApi } from '../lib/api'
 import { translateCode } from '../lib/i18n'
@@ -96,7 +96,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   const stateRef = useRef(state)
   const policyKey = JSON.stringify(clonePolicy(state.routing))
   const [baseline, setBaseline] = useState(policyKey)
-  const [filter, setFilter] = useState('')
   stateRef.current = state
 
   const dirty = JSON.stringify(draft) !== baseline
@@ -217,7 +216,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       setError(t('最多 1024 条匹配条件，每组最多 64 个出站和 32 个规则集'))
       return
     }
-    setFilter('')
     setDraft({ ...draft, groups: nextGroups, final: editor.index !== null && draft.final === previousName ? group.name : draft.final })
     setEditor(null)
     setError('')
@@ -225,7 +223,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   }
 
   function updateDraft(next: Routing) {
-    setFilter('')
     setDraft(next)
     setMessage('')
     setError('')
@@ -255,7 +252,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       title: t('恢复默认分流？'),
       message: t('将当前规则替换为六组默认规则，初始出站均为直连。保存草稿并应用后生效。'),
       action: () => {
-        setFilter('')
         updateDraft(clonePolicy(state.routing_defaults))
       },
     })
@@ -267,7 +263,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       message: t('将恢复为面板最近保存的分流草稿，不会丢弃其他模块的草稿。'),
       action: () => {
         dirtyRef.current = false
-        setFilter('')
         setBaseline(JSON.stringify(clonePolicy(stateRef.current.routing)))
         setDraft(clonePolicy(stateRef.current.routing))
         setMessage('')
@@ -305,11 +300,9 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     }
   }
 
-  const query = filter.trim().toLowerCase()
   const rows = groups.map((group, index) => ({
     group, index, conditions: [...visibleSetIds(group.rule_sets).map(presetName), ...group.matches],
-  })).filter(({ group, conditions }) => !query ||
-    [group.name, ...conditions].some((item) => item.toLowerCase().includes(query)))
+  }))
   return (
     <div className="space-y-4">
       {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
@@ -324,20 +317,12 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
             </div>
             <p>{t('从上到下匹配，命中第一条后停止。')}</p>
           </div>
-          {(groups.length > 0 || filter) && (
-            <div className="sg-routing-tools flex gap-2 items-center flex-wrap">
-              <SgInput size="sm" className="min-w-0 w-full sm:w-60" value={filter} placeholder={t('搜索分流')}
-                aria-label={t('搜索规则或条件')} start={<Search size={14} />}
-                onChange={(event) => setFilter(event.target.value)}
-                end={filter ? <button type="button" className="sg-routing-clear" aria-label={t('清除搜索')} onClick={() => setFilter('')}><X size={14} /></button> : undefined}
-              />
-              <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
-                {t('添加规则')}
-              </SgButton>
-            </div>
+          {groups.length > 0 && (
+            <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
+              {t('添加规则')}
+            </SgButton>
           )}
         </div>
-        {!!groups.length && !rows.length && <p className="py-8 text-center text-sm">{t('没有匹配的规则')}</p>}
         {groups.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <Route size={24} className="mx-auto mb-3" style={{ color: 'var(--sg-text-muted)' }} />
@@ -364,8 +349,8 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
                   </div>
                 </div>
                 <div className="sg-routing-actions">
-                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy || !!query} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
-                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy || !!query} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
+                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
+                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
                   <SgButton size="sm" onClick={() => openEditor(index)} disabled={busy} icon={<Pencil size={13} />}>{t('编辑')}</SgButton>
                   <SgButton size="sm" tone="quiet" onClick={() => remove(index)} disabled={busy} icon={<Trash2 size={13} />} aria-label={t('删除规则')} title={t('删除规则')} />
                 </div>
