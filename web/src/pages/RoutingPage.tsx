@@ -290,7 +290,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       dirtyRef.current = false
       setBaseline(JSON.stringify(clonePolicy(result.state.routing)))
       setDraft(clonePolicy(result.state.routing))
-      setMessage(t('分流草稿已保存，还需点击顶部「应用配置」才会生效'))
+      setMessage(t('分流草稿已保存，待应用'))
     } catch (cause) {
       setError(cause instanceof ApiError
         ? translateCode(lang, cause.code, cause.params)
@@ -310,12 +310,9 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       {conflict && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} />{t('面板分流已变更，请先撤销本页修改以载入最新草稿。')}</div>}
       <section className="sg-card sg-routing-card">
         <div className="sg-routing-section-header">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-bold">{t('分流规则')} · {groups.length}</h2>
-              {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
-            </div>
-            <p>{t('从上到下匹配，命中第一条后停止。')}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="font-bold">{t('分流规则')} · {groups.length}</h2>
+            {dirty && <span className="sg-pill is-warn">{t('有未保存修改')}</span>}
           </div>
           {groups.length > 0 && (
             <SgButton tone="primary" onClick={() => openEditor(null)} disabled={busy || groups.length >= 32} icon={<Plus size={14} />}>
@@ -326,8 +323,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
         {groups.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <Route size={24} className="mx-auto mb-3" style={{ color: 'var(--sg-text-muted)' }} />
-            <h3 className="text-sm font-bold">{t('还没有分流规则')}</h3>
-            <p className="text-xs mt-1.5 mb-4" style={{ color: 'var(--sg-text-muted)' }}>{t('添加规则后，可在 Dashboard 切换出站')}</p>
+            <h3 className="text-sm font-bold mb-4">{t('还没有分流规则')}</h3>
             <SgButton onClick={() => openEditor(null)} icon={<Plus size={14} />}>{t('添加第一条规则')}</SgButton>
           </div>
         ) : (
@@ -431,7 +427,6 @@ function RuleEditor({
     <Modal
       open
       title={editor.index === null ? t('添加分流规则') : t('编辑分流规则')}
-      subtitle={t('新规则默认直连，可在 Dashboard 切换为拦截。')}
       closeLabel={t('关闭')}
       maxWidth="max-w-lg"
       onClose={onClose}
@@ -452,12 +447,9 @@ function RuleEditor({
           </section>
 
           <section>
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h4 className="sg-routing-form-title"><span>2</span>{t('匹配条件')}</h4>
-              <span className="text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>{t('同一规则的多个条件按“或”匹配')}</span>
-            </div>
+            <h4 className="sg-routing-form-title"><span>2</span>{t('匹配条件')}</h4>
             <div className="sg-routing-form-block">
-              <label className="block text-xs font-semibold mb-2" htmlFor="routing-urls">{t('引入外部分流 · 远程 SRS 规则集 URL')}</label>
+              <label className="block text-xs font-semibold mb-2" htmlFor="routing-urls">{t('外部规则集（SRS）')}</label>
               {selectedSets.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-2.5">
                   {selectedSets.map((id) => (
@@ -473,7 +465,7 @@ function RuleEditor({
                 onChange={(event) => { setEditor({ ...editor, urls: event.target.value }); setError('') }}
                 aria-describedby="routing-url-help" />
               <p id="routing-url-help" className="mt-2 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-                {t('每行一个 HTTPS 地址。保存草稿时下载，应用后从本地读取。')}
+                {t('每行一个 HTTPS 地址')}
               </p>
             </div>
 
@@ -494,18 +486,15 @@ function RuleEditor({
               <p id="routing-custom-help" className="mt-2 text-xs leading-relaxed text-[var(--sg-text-secondary)]" style={invalidMatch ? { color: 'var(--sg-danger)' } : undefined}>
                 {invalidMatch
                   ? invalidMatch.kind === 'ip' ? t('IP 网段格式无效，请使用 192.0.2.0/24 这样的格式') : t('域名格式无效，请检查：{rule}', { rule: invalidMatch.match })
-                  : t('每行一条。example.org 匹配域名及其子域名；=example.org 只匹配精确域名；IP 请填写网段。')}
+                  : t('每行一条，域名前加 = 仅匹配该域名')}
               </p>
             </div>
           </section>
         </fieldset>
         {error && <div role="alert" className="sg-routing-notice is-error mt-4"><AlertCircle size={16} /><span>{error}</span></div>}
         <div className="sg-routing-modal-footer">
-          <span className="sg-routing-modal-hint text-[11px]" style={{ color: 'var(--sg-text-muted)' }}>{t('保存规则后，仍需保存分流草稿')}</span>
-          <div className="flex gap-2 shrink-0">
-            <SgButton onClick={onClose}>{t('取消')}</SgButton>
-            <SgButton type="submit" tone="primary" icon={<Check size={14} />}>{editor.index === null ? t('添加规则') : t('保存规则')}</SgButton>
-          </div>
+          <SgButton onClick={onClose}>{t('取消')}</SgButton>
+          <SgButton type="submit" tone="primary" icon={<Check size={14} />}>{editor.index === null ? t('添加规则') : t('保存规则')}</SgButton>
         </div>
       </form>
     </Modal>

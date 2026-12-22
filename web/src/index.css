@@ -669,7 +669,6 @@ html[data-theme="dark"] .sg-btn-primary:hover:not(:disabled) {
 }
 
 .sg-routing-default { border-top: 1px solid var(--sg-border); }
-.sg-routing-section-header p { margin-top: 2px; font-size: 11px; color: var(--sg-text-muted); }
 .sg-routing-row { display: flex; align-items: center; gap: 14px; padding: 20px; border-bottom: 1px solid var(--sg-border); }
 .sg-routing-row:last-child { border-bottom: 0; }
 .sg-routing-row:hover { background: var(--sg-surface-hover); }
@@ -719,7 +718,7 @@ html[data-theme="dark"] .sg-btn-primary:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
-.sg-routing-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--sg-border); }
+.sg-routing-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--sg-border); }
 
 @media (max-width: 639px) {
   .sg-routing-row { flex-wrap: wrap; gap: 10px; padding: 14px; }
@@ -727,8 +726,6 @@ html[data-theme="dark"] .sg-btn-primary:hover:not(:disabled) {
   .sg-routing-actions { width: 100%; justify-content: flex-end; padding-left: 38px; }
   .sg-routing-actions .sg-btn-sm { min-height: 36px; }
   .sg-routing-modal-footer { flex-wrap: wrap; }
-  .sg-routing-modal-hint { flex-basis: 100%; }
-  .sg-routing-modal-footer > div { margin-left: auto; }
 }
 
 .sg-wrap {
@@ -2565,7 +2562,6 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
   .sg-shell .sg-rail-cell { padding: 20px 22px; }
   .sg-shell .sg-rail-label { font-size: 13px; }
   .sg-shell .sg-card-label,
-  .sg-shell .sg-routing-section-header p,
   .sg-shell .sg-card p.text-xs,
   #settings-grid .text-xs { font-size: 13px; }
 

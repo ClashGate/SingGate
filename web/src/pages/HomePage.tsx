@@ -250,7 +250,6 @@ export function HomePage({
           </div>
 
           <div>
-            <p className="mb-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>{t('在「服务端分流」保存并应用策略组后，可在 Dashboard 的 Groups 中切换组内出站。')}</p>
             <p className="sg-card-label mb-1.5">{t('免填密钥直连地址 (HTTPS)')}</p>
             <div
               id="zb-url"
