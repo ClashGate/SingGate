@@ -188,7 +188,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                         ? t('SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')
                         : credit.name === 'sing-geosite'
                           ? t('为订阅配置提供轻量的域名规则集')
-                          : t('sing-box 的实时连接、流量与规则控制面板')}
+                          : t('查看实时连接、流量和日志，切换已生效策略组的出站')}
                     </span>
                   </span>
                 </a>

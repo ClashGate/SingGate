@@ -360,6 +360,9 @@ func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
 
 func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool) error {
 	// Recompile the live config only when there are no unapplied panel drafts (ClashGate 1.35).
+	if err := config.PrepareServerRuleSets(paths); err != nil {
+		pr.printf("未能准备内置规则集，首次启动可能需要联网下载：%v", err)
+	}
 	cfgChanged, err := ensureRuntimeAPIState(paths)
 	if err != nil {
 		return err

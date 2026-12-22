@@ -35,7 +35,7 @@ func TestRoutingValidation(t *testing.T) {
 	}
 
 	withSet := Routing{Groups: []RouteGroup{{Name: "ai", Members: []string{"direct"}, RuleSets: []string{"openai", "github"}}}}
-	plan, err := withSet.compile([]string{"direct"})
+	plan, err := withSet.compile([]string{"direct"}, t.TempDir())
 	if err != nil || !plan.remote || len(plan.rules) != 2 || len(plan.sets) != 2 {
 		t.Fatalf("remote rule-set compile failed: %+v %v", plan, err)
 	}
@@ -216,5 +216,62 @@ func TestACL4SSRClientTemplateIsLightweightAndValid(t *testing.T) {
 	}
 	if !bytes.Equal(fixed, raw) {
 		t.Fatal("legacy client routing was not ignored")
+	}
+}
+
+func TestDirectOnlyServerPresets(t *testing.T) {
+	p := NewPaths(t.TempDir())
+	if err := PrepareServerRuleSets(p); err != nil {
+		t.Fatal(err)
+	}
+	policy := Routing{Groups: []RouteGroup{
+		{Name: "国内直连", Members: []string{"direct"}, RuleSets: []string{"cn-domain", "cn-ip"}},
+		{Name: "广告拦截", Members: []string{"direct"}, RuleSets: []string{"ads"}},
+		{Name: "AI", Members: []string{"direct"}, RuleSets: []string{"openai", "google"}},
+	}}
+	raw, err := CompileRoutedServer(p, Settings{CertMode: CertModeManual}, nil, nil, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		HTTP      []map[string]any `json:"http_clients"`
+		Outbounds []struct {
+			Tag, Default string
+			Outbounds    []string
+		}
+		Route struct {
+			Final string
+			Sets  []struct {
+				Path string `json:"initial_path"`
+				URL  string
+			} `json:"rule_set"`
+		}
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.HTTP) != 1 || doc.HTTP[0]["detour"] != nil || doc.Route.Final != "direct" || len(doc.Route.Sets) != 5 || len(doc.Outbounds) != 4 || doc.Outbounds[0].Tag != "direct" {
+		t.Fatal("expected direct dialing, five presets and three groups")
+	}
+	for i, g := range policy.Groups {
+		out := doc.Outbounds[i+1]
+		if out.Tag != g.Name || out.Default != "direct" || len(out.Outbounds) != 1 || out.Outbounds[0] != "direct" {
+			t.Fatalf("unexpected selector %+v", out)
+		}
+	}
+	for _, set := range doc.Route.Sets {
+		data, err := os.ReadFile(set.Path)
+		if err != nil || !bytes.HasPrefix(data, []byte("SRS")) || set.URL == "" {
+			t.Fatalf("missing initial or upstream rules: %+v", set)
+		}
+	}
+	if core := os.Getenv("SINGBOX_BIN"); core != "" {
+		p.CoreBin = core
+		if err := os.WriteFile(p.ConfigJSON, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := ValidateConfigFile(p, p.ConfigJSON); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
 	}
 }

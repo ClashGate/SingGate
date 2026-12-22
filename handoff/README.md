@@ -6,6 +6,12 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
+## Pending on test — direct-only server routing
+
+Keep direct as the built-in fallback even without any imported outbounds. The server rule download client must dial normally. Explicit detour to an empty direct outbound passes static checks but breaks initial downloads on sing-box 1.14.10 and 1.15.0-beta.4. Provision bundled public SRS files under rule-set-seeds at panel startup and upgrade for initial_path. Keep upstream refresh enabled. The dashboard only lists active groups. An ads match routed to direct allows the traffic.
+
+Verified the three direct-only groups (CN, ads, AI) through authenticated save/apply tests with real config checks and simulated reload. Separately started both real cores with offline seeds and with a loopback rule server without seeds. Checked group listings and local proxy traffic. No VPS or systemd verification.
+
 ## 0. Test channel v0.32-test.2
 
 Use the next numeric test suffix on the same base version. The release workflow sets the runtime label. Keep the source version at 0.32 and leave stable Latest unchanged.

@@ -131,3 +131,26 @@ func TestClientRoutingIsFixed(t *testing.T) {
 		t.Fatal("rejected client routing changed state")
 	}
 }
+
+func TestServerRoutingDirectOnlyApply(t *testing.T) {
+	s, p, post, _ := routingFixture(t, "/api/routing")
+	if err := config.PrepareServerRuleSets(p); err != nil {
+		t.Fatal(err)
+	}
+	if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
+		s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
+			paths.CoreBin = core
+			return config.ValidateConfigFile(paths, file)
+		}
+	}
+	post("/api/routing", `{"groups":[
+		{"name":"国内直连","members":["direct"],"rule_sets":["cn-domain","cn-ip"]},
+		{"name":"广告拦截","members":["direct"],"rule_sets":["ads"]},
+		{"name":"AI","members":["direct"],"rule_sets":["openai","google"]}
+	],"final":"direct"}`, 200)
+	post("/api/apply", "{}", 200)
+	st, err := config.LoadState(p)
+	if err != nil || len(st.Sources) != 0 || len(st.LiveRouting.Groups) != 3 {
+		t.Fatalf("expected three applied groups without external outbounds: %v", err)
+	}
+}

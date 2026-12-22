@@ -1,10 +1,16 @@
 package config
 
-import "strings"
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/ClashGate/SingGate/internal/rulesets"
+)
 
 // RuleSetPreset is a curated sing-box binary rule set for server-side routing.
-// Server configs may fetch these from their maintained upstream sources. The
-// bundled copies are used only by the fixed, self-hosted client template.
+// Remote sets start from bundled seeds and refresh from their upstreams.
 type RuleSetPreset struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -24,7 +30,7 @@ const (
 var ruleSetCatalog = []RuleSetPreset{
 	{ID: "cn-domain", Name: "国内域名（GeoSite CN）", NameEn: "China domains (GeoSite CN)", URL: sagerGeoSiteBase + "geosite-cn.srs", File: "geosite-cn.srs"},
 	{ID: "cn-ip", Name: "国内 IP（GeoIP CN）", NameEn: "China IP (GeoIP CN)", URL: sagerGeoIPBase + "geoip-cn.srs", File: "geoip-cn.srs"},
-	{ID: "ads", Name: "广告与追踪拦截", NameEn: "Ads & trackers", URL: sagerGeoSiteBase + "geosite-category-ads-all.srs", File: "geosite-category-ads-all.srs"},
+	{ID: "ads", Name: "广告与追踪", NameEn: "Ads & trackers", URL: sagerGeoSiteBase + "geosite-category-ads-all.srs", File: "geosite-category-ads-all.srs"},
 	{ID: "acl4ssr-unban", Name: "ACL4SSR UnBan", NameEn: "ACL4SSR UnBan", URL: acl4ssrBase + "ACL4SSR_UnBan_singbox.srs", File: "ACL4SSR_UnBan_singbox.srs"},
 	{ID: "google", Name: "Google", NameEn: "Google", URL: sagerGeoSiteBase + "geosite-google.srs", File: "geosite-google.srs"},
 	{ID: "youtube", Name: "YouTube", NameEn: "YouTube", URL: sagerGeoSiteBase + "geosite-youtube.srs", File: "geosite-youtube.srs"},
@@ -37,8 +43,30 @@ var ruleSetCatalog = []RuleSetPreset{
 	{ID: "steam-cn", Name: "Steam 中国区", NameEn: "Steam China", URL: acl4ssrBase + "ACL4SSR_Ruleset_SteamCN_singbox.srs", File: "ACL4SSR_Ruleset_SteamCN_singbox.srs"},
 }
 
-// RuleSetPresets returns a copy of the curated server-side catalog. Its URLs
-// intentionally point upstream; only the client subscription is self-hosted.
+func (preset RuleSetPreset) initialPath(root string) string {
+	return filepath.Join(root, "rule-set-seeds", preset.File)
+}
+
+// PrepareServerRuleSets runs before the core can load a newly generated config.
+// The unprivileged core reads these public rule sets but never writes them.
+func PrepareServerRuleSets(p Paths) error {
+	for _, preset := range ruleSetCatalog {
+		data, err := rulesets.Read(preset.File)
+		if err != nil {
+			return err
+		}
+		path := preset.initialPath(p.Root)
+		if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
+			continue
+		}
+		if err := AtomicWrite(path, data, 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RuleSetPresets returns a copy of the curated server-side catalog.
 func RuleSetPresets(_ Settings) []RuleSetPreset {
 	out := append([]RuleSetPreset(nil), ruleSetCatalog...)
 	return out

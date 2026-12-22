@@ -43,7 +43,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	plan, err := policy.compile(ServerTargets(sources, cc.Exits...))
+	plan, err := policy.compile(ServerTargets(sources, cc.Exits...), p.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -343,13 +343,14 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 
 	route := cfg["route"].(map[string]any)
 	if plan.remote {
+		// No detour: the HTTP client dials directly by default. Both 1.14
+		// and 1.15 reject an explicit detour to an unconfigured direct outbound.
 		const serverHTTPClient = "singgate-rule-set"
 		route["default_http_client"] = serverHTTPClient
 		cfg["http_clients"] = []map[string]any{
 			{
 				"tag":             serverHTTPClient,
 				"engine":          "go",
-				"detour":          "direct",
 				"domain_resolver": "local",
 			},
 		}

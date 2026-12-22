@@ -109,7 +109,7 @@ type compiledRouting struct {
 	remote                 bool
 }
 
-func (r Routing) compile(targets []string) (compiledRouting, error) {
+func (r Routing) compile(targets []string, root string) (compiledRouting, error) {
 	var c compiledRouting
 	if len(r.Groups) > 32 {
 		return c, ErrRouting
@@ -160,7 +160,9 @@ func (r Routing) compile(targets []string) (compiledRouting, error) {
 			seenRuleSets[id] = true
 			tag := ruleSetTagPrefix + id
 			if !c.remoteSet(tag) {
-				c.sets = append(c.sets, clientRemoteRuleSet(tag, preset.URL))
+				set := clientRemoteRuleSet(tag, preset.URL)
+				set["initial_path"] = preset.initialPath(root)
+				c.sets = append(c.sets, set)
 			}
 			c.remote = true
 			c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
@@ -172,7 +174,7 @@ func (r Routing) compile(targets []string) (compiledRouting, error) {
 	return c, nil
 }
 func (r Routing) Validate(targets []string) error {
-	_, err := r.compile(targets)
+	_, err := r.compile(targets, "")
 	return err
 }
 

@@ -506,7 +506,7 @@ function RuleEditor({
                 ))}
                 {!visiblePresets.length && <p className="col-span-full py-3 text-center text-xs" style={{ color: 'var(--sg-text-muted)' }}>{t('没有匹配的规则集')}</p>}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>{t('服务端规则集由 sing-box 从维护者的 GitHub 下载并缓存；客户端订阅不依赖 GitHub。')}</p>
+              <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>{t('首次启动可使用内置规则集，之后从上游更新。规则集只决定匹配范围，选择直连仍会放行广告。')}</p>
             </div>
 
             <div className="mt-4">

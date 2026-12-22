@@ -107,6 +107,9 @@ func cmdServe(paths config.Paths, distFS fs.FS, args []string) error {
 		return runPreviewServer(distFS, *listen)
 	}
 
+	if err := config.PrepareServerRuleSets(paths); err != nil {
+		log.Printf("could not prepare bundled rule sets: %v", err)
+	}
 	if changed, err := ensureRuntimeAPIState(paths); err != nil {
 		log.Printf("runtime API migration skipped: %v", err)
 	} else if changed {
@@ -204,6 +207,9 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 		},
 		Inbounds: []config.Inbound{hy2, tuic, anytls},
 		Live:     []config.Inbound{hy2, tuic},
+	}
+	if err := config.PrepareServerRuleSets(p); err != nil {
+		log.Printf("could not prepare bundled rule sets: %v", err)
 	}
 	// The editor checks the on-disk baseline against applied nodes, not drafts.
 	if _, err := config.EnsureRuntimeAPI(&st, func(int, []string) bool { return true }); err != nil {
