@@ -17,6 +17,7 @@ import (
 
 // UpdatesView is the cached version check shown on the home status rail and the Settings page.
 type UpdatesView struct {
+	Channel   string      `json:"channel"`
 	Core      update.Slot `json:"core"`
 	Panel     update.Slot `json:"panel"`
 	Upgrading bool        `json:"upgrading"`
@@ -34,7 +35,7 @@ type coreTaskState struct {
 
 func (s *Server) buildUpdatesView(coreVersion string) UpdatesView {
 	core, panel := update.PublicView(s.paths, coreVersion)
-	return UpdatesView{Core: core, Panel: panel, Upgrading: update.UpgradeRunning(s.paths, time.Now())}
+	return UpdatesView{Channel: update.Channel(), Core: core, Panel: panel, Upgrading: update.UpgradeRunning(s.paths, time.Now())}
 }
 
 // POST /api/settings {auto_update?, mcp_enabled?, custom_server_enabled?}
@@ -99,7 +100,7 @@ func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	update.RecordPanel(s.paths, latest)
-	has := update.Newer(latest, version.Version)
+	has := update.Newer(latest, version.Running)
 	code := CodePanelUpToDate
 	if has {
 		code = CodePanelUpdateAvailable
@@ -107,19 +108,43 @@ func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request, _ str
 	s.writeJSON(w, r, http.StatusOK, map[string]any{
 		"ok":               true,
 		"code":             code,
-		"params":           map[string]any{"latest": latest, "current": version.Version},
+		"params":           map[string]any{"latest": latest, "current": version.Running},
 		"update_available": has,
 		"state":            s.buildClientState(sess.CSRF),
 	})
 }
 
-// POST /api/upgrade: start `singgate update` detached; the page polls /api/upgrade-status.
+// Serialize the preflight and job launch with the panel's core-only updater.
+func (s *Server) startUpgrade(channel string) error {
+	s.coreTaskMu.Lock()
+	defer s.coreTaskMu.Unlock()
+	if s.coreTask.running || update.UpgradeRunning(s.paths, time.Now()) {
+		return update.ErrBusy
+	}
+	if channel != "" {
+		return s.ops.StartChannel(s.paths, channel)
+	}
+	return s.ops.StartUpgrade(s.paths)
+}
+
+// POST /api/upgrade without a channel updates the current channel.
 func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	if update.UpgradeRunning(s.paths, time.Now()) {
-		s.respondMutation(w, r, false, CodeUpgradeRunning, nil, "", sess.CSRF)
+	var body struct {
+		Channel string `json:"channel"`
+	}
+	if status, code := s.decodeJSONBody(r, &body); status != 0 {
+		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
 		return
 	}
-	if err := s.ops.StartUpgrade(s.paths); err != nil {
+	if body.Channel != "" && (!update.ValidChannel(body.Channel) || body.Channel == update.Channel()) {
+		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
+		return
+	}
+	if err := s.startUpgrade(body.Channel); err != nil {
+		if errors.Is(err, update.ErrBusy) {
+			s.respondMutation(w, r, false, CodeUpgradeRunning, nil, "", sess.CSRF)
+			return
+		}
 		s.respondMutation(w, r, false, CodeUpgradeStartFailed, nil, err.Error(), sess.CSRF)
 		return
 	}
@@ -136,7 +161,7 @@ func (s *Server) handleUpgradeStatus(w http.ResponseWriter, r *http.Request, _ s
 		"started_at":  st.StartedAt,
 		"finished_at": st.FinishedAt,
 		"from":        st.From,
-		"version":     version.Version,
+		"version":     version.Running,
 	}
 	if st.State == "running" && time.Since(time.Unix(st.StartedAt, 0)) >= update.UpgradeStaleAfter {
 		payload["stale"] = true
@@ -158,6 +183,11 @@ func (s *Server) handleCoreUpdate(w http.ResponseWriter, r *http.Request, _ stri
 	if s.coreTask.running {
 		s.coreTaskMu.Unlock()
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "running": true, "code": CodeCoreUpdateRunning})
+		return
+	}
+	if update.UpgradeRunning(s.paths, time.Now()) {
+		s.coreTaskMu.Unlock()
+		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeUpgradeRunning})
 		return
 	}
 	s.coreTask = coreTaskState{running: true, startedAt: time.Now(), code: CodeCoreUpdateStarted}
@@ -296,7 +326,7 @@ func (s *Server) applyAutoUpdate(now time.Time, coreCur string) {
 	panelHas := cs.Panel.HasUpdate
 	if latest, err := s.ops.CheckPanelLatest(); err == nil {
 		update.RecordPanel(s.paths, latest)
-		panelHas = update.Newer(latest, version.Version)
+		panelHas = update.Newer(latest, version.Running)
 	}
 	if !coreHas && !panelHas {
 		update.MarkAutoApplied(s.paths, now)
@@ -307,7 +337,7 @@ func (s *Server) applyAutoUpdate(now time.Time, coreCur string) {
 	}
 	// Mark first: `singgate update` restarts this panel, so nothing after it would run.
 	update.MarkAutoApplied(s.paths, now)
-	if err := s.ops.StartUpgrade(s.paths); err != nil {
+	if err := s.startUpgrade(""); err != nil {
 		log.Printf("auto update failed to start: %v", err)
 		return
 	}

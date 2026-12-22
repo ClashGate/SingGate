@@ -82,7 +82,7 @@ func PanelSlug() string {
 
 // ---------------------------------------------------------------- GitHub releases
 
-// Release is the latest stable release of a repository.
+// Release describes a published release of a repository.
 type Release struct {
 	Slug         string
 	Tag          string
@@ -106,7 +106,7 @@ func (r Release) AssetURL(name string) string {
 	return ""
 }
 
-func userAgent() string { return "SingGate/" + version.Version }
+func userAgent() string { return "SingGate/" + version.Running }
 
 // FetchLatestRelease asks the GitHub API (twice), then falls back to the releases/latest redirect,
 // which has no file list (ClashGate 1.43: the API is rate limited per IP).
@@ -135,32 +135,44 @@ func FetchLatestRelease(slug string) (Release, error) {
 	return Release{}, lastErr
 }
 
+type githubRelease struct {
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	TagName    string `json:"tag_name"`
+	Assets     []struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
 func fetchReleaseAPI(slug string) (Release, error) {
-	client := &http.Client{Timeout: 20 * time.Second}
-	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/"+slug+"/releases/latest", nil)
-	if err != nil {
+	var raw githubRelease
+	if err := getReleases(slug, "/latest", &raw); err != nil {
 		return Release{}, err
+	}
+	return raw.release(slug)
+}
+
+func getReleases(slug, path string, dst any) error {
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/"+slug+"/releases"+path, nil)
+	if err != nil {
+		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", userAgent())
 	resp, err := client.Do(req)
 	if err != nil {
-		return Release{}, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Release{}, fmt.Errorf("GitHub API HTTP %d", resp.StatusCode)
+		return fmt.Errorf("GitHub API HTTP %d", resp.StatusCode)
 	}
-	var raw struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&raw); err != nil {
-		return Release{}, err
-	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(dst)
+}
+
+func (raw githubRelease) release(slug string) (Release, error) {
 	if strings.TrimSpace(raw.TagName) == "" {
 		return Release{}, errors.New("GitHub API returned no tag")
 	}
@@ -346,7 +358,7 @@ func UpdateCore(p config.Paths, opt CoreOptions) (CoreResult, error) {
 	}
 	cur := config.CoreVersion(p)
 	res := CoreResult{From: cur, To: cur}
-	rel, err := FetchLatestRelease(slug)
+	rel, err := FetchChannelRelease(slug, Channel())
 	if err != nil {
 		return res, newErr(CodeCheckFailed, err.Error(), nil)
 	}
@@ -355,43 +367,14 @@ func UpdateCore(p config.Paths, opt CoreOptions) (CoreResult, error) {
 		return res, newErr(CodeCheckFailed, "empty release tag", nil)
 	}
 	RecordCore(p, cur, latest)
-	if cur != "" && version.Compare(cur, latest) >= 0 {
+	if cur != "" && !Newer(latest, cur) {
 		return res, nil
 	}
-	if version.Compare(latest, version.SingBoxMinVersion) < 0 {
-		return res, newErr(CodeCoreTooOld, "", map[string]any{"version": latest, "min": version.SingBoxMinVersion})
-	}
-
-	arch := LinuxArch()
 	tmpBin := p.CoreBin + ".new"
 	defer os.Remove(tmpBin)
-	var lastErr error
-	found := false
-	for _, name := range CoreAssetCandidates(latest, arch) {
-		u := rel.AssetURL(name)
-		if u == "" {
-			continue
-		}
-		if err := DownloadTarGzBinary(u, "sing-box", tmpBin); err != nil {
-			lastErr = newErr(CodeCoreDownloadFailed, name+": "+err.Error(), nil)
-			continue
-		}
-		if out, err := runQuiet(tmpBin, "version"); err != nil {
-			// e.g. a build for another libc or CPU level: try the next one silently.
-			lastErr = newErr(CodeCoreBinaryBroken, name+": "+out, nil)
-			_ = os.Remove(tmpBin)
-			continue
-		}
-		found = true
-		break
+	if err := stageCore(rel, tmpBin); err != nil {
+		return res, err
 	}
-	if !found {
-		if lastErr == nil {
-			lastErr = newErr(CodeCoreAssetMissing, "", map[string]any{"version": latest, "arch": arch})
-		}
-		return res, lastErr
-	}
-
 	if opt.Swap != nil {
 		opt.Swap.Lock()
 		defer opt.Swap.Unlock()
@@ -429,6 +412,43 @@ func UpdateCore(p config.Paths, opt CoreOptions) (CoreResult, error) {
 	}
 	RecordCore(p, latest, latest)
 	return CoreResult{Changed: true, From: cur, To: latest}, nil
+}
+
+func stageCore(rel Release, tmpBin string) error {
+	latest := rel.Version()
+	if version.Compare(latest, version.SingBoxMinVersion) < 0 {
+		return newErr(CodeCoreTooOld, "", map[string]any{"version": latest, "min": version.SingBoxMinVersion})
+	}
+
+	arch := LinuxArch()
+	var lastErr error
+	found := false
+	for _, name := range CoreAssetCandidates(latest, arch) {
+		u := rel.AssetURL(name)
+		if u == "" {
+			continue
+		}
+		if err := DownloadTarGzBinary(u, "sing-box", tmpBin); err != nil {
+			lastErr = newErr(CodeCoreDownloadFailed, name+": "+err.Error(), nil)
+			continue
+		}
+		if out, err := runQuiet(tmpBin, "version"); err != nil || strings.TrimSpace(strings.SplitN(out, "\n", 2)[0]) != "sing-box version "+latest {
+			// e.g. a build for another libc or CPU level: try the next one silently.
+			lastErr = newErr(CodeCoreBinaryBroken, name+": "+out, nil)
+			_ = os.Remove(tmpBin)
+			continue
+		}
+		found = true
+		break
+	}
+	if !found {
+		if lastErr == nil {
+			lastErr = newErr(CodeCoreAssetMissing, "", map[string]any{"version": latest, "arch": arch})
+		}
+		return lastErr
+	}
+
+	return nil
 }
 
 // RestartCoreAndWait restarts the core (a new binary needs a restart, SIGHUP keeps the old one)
@@ -501,38 +521,44 @@ type SelfResult struct {
 
 // UpdateSelf installs the latest SingGate release binary when it is strictly newer.
 func UpdateSelf(p config.Paths, slug string) (SelfResult, error) {
-	res := SelfResult{From: version.Version, To: version.Version}
-	rel, err := FetchLatestRelease(slug)
+	res := SelfResult{From: version.Running, To: version.Running}
+	rel, err := FetchChannelRelease(slug, Channel())
 	if err != nil {
 		return res, newErr(CodeCheckFailed, err.Error(), nil)
 	}
 	latest := rel.Version()
 	RecordPanel(p, latest)
-	if latest == "" || version.Compare(latest, version.Version) <= 0 {
+	if latest == "" || !Newer(latest, version.Running) {
 		return res, nil
-	}
-	name := PanelAssetName(LinuxArch())
-	u := rel.AssetURL(name)
-	if u == "" {
-		return res, newErr(CodePanelAssetMissing, "", map[string]any{"version": latest, "arch": LinuxArch()})
 	}
 	tmp := p.SelfBin + ".new"
 	defer os.Remove(tmp)
-	if err := DownloadTarGzBinary(u, "singgate", tmp); err != nil {
+	if err := stagePanel(rel, tmp); err != nil {
 		return res, err
-	}
-	if out, err := runQuiet(tmp, "version"); err != nil {
-		return res, fmt.Errorf("downloaded singgate does not run: %s", out)
-	} else if out != "SingGate v"+latest {
-		return res, fmt.Errorf("downloaded singgate version does not match v%s", latest)
 	}
 	if err := os.Rename(tmp, p.SelfBin); err != nil {
 		return res, err
 	}
-	return SelfResult{Changed: true, From: version.Version, To: latest}, nil
+	return SelfResult{Changed: true, From: version.Running, To: latest}, nil
 }
 
-// ---------------------------------------------------------------- update-check.json
+func stagePanel(rel Release, tmp string) error {
+	latest := rel.Version()
+	name := PanelAssetName(LinuxArch())
+	u := rel.AssetURL(name)
+	if u == "" {
+		return newErr(CodePanelAssetMissing, "", map[string]any{"version": latest, "arch": LinuxArch()})
+	}
+	if err := DownloadTarGzBinary(u, "singgate", tmp); err != nil {
+		return err
+	}
+	if out, err := runQuiet(tmp, "version"); err != nil {
+		return fmt.Errorf("downloaded singgate does not run: %s", out)
+	} else if out != "SingGate v"+latest {
+		return fmt.Errorf("downloaded singgate version does not match v%s", latest)
+	}
+	return nil
+}
 
 // Slot is the last check of one component.
 type Slot struct {
@@ -544,9 +570,10 @@ type Slot struct {
 
 // CheckState is stored in update-check.json.
 type CheckState struct {
-	Core          Slot  `json:"core"`
-	Panel         Slot  `json:"panel"`
-	AutoAppliedAt int64 `json:"auto_applied_at,omitempty"`
+	Channel       string `json:"channel,omitempty"`
+	Core          Slot   `json:"core"`
+	Panel         Slot   `json:"panel"`
+	AutoAppliedAt int64  `json:"auto_applied_at,omitempty"`
 }
 
 var checkMu sync.Mutex
@@ -564,7 +591,7 @@ func Newer(latest, current string) bool {
 	if current == "" {
 		return true
 	}
-	return version.Compare(latest, current) > 0
+	return compareRelease(latest, current) > 0
 }
 
 // LoadCheck reads update-check.json (empty when missing).
@@ -578,11 +605,18 @@ func loadCheckLocked(p config.Paths) CheckState {
 	var cs CheckState
 	if raw, err := os.ReadFile(p.UpdateCheckJSON); err == nil {
 		_ = json.Unmarshal(raw, &cs)
+		if cs.Channel == "" {
+			cs.Channel = "stable"
+		}
+		if cs.Channel != Channel() {
+			return CheckState{}
+		}
 	}
 	return cs
 }
 
 func saveCheckLocked(p config.Paths, cs CheckState) {
+	cs.Channel = Channel()
 	raw, err := json.MarshalIndent(cs, "", "  ")
 	if err != nil {
 		return
@@ -604,7 +638,7 @@ func RecordPanel(p config.Paths, latest string) {
 	checkMu.Lock()
 	defer checkMu.Unlock()
 	cs := loadCheckLocked(p)
-	cs.Panel = Slot{CheckedAt: time.Now().Unix(), Current: version.Version, Latest: trimV(latest), HasUpdate: Newer(latest, version.Version)}
+	cs.Panel = Slot{CheckedAt: time.Now().Unix(), Current: version.Running, Latest: trimV(latest), HasUpdate: Newer(latest, version.Running)}
 	saveCheckLocked(p, cs)
 }
 
@@ -632,8 +666,8 @@ func PublicView(p config.Paths, coreCurrent string) (core, panel Slot) {
 	}
 	core.HasUpdate = cs.Core.Latest != "" && core.Current != "" && Newer(cs.Core.Latest, core.Current)
 	panel = cs.Panel
-	panel.Current = version.Version
-	panel.HasUpdate = Newer(cs.Panel.Latest, version.Version)
+	panel.Current = version.Running
+	panel.HasUpdate = Newer(cs.Panel.Latest, version.Running)
 	return core, panel
 }
 
@@ -670,6 +704,10 @@ func shQuote(s string) string {
 
 // UpgradeScript is the shell run outside the panel's cgroup: `singgate update` restarts the panel itself.
 func UpgradeScript(p config.Paths, bin string, started int64) string {
+	return jobScript(p, bin, started, "update")
+}
+
+func jobScript(p config.Paths, bin string, started int64, command string) string {
 	tmp := p.UpgradeStatusJSON + ".tmp"
 	env := ""
 	if p.Root != config.DefaultRootDir {
@@ -679,19 +717,28 @@ func UpgradeScript(p config.Paths, bin string, started int64) string {
 		env += "SINGGATE_REPO=" + shQuote(repo) + " "
 	}
 	return fmt.Sprintf(
-		"sleep 1; %s%s update > %s 2>&1; rc=$?; "+
+		"sleep 1; %s%s %s > %s 2>&1; rc=$?; "+
 			"printf '{\"state\":\"done\",\"rc\":%%d,\"started_at\":%d,\"finished_at\":%%d}\\n' \"$rc\" \"$(date +%%s)\" > %s && mv -f %s %s",
-		env, shQuote(bin), shQuote(p.UpgradeLog), started, shQuote(tmp), shQuote(tmp), shQuote(p.UpgradeStatusJSON))
+		env, shQuote(bin), command, shQuote(p.UpgradeLog), started, shQuote(tmp), shQuote(tmp), shQuote(p.UpgradeStatusJSON))
 }
 
 // StartUpgradeJob launches `singgate update` detached from the panel (systemd-run, else setsid),
 // copying ClashGate's start_upgrade_job.
-func StartUpgradeJob(p config.Paths) error {
+func StartUpgradeJob(p config.Paths) error { return startJob(p, "update") }
+
+func StartChannelJob(p config.Paths, channel string) error {
+	if !ValidChannel(channel) || channel == Channel() {
+		return errors.New("invalid channel change")
+	}
+	return startJob(p, "switch-channel "+channel)
+}
+
+func startJob(p config.Paths, command string) error {
 	if runtime.GOOS != "linux" {
 		return errors.New("self-upgrade is only supported on Linux")
 	}
 	started := time.Now().Unix()
-	if raw, err := json.Marshal(UpgradeStatus{State: "running", StartedAt: started, From: version.Version}); err == nil {
+	if raw, err := json.Marshal(UpgradeStatus{State: "running", StartedAt: started, From: version.Running}); err == nil {
 		if err := config.AtomicWrite(p.UpgradeStatusJSON, append(raw, '\n'), 0o600); err != nil {
 			return err
 		}
@@ -700,9 +747,9 @@ func StartUpgradeJob(p config.Paths) error {
 	if _, err := os.Stat(bin); err != nil {
 		bin = "/usr/local/bin/singgate"
 	}
-	script := UpgradeScript(p, bin, started)
+	script := jobScript(p, bin, started, command)
 	fail := func(err error) error {
-		if raw, merr := json.Marshal(UpgradeStatus{State: "done", RC: 127, StartedAt: started, FinishedAt: time.Now().Unix(), From: version.Version}); merr == nil {
+		if raw, merr := json.Marshal(UpgradeStatus{State: "done", RC: 127, StartedAt: started, FinishedAt: time.Now().Unix(), From: version.Running}); merr == nil {
 			_ = config.AtomicWrite(p.UpgradeStatusJSON, append(raw, '\n'), 0o600)
 		}
 		_ = os.WriteFile(p.UpgradeLog, []byte(err.Error()+"\n"), 0o600)

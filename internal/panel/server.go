@@ -62,10 +62,11 @@ type CoreOps struct {
 	CheckCoreLatest  func() (string, error)
 	CheckPanelLatest func() (string, error)
 	StartUpgrade     func(p config.Paths) error
+	StartChannel     func(config.Paths, string) error
 }
 
 func latestReleaseVersion(slug string) (string, error) {
-	rel, err := update.FetchLatestRelease(slug)
+	rel, err := update.FetchChannelRelease(slug, update.Channel())
 	if err != nil {
 		return "", err
 	}
@@ -86,11 +87,17 @@ func DefaultCoreOps() CoreOps {
 		CheckCFToken:    config.CheckCloudflareToken,
 		CheckDNS:        config.CheckDNSPointsHere,
 		UpdateCore: func(p config.Paths, swap sync.Locker) (update.CoreResult, error) {
+			unlock, err := update.AcquireLock(p)
+			if err != nil {
+				return update.CoreResult{}, err
+			}
+			defer unlock()
 			return update.UpdateCore(p, update.CoreOptions{Swap: swap, Restart: true})
 		},
 		CheckCoreLatest:  func() (string, error) { return latestReleaseVersion(update.CoreRepo) },
 		CheckPanelLatest: func() (string, error) { return latestReleaseVersion(update.PanelSlug()) },
 		StartUpgrade:     update.StartUpgradeJob,
+		StartChannel:     update.StartChannelJob,
 	}
 }
 
@@ -171,6 +178,9 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 		}
 		if ops.CheckPanelLatest != nil {
 			co.CheckPanelLatest = ops.CheckPanelLatest
+		}
+		if ops.StartChannel != nil {
+			co.StartChannel = ops.StartChannel
 		}
 		if ops.StartUpgrade != nil {
 			co.StartUpgrade = ops.StartUpgrade

@@ -11,14 +11,14 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.30" src="https://img.shields.io/badge/source-v0.30-1d6fe0" />
+  <img alt="Source: v0.31" src="https://img.shields.io/badge/source-v0.31-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ## What it does
 
 - **One command to a working server**: deploy a sing-box (1.14+) proxy server and HTTPS web panel on a common Linux VPS; the installer prints a ready-to-use subscription URL.
-- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Switch modes in one card and reveal the target domain or IP fields only when they need to change.
+- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Certificate changes preserve nodes. Changing the server address replaces all nodes with one new default node and rotates the subscription link while preserving the panel password and port.
 - **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
 - **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style profile. Common `.srs` files are bundled in SingGate and served from stable local URLs instead of external GitHub links. The QR code opens iOS sing-box with the profile name and URL already filled in.
@@ -62,8 +62,11 @@ Run `singgate` for the interactive menu, or use a subcommand:
 
 ### Update and maintenance
 
+New installations use stable releases. Confirm a switch in **Settings → Update channel** to update and briefly restart both components. Test builds pair a published prerelease from `test` with an official sing-box prerelease. Returning to stable allows downgrades. If the new core rejects the current configuration, the switch stops.
+
 | Command | Description |
 | --- | --- |
+| `singgate switch-channel test` / `singgate switch-channel stable` | Switch both components immediately |
 | `singgate update` | Update sing-box core and SingGate panel |
 | `singgate lang [zh\|en]` | Switch CLI language |
 | `singgate help` | List all subcommands |

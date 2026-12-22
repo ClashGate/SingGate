@@ -188,7 +188,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.30')
+  const [metaVersion, setMetaVersion] = useState('0.31')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -327,7 +327,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.30')
+        setMetaVersion(sess.version || '0.31')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -523,14 +523,13 @@ export function App() {
   // Copied from ClashGate useUpdates.js reloadPanelAfterUpgrade: the upgrade runs detached and restarts
   // the panel; poll /api/upgrade-status through the restart, then report and reload.
   const trackUpgrade = useCallback(
-    async (previousVersion: string) => {
+    async () => {
       if (upgradingRef.current) return
       upgradingRef.current = true
       setUpgrading(true)
       setBusyKey('upgrade')
       const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
       const deadline = Date.now() + 360000
-      let sawDown = false
       let restartShown = false
       while (Date.now() < deadline) {
         await sleep(2000)
@@ -542,7 +541,6 @@ export function App() {
             window.location.reload()
             return
           }
-          sawDown = true
           if (!restartShown) {
             restartShown = true
             showToast(t('面板正在重启，请稍候……'), true)
@@ -550,10 +548,6 @@ export function App() {
           continue
         }
         if (!d) continue
-        // Back on a different version: the upgrade landed even if the status file was not rewritten yet.
-        if (d.version && previousVersion && d.version !== previousVersion && (d.state !== 'running' || sawDown)) {
-          d = { ...d, state: 'done', rc: 0 }
-        }
         if (d.state !== 'done') {
           if (d.stale) break
           continue
@@ -585,11 +579,23 @@ export function App() {
     [showToast, t]
   )
 
-  const startUpgrade = useCallback(async () => {
-    const previous = state?.version || ''
-    const ok = await runMutation('/api/upgrade', {}, '/api/upgrade')
-    if (ok) void trackUpgrade(previous)
-  }, [runMutation, state?.version, trackUpgrade])
+  const startUpgrade = useCallback(async (channel?: 'stable' | 'test') => {
+    const ok = await runMutation('/api/upgrade', channel ? { channel } : {}, '/api/upgrade')
+    if (ok) void trackUpgrade()
+  }, [runMutation, trackUpgrade])
+
+  function confirmChannel(channel: 'stable' | 'test') {
+    setConfirm({
+      open: true,
+      title: channel === 'test' ? t('切换到测试版？') : t('切回正式版？'),
+      message: channel === 'test'
+        ? t('将立即安装 SingGate 测试版和 sing-box 预发布版。服务会短暂中断，测试版本可能存在兼容性问题。')
+        : t('将立即安装 SingGate 和 sing-box 的最新正式版，版本号可能降低。服务会短暂中断。'),
+      confirmText: t('确认切换'),
+      tone: 'warn',
+      onConfirm: () => void startUpgrade(channel),
+    })
+  }
 
   // ClashGate checkUpdateAndPrompt: a newer release asks to upgrade at once.
   const handleCheckUpdate = useCallback(async () => {
@@ -688,7 +694,7 @@ export function App() {
   useEffect(() => {
     if (!authed || !state || resumeCheckedRef.current) return
     resumeCheckedRef.current = true
-    if (state.updates?.upgrading) void trackUpgrade(state.version)
+    if (state.updates?.upgrading) void trackUpgrade()
   }, [authed, state, trackUpgrade])
 
   const handleLogin = async (e: FormEvent) => {
@@ -1426,6 +1432,7 @@ export function App() {
                   t={t}
                   onOpenPasswordModal={() => setPwModalOpen(true)}
                   onChangeTheme={handleChangeTheme}
+                  onSwitchChannel={confirmChannel}
                   onToggleAutoUpdate={handleToggleAutoUpdate}
                   onUpdateCore={handleUpdateCore}
                   onOpenAbout={() => selectTab('about')}

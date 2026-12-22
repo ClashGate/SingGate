@@ -243,7 +243,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		ClientRouting:       st.ClientRouting,
 		Routing:             st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
 		RuleSetPresets: config.RuleSetPresets(st.Settings),
-		Version:        version.Version,
+		Version:        version.Running,
 		CoreVersion:    coreSt.Version,
 		CSRF:           csrf,
 		DefaultLang:    defaultLang,
@@ -366,7 +366,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		s.writeJSON(w, r, http.StatusOK, map[string]any{
 			"authenticated": false,
-			"version":       version.Version,
+			"version":       version.Running,
 			"core_version":  coreSt.Version,
 			"default_lang":  defLang,
 		})
@@ -375,7 +375,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, r, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrf":          sess.CSRF,
-		"version":       version.Version,
+		"version":       version.Running,
 		"core_version":  coreSt.Version,
 		"default_lang":  defLang,
 	})

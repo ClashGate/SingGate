@@ -7,14 +7,18 @@ import (
 
 // Compared as integer segments (0.01 < 0.02 < ... < 0.09 < 0.10): never write 0.1 or 0.2.
 const (
-	Version           = "0.30"
-	BuildTag          = "20261222-v0.30"
+	Version           = "0.31"
+	BuildTag          = "20261222-v0.31"
 	RepoOwner         = "ClashGate"
 	RepoName          = "SingGate"
 	RepoSlug          = RepoOwner + "/" + RepoName
 	RepoURL           = "https://github.com/" + RepoSlug
 	SingBoxMinVersion = "1.14.0"
 )
+
+// Running includes the test build suffix set at link time. Keep Version numeric
+// for the backup format, cluster compatibility and installation metadata.
+var Running = Version
 
 // ParseTuple parses a dotted version string (with optional leading "v" and suffix like "-rc1")
 // into integer segments for numeric comparison.

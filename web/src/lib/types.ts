@@ -172,6 +172,7 @@ export interface UpdateSlot {
 }
 
 export interface UpdatesView {
+  channel: 'stable' | 'test'
   core: UpdateSlot
   panel: UpdateSlot
   upgrading: boolean

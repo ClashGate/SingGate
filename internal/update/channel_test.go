@@ -1,0 +1,102 @@
+package update
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/version"
+)
+
+func TestChannelSelection(t *testing.T) {
+	list := []githubRelease{
+		{TagName: "v1.15.0-beta.9", Prerelease: true},
+		{TagName: "v1.15.0-beta.10", Prerelease: true},
+		{TagName: "v1.15.0-rc.1", Draft: true, Prerelease: true},
+		{TagName: "v1.15.1"},
+		{TagName: "v0.31-test.1", Prerelease: true},
+		{TagName: "v0.31-test.3", Prerelease: true},
+	}
+	for slug, want := range map[string]string{CoreRepo: "1.15.0-beta.10", PanelSlug(): "0.31-test.3"} {
+		got, err := selectTestRelease(slug, list)
+		if err != nil || got.Version() != want {
+			t.Fatalf("%s: %s %v", slug, got.Version(), err)
+		}
+	}
+	if _, err := selectTestRelease(PanelSlug(), list[:4]); err == nil {
+		t.Fatal("accepted stable fallback for test")
+	}
+	if !Newer("1.15.0-beta.10", "1.15.0-beta.9") || !Newer("1.15.0-rc.1", "1.15.0-beta.10") || Newer("1.15.0-beta.1", "1.15.0") {
+		t.Fatal("prerelease ordering")
+	}
+	p := config.NewPaths(t.TempDir())
+	RecordPanel(p, "9.00")
+	old := version.Running
+	defer func() { version.Running = old }()
+	version.Running = "0.31-test.1"
+	if Channel() != "test" || LoadCheck(p).Panel.Latest != "" {
+		t.Fatal("reused another channel's cache")
+	}
+}
+
+func TestInstallPair(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux update scripts")
+	}
+	for _, scenario := range []string{"success", "check failure", "restart failure"} {
+		t.Run(scenario, func(t *testing.T) {
+			p := config.NewPaths(t.TempDir())
+			if err := os.MkdirAll(filepath.Dir(p.SelfBin), 0755); err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range []string{p.SelfBin, p.CoreBin} {
+				if err := os.WriteFile(file, []byte("original"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				name := r.URL.Path[1:]
+				script := "#!/bin/sh\necho 'SingGate v0.31-test.1'\n"
+				if name == "sing-box" {
+					script = "#!/bin/sh\nif [ \"$1\" = version ]; then echo 'sing-box version 1.15.0-beta.4'; exit 0; fi\n"
+					if scenario == "check failure" {
+						script += "exit 1\n"
+					}
+				}
+				gz := gzip.NewWriter(w)
+				tw := tar.NewWriter(gz)
+				tw.WriteHeader(&tar.Header{Name: name, Size: int64(len(script)), Mode: 0755})
+				tw.Write([]byte(script))
+				tw.Close()
+				gz.Close()
+			}))
+			defer server.Close()
+			panel := Release{Tag: "v0.31-test.1", Assets: map[string]string{PanelAssetName(LinuxArch()): server.URL + "/singgate"}}
+			core := Release{Tag: "v1.15.0-beta.4", Assets: map[string]string{CoreAssetCandidates("1.15.0-beta.4", LinuxArch())[0]: server.URL + "/sing-box"}}
+			restarts := 0
+			err := installPair(p, panel, core, func(config.Paths) error {
+				restarts++
+				if scenario == "restart failure" && restarts == 1 {
+					return errors.New("service unavailable")
+				}
+				return nil
+			})
+			if (err == nil) != (scenario == "success") || restarts != map[string]int{"success": 1, "check failure": 0, "restart failure": 2}[scenario] {
+				t.Fatalf("restarts %d, error %v", restarts, err)
+			}
+			for _, file := range []string{p.SelfBin, p.CoreBin} {
+				data, e := os.ReadFile(file)
+				if e != nil || (string(data) == "original") != (err != nil) {
+					t.Fatalf("inconsistent installation: %s", file)
+				}
+			}
+		})
+	}
+}

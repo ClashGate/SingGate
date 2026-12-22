@@ -59,6 +59,11 @@ func Run(args []string, distFS fs.FS) error {
 		return cmdRestart(paths, pr)
 	case "log":
 		return cmdLog()
+	case "switch-channel":
+		if len(rest) != 1 || !config.IsInstalled(paths) {
+			return fmt.Errorf("usage: singgate switch-channel stable|test")
+		}
+		return update.SwitchChannel(paths, rest[0])
 	case "update":
 		return cmdUpdate(paths, pr)
 	case "update-finish":
@@ -79,7 +84,7 @@ func Run(args []string, distFS fs.FS) error {
 		}
 		return cmdLang(paths, pr, arg)
 	case "version", "-v", "--version":
-		fmt.Printf("SingGate v%s\n", version.Version)
+		fmt.Printf("SingGate v%s\n", version.Running)
 		return nil
 	case "help", "-h", "--help":
 		printUsage(pr)
@@ -222,7 +227,8 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 			return update.CoreResult{From: "1.14.10", To: "1.14.10"}, nil
 		},
 		CheckCoreLatest:  func() (string, error) { return "1.14.10", nil },
-		CheckPanelLatest: func() (string, error) { return version.Version, nil },
+		CheckPanelLatest: func() (string, error) { return version.Running, nil },
+		StartChannel:     func(config.Paths, string) error { return fmt.Errorf("preview mode does not upgrade") },
 		StartUpgrade: func(config.Paths) error {
 			return fmt.Errorf("preview mode does not upgrade")
 		},
@@ -257,7 +263,7 @@ func runMenu(paths config.Paths, pr printer) error {
 	for {
 		fmt.Println()
 		if pr.lang == "en" {
-			fmt.Printf("SingGate v%s\n", version.Version)
+			fmt.Printf("SingGate v%s\n", version.Running)
 			fmt.Println("  1) Status")
 			fmt.Println("  2) Node info & links")
 			fmt.Println("  3) Show subscription URL")
@@ -271,7 +277,7 @@ func runMenu(paths config.Paths, pr printer) error {
 			fmt.Println("  u) Uninstall")
 			fmt.Println("  0) Exit")
 		} else {
-			fmt.Printf("SingGate v%s 管理菜单\n", version.Version)
+			fmt.Printf("SingGate v%s 管理菜单\n", version.Running)
 			fmt.Println("  1) 查看运行状态 (status)")
 			fmt.Println("  2) 查看节点配置 (info)")
 			fmt.Println("  3) 查看订阅链接 (sub)")
@@ -343,10 +349,11 @@ Usage: singgate [subcommand]
   log               show recent service logs
   cert [domain]     switch certificate mode or change domain / IP
   update            update sing-box core and SingGate panel
+  switch-channel stable|test  switch both components immediately
   lang [zh|en]      switch and save the CLI language
   uninstall         uninstall SingGate (firewall rules untouched)
   help              show this help
-`, version.Version)
+`, version.Running)
 		return
 	}
 	fmt.Printf(`SingGate (singgate) —— sing-box 代理服务端管理命令 (v%s)
@@ -362,8 +369,9 @@ Usage: singgate [subcommand]
   log               查看最近服务日志
   cert [domain]     切换证书模式或更换域名 / IP
   update            更新 sing-box 内核与 SingGate 面板
+  switch-channel stable|test  立即切换面板与内核的更新通道
   lang [zh|en]      切换并保存命令行语言
   uninstall         卸载 SingGate（不修改防火墙规则）
   help              显示本帮助
-`, version.Version)
+`, version.Running)
 }

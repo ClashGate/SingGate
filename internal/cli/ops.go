@@ -45,7 +45,7 @@ func cmdStatus(paths config.Paths, pr printer) error {
 	panelAct := systemdActive(config.PanelService)
 	certInfo := config.InspectCert(paths, st.Settings)
 
-	pr.printf("运行状态（SingGate v%s）", version.Version)
+	pr.printf("运行状态（SingGate v%s）", version.Running)
 	pr.printf("  统一目录：%s", paths.Root)
 	pr.printf("  sing-box 内核：%s  %s", formatSvcState(coreSt.Active, pr), coreSt.Version)
 	pr.printf("  管理面板：%s（%s，端口 %d）", formatSvcState(panelAct, pr), config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
@@ -328,7 +328,7 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 		selfUpdated = true
 		pr.printf("SingGate 面板已更新：v%s -> v%s", res.From, res.To)
 	} else {
-		pr.printf("SingGate 面板已是最新版本：v%s", version.Version)
+		pr.printf("SingGate 面板已是最新版本：v%s", version.Running)
 	}
 
 	// 3. A new binary finishes the update itself, so the config is compiled by the new version.

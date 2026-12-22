@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronRight, Copy, RefreshCw, Upload } from 'lucide-react'
+import { ChevronRight, Copy, RefreshCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Spinner } from '../components/Spinner'
@@ -16,6 +16,7 @@ interface SettingsPageProps {
   t: (k: string, params?: Record<string, string | number>) => string
   onOpenPasswordModal: () => void
   onChangeTheme: (next: ThemeMode) => void
+  onSwitchChannel: (channel: 'stable' | 'test') => void
   onToggleAutoUpdate: (next: boolean) => void
   onUpdateCore: () => void
   onOpenAbout: () => void
@@ -68,6 +69,7 @@ export function SettingsPage({
   t,
   onOpenPasswordModal,
   onChangeTheme,
+  onSwitchChannel,
   onToggleAutoUpdate,
   onUpdateCore,
   onOpenAbout,
@@ -75,6 +77,7 @@ export function SettingsPage({
   onNotify,
 }: SettingsPageProps) {
   const liquid = useLiquidTheme()
+  const testing = state.updates?.channel === 'test'
   const autoUpdate = !!state.settings.auto_update
   const mcpEnabled = !!state.settings.mcp_enabled
   const customEnabled = !!(state.custom_active || state.custom_server_enabled || state.settings.custom_server_enabled)
@@ -309,17 +312,29 @@ export function SettingsPage({
         )}
       </section>
 
-      <section id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[104px]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section id="settings-channel-card" className="sg-card p-5 sm:p-6 flex items-center justify-between gap-3 min-h-[104px]">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold tracking-tight">{t('更新通道')}</h2>
+          <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+            {testing ? t('测试版 · 面板与 sing-box') : t('正式版 · 面板与 sing-box')}
+          </p>
+        </div>
+        <SgButton size="sm" disabled={!!busyKey || upgrading} onClick={() => onSwitchChannel(testing ? 'stable' : 'test')}>
+          {testing ? t('切回正式版') : t('切换测试版')}
+        </SgButton>
+      </section>
+
+      <section id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight">{t('备份与恢复')}</h2>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('导出或恢复可移植配置备份（不含证书、密钥和集群身份）')}
+              {t('不含证书、密钥和集群身份')}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex gap-2 shrink-0">
             <SgLinkButton href="/api/backup" download="singgate-backup.json.gz" tone="secondary" size="sm">
-              {t('导出备份')}
+              {t('导出')}
             </SgLinkButton>
             <input
               ref={fileRef}
@@ -333,15 +348,15 @@ export function SettingsPage({
               size="sm"
               disabled={restoreBusy}
               onClick={() => fileRef.current?.click()}
-              icon={restoreBusy ? <Spinner size={13} /> : <Upload size={13} />}
+              icon={restoreBusy ? <Spinner size={13} /> : undefined}
             >
-              {restoreBusy ? t('恢复中…') : t('恢复备份')}
+              {restoreBusy ? t('恢复中…') : t('恢复')}
             </SgButton>
           </div>
         </div>
       </section>
 
-      <section id="settings-about-card" className="sg-card flex min-h-[104px]">
+      <section id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[104px]">
         <button
           type="button"
           onClick={onOpenAbout}

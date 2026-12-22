@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag, including v (e.g. v0.28)'
+        description: 'main: v0.31 / test: v0.31-test.1'
         required: true
         type: string
       commit:
-        description: 'Full 40-character commit SHA from main'
+        description: 'Full 40-character commit SHA from the selected branch'
         required: true
         type: string
       build_only:
@@ -19,7 +19,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: singgate-${{ inputs.build_only && github.run_id || 'stable-release' }}
+  group: singgate-${{ inputs.build_only && github.run_id || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -35,11 +35,15 @@ jobs:
     outputs:
       artifact: ${{ steps.packages.outputs.artifact-id }}
     steps:
-      - name: Require main and explicit release coordinates
+      - name: Require the matching branch and explicit release coordinates
         shell: bash
         run: |
-          [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]{2,}$ ]]
+          if [[ "$GITHUB_REF" == refs/heads/test ]]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]{2,}-test\.[1-9][0-9]*$ ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]{2,}$ ]]
+          fi
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +65,7 @@ jobs:
             exit 1
           fi
           version=${TAG#v}
+          version=${version%%-*}
           test "$(awk '$1=="Version" && $2=="=" {print $3}' internal/version/version.go)" = "\"$version\""
           grep -Fxq "SG_VERSION=\"$version\"" install.sh
           jq -e --arg v "$version.0" '.version == $v' web/package.json
@@ -86,6 +91,12 @@ jobs:
       - name: Package both architectures and generate checksums
         shell: bash
         run: |
+          if [[ "$GITHUB_REF" == refs/heads/test ]]; then
+            export SG_TEST_VERSION="${TAG#v}"
+            core=$(curl -fsSL --retry 3 'https://api.github.com/repos/SagerNet/sing-box/releases?per_page=30' |
+              jq -er '[.[] | select(.prerelease and (.draft | not)) | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+-(alpha|beta|rc)[.][0-9]+$"))][0]')
+            sed -i "s/^SG_VERSION=.*/SG_VERSION=\"$SG_TEST_VERSION\"/;s/^SINGBOX_VERSION=.*/SINGBOX_VERSION=\"${core#v}\"/" install.sh
+          fi
           bash scripts/package.sh
           cd dist
           for arch in amd64 arm64; do
@@ -113,7 +124,7 @@ jobs:
 
   publish:
     needs: build
-    if: ${{ !inputs.build_only && github.ref == 'refs/heads/main' }}
+    if: ${{ !inputs.build_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -131,7 +142,7 @@ jobs:
         run: |
           sha256sum singgate-linux-{amd64,arm64}.tar.gz | cmp - SHA256SUMS
 
-      - name: Stage verified assets and publish Latest
+      - name: Publish verified assets on the selected channel
         working-directory: dist
         shell: bash
         env:
@@ -143,10 +154,17 @@ jobs:
           gh api --paginate "$repo/releases?per_page=100" |
             jq -es --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)'
           latest=$(gh api "$repo/releases/latest" --jq .tag_name)
-          printf '%s\n' "$latest" "$TAG" | sort -V -C
+          if [[ "$GITHUB_REF" == refs/heads/test ]]; then
+            prerelease=true
+            make_latest=false
+          else
+            prerelease=false
+            make_latest=true
+            printf '%s\n' "$latest" "$TAG" | sort -V -C
+          fi
 
           draft=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$COMMIT" \
-            -f name="SingGate $TAG" -F draft=true -F generate_release_notes=false --jq .id)
+            -f name="SingGate $TAG" -F draft=true -F prerelease="$prerelease" -F generate_release_notes=false --jq .id)
           echo "Draft $draft"
           files=(singgate-linux-amd64.tar.gz singgate-linux-arm64.tar.gz SHA256SUMS)
           gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY"
@@ -159,6 +177,10 @@ jobs:
 
           # Create only. A concurrent tag creation fails here without moving any ref.
           gh api "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent
-          gh api --method PATCH "$repo/releases/$draft" -F draft=false -F prerelease=false \
-            -f make_latest=true --jq .html_url
-          test "$(gh api "$repo/releases/latest" --jq .id)" = "$draft"
+          gh api --method PATCH "$repo/releases/$draft" -F draft=false -F prerelease="$prerelease" \
+            -f make_latest="$make_latest" --jq .html_url
+          if [[ "$prerelease" == true ]]; then
+            test "$(gh api "$repo/releases/latest" --jq .tag_name)" = "$latest"
+          else
+            test "$(gh api "$repo/releases/latest" --jq .id)" = "$draft"
+          fi

@@ -6,7 +6,16 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## Unreleased HTTPS changes after 0.30
+## 0. Status for 0.31
+
+The owner requested a test branch and paired channel switches. **Settings → Update channel** asks for confirmation before changing both binaries. The backup card uses compact export and restore actions on one row.
+
+- `main` ships stable releases. `test` ships published prereleases for opt-in users. Publishing is manual on either branch. Keep the README installer on GitHub Latest. A source push alone does not deliver a binary.
+- The test build sets `version.Running` to e.g. `0.31-test.1` at link time. `version.Version` stays numeric for backups and peer compatibility. The running binary selects the channel for manual checks, weekly checks, self-updates and core updates. Missing prereleases fail explicitly.
+- `singgate switch-channel stable|test` is also the detached job behind the confirmed UI action. It validates both versions and checks the current config before swapping, then restarts both services and attempts to restore both binaries on failure. It preserves live config and drafts. Downgrades are intentional when returning to stable.
+- Verification included browser checks with mock responses, update handler tests, simulated download/restart failure and rollback tests, and generated server and client configuration checks with official sing-box 1.15.0-beta.4. No customer VPS is involved.
+
+### HTTPS in 0.31
 
 - **切换证书模式** operates on the existing host. Keep node credentials and subscription links intact. A mode requiring a different host guides the operator into the separate address workflow. DNS token-only updates still use the token endpoint.
 - **更换地址** sits next to the address on the certificate card. Both workflows share the certificate selector and setup instructions. During address changes, filter methods by the new host and keep the preferred method when compatible. Manual replacements can be staged under `/etc/singgate/certs.new/`.
@@ -16,7 +25,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status for 0.30
 
-**Current source version is 0.30.** Check GitHub Releases for publication status.
+**Historical 0.30 baseline.** Check GitHub Releases for publication status.
 
 The owner now permits choosing the glass framework on visual quality. A local comparison of the same routing list and editor with Glisse 1.0.2 and Liquid Glass UI retained Liquid Glass UI for its refractive controls and translucent dialog. No Glisse dependency was added. The new backdrop and surface styles live outside the registry. The mobile header groups actions into two rows and centers the current navigation item.
 
@@ -61,15 +70,15 @@ The following notes describe 0.29. The 0.30 changes above supersede the older pa
 
 ### Manual release workflow
 
-Open [Actions → Release SingGate](https://github.com/ClashGate/SingGate/actions/workflows/release.yml), select **Run workflow** and keep the branch on `main`. Pushes and tags do not start a release. The workflow only runs on manual dispatch.
+Open [Actions → Release SingGate](https://github.com/ClashGate/SingGate/actions/workflows/release.yml), select **Run workflow** and choose `main` for stable or `test` for a prerelease. Pushes and tags do not start a release. The workflow only runs on manual dispatch.
 
-1. Enter `tag` with its leading `v` (for example, `v0.28`). It must match the Go version, the tagged installer version and the two web package manifests. Use an unused version newer than Latest for a real release.
-2. Paste the full 40-character lowercase `commit` SHA from main. The workflow checks that it belongs to main at dispatch and builds exactly that commit. Get the intended tip with `git ls-remote origin refs/heads/main` if necessary.
+1. Enter `tag` with its leading `v` (for example, `v0.31` on main or `v0.31-test.1` on test). It must match the Go version, the tagged installer version and the two web package manifests. Use a new tag. Increment the test suffix for each test of the same base version. Stable tags must be newer than Latest.
+2. Paste the full 40-character lowercase `commit` SHA from the chosen branch. The workflow checks that it belongs to that branch at dispatch and builds exactly that commit. Get the intended tip with `git ls-remote origin refs/heads/main` if necessary.
 3. Leave `build_only` unchecked and click **Run workflow** once to publish. Check it for a rehearsal with no write job. A rehearsal may reuse an existing version and its original commit. The equivalent read-only command for the 0.27 snapshot is `gh workflow run release.yml --repo ClashGate/SingGate --ref main -f tag=v0.27 -f commit=d716f89c9938a1df37407926928dc7a75f9b4367 -f build_only=true`.
 
 The read-only build caches npm and Go data, compiles the web UI once and runs `scripts/package.sh` for both Linux architectures. Its run artifact holds `singgate-linux-amd64.tar.gz`, `singgate-linux-arm64.tar.gz` and `SHA256SUMS` for seven days. There is no test suite or generated release text in this workflow.
 
-Only the publish job has repository write access. It downloads that run's artifact, verifies the checksums, checks for a conflicting tag or release including drafts, then stages a draft at the requested commit. It compares all three uploaded asset digests before creating the tag and publishing the release as Latest. This is what updates the existing one-line README installer.
+Only the publish job has repository write access. It downloads that run's artifact, verifies the checksums, checks for a conflicting tag or release including drafts, then stages a draft at the requested commit. It compares all three uploaded asset digests before creating the tag and publishing. Only stable builds become Latest. Test builds pin a sing-box prerelease in the packaged installer and leave Latest untouched.
 
 Release runs are serialized. On failure, inspect the run, draft and tag before retrying. The workflow will not replace assets or move an existing tag. A failed upload can leave an unpublished draft. A failure after tag creation can leave the tag and draft in place. Resolve the interrupted release explicitly before another publishing run. Never reissue v0.27 as a test.
 
@@ -319,12 +328,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.28 | Remove Liquid Glass, rebuild server routing, harden authenticated proxies and configuration/certificate/update transactions | `web/src/pages/RoutingPage.tsx`, `web/src/components/Modal.tsx`, `internal/panel/apply.go`, `internal/config/system.go`, `internal/cli/ops.go` |
 | 0.29 | Rebuild the official Glass skin, repair the language portal, move certificate targets into a dialog, correct node-link placement and harden public-address fetching | `web/src/components/AdaptiveControls.tsx`, `web/src/components/Modal.tsx`, `web/src/App.tsx`, `web/src/pages/CertsPage.tsx`, `internal/config/public_ip.go` |
 | 0.30 | Refine Glass, simplify node sharing and HTTPS target editing, preserve the default route when adding rules | `web/src/pages/RoutingPage.tsx`, `web/src/pages/CertsPage.tsx`, `web/src/pages/NodesPage.tsx`, `web/src/index.css` |
+| 0.31 | Paired channels, compact backup card, separate certificate replacement and address changes | `internal/update/channel.go`, `web/src/pages/SettingsPage.tsx`, `internal/panel/certs.go` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.31 | Switch both components between stable and test builds, streamline backups and separate certificate changes from server address changes. |
 | 0.30 | Refined Glass and mobile navigation, added routing search, primary selection, prefix checks and conflict warnings, preserved unmatched traffic routing, simplified node sharing and inlined certificate target editing. |
 | 0.29 | Restored and redesigned **玻璃** with unchanged official WebGL2 controls and readable content panels; fixed language-menu clipping, certificate target dialogs and misleading outbound link placement; strengthened subscription/peer IP validation. |
 | 0.28 | Removed Liquid Glass and WebGL dependencies, rebuilt server routing around a list/editor workflow with unsaved-change protection, tightened dashboard/custom/subscription access, and fixed apply, certificate, listener and update failure handling. |

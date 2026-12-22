@@ -11,14 +11,14 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.30" src="https://img.shields.io/badge/source-v0.30-1d6fe0" />
+  <img alt="Source: v0.31" src="https://img.shields.io/badge/source-v0.31-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ## 能做什么
 
 - **一条命令装好服务端**：在常见 Linux VPS 上一键部署 sing-box（1.14+）服务端与 HTTPS 管理面板，装完直接输出客户端可用的订阅链接。
-- **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**，均在同一个卡片里在线切换，目标域名或 IP 也在需要时展开修改。
+- **四种 HTTPS 证书方式**：基于 sing-box 原生 ACME，支持 **IP 证书**（默认，免域名、免 Cloudflare，Let's Encrypt 短期证书自动续期）、**端口模式**（80 端口验证）、**Cloudflare DNS**（无需开放 80 端口，支持泛域名）以及**手动证书**。仅换证保留节点和订阅。更换服务器地址会重建默认节点并更换订阅链接，面板密码和端口保持不变。
 - **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、修改凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
 - **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 风格规则；常用 `.srs` 文件由 SingGate 本地嵌入并提供稳定的本地链接，不依赖外部 GitHub 地址。二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
@@ -62,8 +62,11 @@ curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-lat
 
 ### 更新与维护
 
+默认安装正式版。在「设置 → 更新通道」确认切换后，面板和 sing-box 会一起更新并短暂重启。测试通道使用 `test` 分支发布的预发布包和 sing-box 官方预发布版，切回正式版时允许降级。若新内核无法通过当前配置检查，切换会停止。
+
 | 命令 | 说明 |
 | --- | --- |
+| `singgate switch-channel test` / `singgate switch-channel stable` | 立即切换测试版或正式版 |
 | `singgate update` | 更新 sing-box 内核与 SingGate 面板 |
 | `singgate lang [zh\|en]` | 切换命令行语言 |
 | `singgate help` | 查看全部子命令 |

@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.31',
+    zh: '新增正式与测试通道切换，面板和 sing-box 内核一起切换。精简备份与恢复卡片，分开换证与换址，防止换证误重置节点。',
+    en: 'Switch the panel and sing-box together between stable and test releases. Compact backup controls and separate certificate and address changes help prevent unintended node resets.',
+  },
+  {
     v: '0.30',
     zh: '优化玻璃主题和手机导航。服务端分流支持搜索、直接选择首选出站和草稿冲突提示，修复新增规则会改变默认出站的问题。入站节点只保留复制链接，HTTPS 目标地址改为行内编辑。',
     en: 'Refined Glass and mobile navigation. Search server rules, pick a primary outbound and see draft conflicts. Adding a rule now preserves the default outbound. Inbound cards keep only Copy link, and HTTPS targets can be edited inline.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.22',
     zh: '修复双向互联、成员移除、订阅刷新和集群内的自定义模式。同项目同步需验证目标密码。',
     en: 'Fixed two-way links, removal, subscription refresh and custom mode in clusters. Config sync checks the destination password.',
-  },
-  {
-    v: '0.21',
-    zh: '复用「添加已有面板」，通过地址和密码双向入群、生成出站和免登。',
-    en: 'Add an existing panel by address and password to join both ways with server outbounds and quick sign-in.',
   },
 ]
 

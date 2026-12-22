@@ -364,7 +364,7 @@ func (s *Server) triggerLocalUpgrade(token string) (peerMessage, error) {
 	if update.UpgradeRunning(s.paths, time.Now()) {
 		return peerMessage{Version: version.Version}, nil
 	}
-	if err := s.ops.StartUpgrade(s.paths); err != nil {
+	if err := s.startUpgrade(""); err != nil {
 		return peerMessage{}, errPeer
 	}
 	return peerMessage{Version: version.Version}, nil

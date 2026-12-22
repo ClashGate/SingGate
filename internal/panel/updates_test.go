@@ -232,3 +232,21 @@ func jsonInt(n int64) string {
 	raw, _ := json.Marshal(n)
 	return string(raw)
 }
+
+func TestSwitchChannelRequiresExplicitTarget(t *testing.T) {
+	srv, _, pw, _ := setupTestServer(t)
+	cookie, csrf := loginTestUser(t, srv, pw)
+	var channel string
+	srv.ops.StartChannel = func(_ config.Paths, target string) error { channel = target; return nil }
+	srv.ops.StartUpgrade = func(config.Paths) error { t.Fatal("normal upgrade invoked"); return nil }
+	for _, target := range []string{"stable", "other", "test"} {
+		status, _ := postJSON(t, srv, cookie, csrf, "/api/upgrade", map[string]string{"channel": target})
+		if target == "test" {
+			if status != 200 || channel != "test" {
+				t.Fatalf("switch rejected: %d %s", status, channel)
+			}
+		} else if status != 400 || channel != "" {
+			t.Fatal("invalid target accepted")
+		}
+	}
+}
