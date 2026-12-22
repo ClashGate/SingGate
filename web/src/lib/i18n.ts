@@ -239,7 +239,7 @@ export const EN_UI: Record<string, string> = {
   '共享本机节点清单': 'Share local inventory',
   // Brand & Nav
   'sing-box 管理面板': 'sing-box control panel',
-  '采用 sing-box 核心，简单安全。': 'Powered by sing-box. Simple and secure.',
+  '登录管理面板': 'Sign in to your control panel',
   '导航': 'Navigation',
   '首页': 'Home',
   '节点': 'Nodes',
@@ -256,7 +256,7 @@ export const EN_UI: Record<string, string> = {
   '请输入面板密码': 'Enter panel password',
   '显示密码': 'Show password',
   '隐藏密码': 'Hide password',
-  '登 录': 'Sign in',
+  '登录': 'Sign in',
   '登录中…': 'Signing in…',
 
   // Topbar & Drafts

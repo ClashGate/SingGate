@@ -7,6 +7,7 @@ import {
   Braces,
   Link2,
   Activity,
+  ArrowRight,
   ArrowUp,
   ArrowUpDown,
   Check,
@@ -42,6 +43,7 @@ import type {
 import { AddNodeModal, type AddNodePayload } from './components/AddNodeModal'
 import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
+import { LoginSky } from './components/LoginSky'
 import { LiquidBackdrop } from './components/LiquidBackdrop'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
@@ -899,129 +901,104 @@ export function App() {
   if (!authed || !state) {
     return (
       <ThemeModeProvider mode={theme}>
-        {theme === 'liquid' && <LiquidBackdrop />}
-        <div className="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="sg-card liquid-login-card w-full max-w-[400px] p-6 sm:p-8"
-        >
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-3">
-              <img src="/brand/singgate-96.png" width="48" height="48" className="shrink-0 rounded-xl" alt="" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="sg-wordmark text-lg font-bold tracking-tight leading-none">SingGate</h1>
-                  <span
-                    dir="ltr"
-                    className="px-2 py-0.5 text-[11px] font-mono font-medium rounded-full border tabular-nums"
-                    style={{
-                      background: 'var(--sg-surface-muted)',
-                      borderColor: 'var(--sg-border)',
-                      color: 'var(--sg-text-secondary)',
-                    }}
-                  >
-                    v{metaVersion}
-                  </span>
-                </div>
-                <p className="text-xs mt-1.5" style={{ color: 'var(--sg-text-muted)' }}>
-                  {t('采用 sing-box 核心，简单安全。')}
-                </p>
-              </div>
-            </div>
+        <main className="sg-login">
+          <LoginSky typing={loginPass.length > 0} />
+          <span className="sky-note" aria-hidden="true" hidden>♫</span>
+          <div className="sg-login-language">
             <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
           </div>
+          <section className="sg-login-panel" aria-labelledby="login-title">
+            <header>
+              <img src="/brand/singgate-96.png" width="64" height="64" alt="" />
+              <h1 id="login-title">SingGate</h1>
+              <p>{t('登录管理面板')}</p>
+            </header>
 
-          {loginError && (
-            <div
-              role="alert"
-              className="mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border"
-              style={{
-                background: 'var(--sg-danger-bg)',
-                borderColor: 'var(--sg-danger-border)',
-                color: 'var(--sg-danger)',
-              }}
-            >
-              {loginError}
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-u"
-                className="block text-xs font-medium mb-1.5"
-                style={{ color: 'var(--sg-text-secondary)' }}
+            {loginError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium border"
+                style={{
+                  background: 'var(--sg-danger-bg)',
+                  borderColor: 'var(--sg-danger-border)',
+                  color: 'var(--sg-danger)',
+                }}
               >
-                {t('管理员账号')}
-              </label>
-              <SgInput
-                id="login-u"
-                type="text"
-                value={loginUser}
-                onChange={(e) => setLoginUser(e.target.value)}
-                autoComplete="username"
-                required
-                clearLabel={t('清空')}
-                className="w-full"
-              />
-            </div>
+                {loginError}
+              </div>
+            )}
 
-            <div>
-              <label
-                htmlFor="login-p"
-                className="block text-xs font-medium mb-1.5"
-                style={{ color: 'var(--sg-text-secondary)' }}
-              >
-                {t('面板密码')}
-              </label>
-              <div dir="ltr">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="login-u"
+                  className="block text-xs font-medium mb-1.5"
+                  style={{ color: 'var(--sg-text-secondary)' }}
+                >
+                  {t('管理员账号')}
+                </label>
                 <SgInput
-                  id="login-p"
-                  type={loginShowPw ? 'text' : 'password'}
-                  value={loginPass}
-                  onChange={(e) => setLoginPass(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder={t('请输入面板密码')}
+                  id="login-u"
+                  type="text"
+                  value={loginUser}
+                  onChange={(e) => setLoginUser(e.target.value)}
+                  autoComplete="username"
                   required
-                  autoFocus
+                  clearLabel={t('清空')}
                   className="w-full"
-                  end={
-                    <button
-                      type="button"
-                      onClick={() => setLoginShowPw((v) => !v)}
-                      aria-label={loginShowPw ? t('隐藏密码') : t('显示密码')}
-                      className="flex size-8 items-center justify-center rounded-full"
-                    >
-                      {loginShowPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  }
                 />
               </div>
-            </div>
 
-            <button type="submit" disabled={loginBusy} className="sg-btn-primary w-full h-10 text-sm mt-1">
-              {loginBusy && <Spinner size={14} />}
-              {loginBusy ? t('登录中…') : t('登 录')}
-            </button>
-          </form>
+              <div>
+                <label
+                  htmlFor="login-p"
+                  className="block text-xs font-medium mb-1.5"
+                  style={{ color: 'var(--sg-text-secondary)' }}
+                >
+                  {t('面板密码')}
+                </label>
+                <div dir="ltr">
+                  <SgInput
+                    id="login-p"
+                    type={loginShowPw ? 'text' : 'password'}
+                    value={loginPass}
+                    onChange={(e) => setLoginPass(e.target.value)}
+                    autoComplete="current-password"
+                    placeholder={t('请输入面板密码')}
+                    required
+                    autoFocus
+                    className="w-full"
+                    end={
+                      <button
+                        type="button"
+                        onClick={() => setLoginShowPw((v) => !v)}
+                        aria-label={loginShowPw ? t('隐藏密码') : t('显示密码')}
+                        className="flex size-8 items-center justify-center rounded-full"
+                      >
+                        {loginShowPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    }
+                  />
+                </div>
+              </div>
 
-          {metaCoreVer && (
-            <div className="mt-5 pt-4 border-t text-[11px] font-mono text-center" style={{ borderColor: 'var(--sg-border)', color: 'var(--sg-text-muted)' }}>
-              sing-box v{metaCoreVer}
-            </div>
-          )}
-        </motion.div>
+              <button type="submit" disabled={loginBusy} className="sg-login-submit">
+                {loginBusy && <Spinner size={14} />}
+                {loginBusy ? t('登录中…') : t('登录')}
+                {!loginBusy && <ArrowRight size={17} />}
+              </button>
+            </form>
+          </section>
+          <footer dir="ltr">SingGate v{metaVersion}{metaCoreVer && <> · sing-box v{metaCoreVer}</>}</footer>
 
-        <Toast
-          toast={toast}
-          t={t}
-          onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
-          onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
-        />
-        <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
-        </div>
+          <Toast
+            toast={toast}
+            t={t}
+            onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
+            onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
+          />
+          <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+        </main>
       </ThemeModeProvider>
     )
   }

@@ -2337,10 +2337,6 @@ html[data-theme="liquid"] .sg-modal-content > * {
   min-width: 0;
 }
 
-html[data-theme="liquid"] .sg-card[class~="max-w-[400px]"].liquid-login-card {
-  border-radius: 24px;
-}
-
 @media (max-width: 639px) {
   html[data-theme="liquid"] .sg-topbar {
     display: grid;
@@ -2443,91 +2439,6 @@ html[data-theme="liquid"] .sg-card[class~="max-w-[400px]"].liquid-login-card {
 html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
   border-color: #232830;
   background-color: #ffffff;
-}
-
-/* Login card polish without changing App.tsx markup. */
-.sg-card[class~="max-w-[400px]"] {
-  position: relative;
-  max-width: 420px;
-  padding: 28px;
-  border-radius: 22px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 24px 50px -32px rgba(22, 48, 86, 0.16);
-}
-
-.sg-card[class~="max-w-[400px]"]::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 28px;
-  right: 28px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #8eb6f0, transparent);
-}
-
-.sg-card[class~="max-w-[400px]"] > div:first-child {
-  position: relative;
-  align-items: flex-start;
-  margin-top: 44px;
-  margin-bottom: 28px;
-}
-
-.sg-card[class~="max-w-[400px]"] > div:first-child > .sg-lang {
-  position: absolute;
-  top: -44px;
-  inset-inline-end: 0;
-}
-
-.sg-card[class~="max-w-[400px]"] img[width="48"] {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--sg-surface);
-  box-shadow: 0 0 0 1px rgba(26, 35, 48, 0.08), 0 4px 10px -6px rgba(22, 48, 86, 0.35);
-}
-
-.sg-card[class~="max-w-[400px]"] h1 {
-  font-size: 22px;
-}
-
-.sg-card[class~="max-w-[400px]"] label {
-  color: var(--sg-slate-700);
-  font-weight: 600;
-}
-
-.sg-card[class~="max-w-[400px]"] .sg-input {
-  background: rgba(245, 247, 251, 0.5);
-}
-
-.sg-card[class~="max-w-[400px]"] .sg-input:focus {
-  background: var(--sg-surface);
-}
-
-.sg-card[class~="max-w-[400px]"] button[type="submit"] {
-  border-radius: 12px;
-}
-
-html[data-theme="dark"] .sg-card[class~="max-w-[400px]"] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.108),
-    0 24px 50px -32px rgba(22, 48, 86, 0.16);
-}
-
-html[data-theme="dark"] .sg-card[class~="max-w-[400px]"]::before {
-  background: linear-gradient(90deg, transparent, #294c7e, transparent);
-}
-
-html[data-theme="dark"] .sg-card[class~="max-w-[400px]"] img[width="48"] {
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.176), 0 4px 10px -6px rgba(22, 48, 86, 0.35);
-}
-
-html[data-theme="dark"] .sg-card[class~="max-w-[400px]"] .sg-input {
-  background: rgba(26, 30, 35, 0.5);
-}
-
-html[data-theme="dark"] .sg-card[class~="max-w-[400px]"] .sg-input:focus {
-  background: var(--sg-surface);
 }
 
 @media (max-width: 479px) {
@@ -2640,10 +2551,6 @@ html[data-theme="dark"] .sg-card[class~="max-w-[400px]"] .sg-input:focus {
   .sg-about-back {
     position: static;
     margin-top: 14px;
-  }
-
-  .sg-card[class~="max-w-[400px]"] {
-    padding: 24px;
   }
 }
 

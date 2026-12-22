@@ -8,6 +8,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Status for 0.31
 
+### Desktop UI and sign-in (2026-12-22, source only)
+
+Update this guide alongside meaningful UI or workflow changes even between releases. Record the owner's decisions, what was checked and what still needs a live environment. This iteration keeps 0.31 and the existing manual release process.
+
+- Commits `7e22de8` and `f30ab8a` cover the desktop Glass navigation, language selector, notification close control, certificate actions and node editor. Keep the existing React stack and WebGL glass renderer. Check mode changes at desktop width, especially when extra certificate fields appear.
+- The signed-out branch in `web/src/App.tsx` owns the form, language selector and version footer. `web/src/components/LoginSky.tsx` and `login-sky.css` own the decorative SVG scene, theme colors and motion. `SkyFlight.tsx` drives an 18-second Canvas sequence. A star passes a V-shaped relay, grows wings and becomes a note that lands on the brand mark. The note sits above the form with pointer events disabled. The flight stops on hidden tabs and is disabled at widths up to 960px. Only a boolean indicating whether the password field has text reaches the scene. It slows the flight and makes the cat cover its eyes. Keep only the language menu in the upper corner. Reduced motion disables animation and transitions. The scene needs no external assets or animation library. Authentication and session APIs are unchanged.
+- To preview from `web/`, install dependencies with `npm ci --no-audit --no-fund` if needed, then run `npm run dev -- --host 127.0.0.1 --port 5173`. The local Mac launcher in `.scratch/` is optional and untracked. Vite proxies API calls to port 18443. Rendering the form alone does not verify sign-in.
+- Both `npm run check-i18n` and `npm run build` passed. Desktop Chrome checks covered the flight, password interaction, Chinese and English forms, and an invalid-credentials alert with a mocked API. Successful authentication needs a running backend. Keep temporary test pages out of commits.
+
+### Update channels
+
 The owner requested a test branch and paired channel switches. **Settings → Update channel** asks for confirmation before changing both binaries. The backup card uses compact export and restore actions on one row.
 
 - `main` ships stable releases. `test` ships published prereleases for opt-in users. Publishing is manual on either branch. Keep the README installer on GitHub Latest. A source push alone does not deliver a binary.
@@ -142,6 +153,10 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 40 | **0.28 remove Liquid Glass and rebuild server routing (2026-12-22):** the owner rejected Liquid Glass as visually poor and difficult to use. Remove the entire skin and its engine/dependencies rather than keeping an optional implementation. Use the compact ClashGate-style default/dark UI, and rebuild server routing as an ordered rule list plus an independent editing dialog. Preserve sing-box-native server routing and the fixed local ACL4SSR client template. This supersedes decision 39. |
 | 41 | Use the manual Release SingGate workflow to build and publish an explicitly chosen version and source commit. Normal pushes stay source-only. Keep stable installer behavior and the three asset names unchanged. |
 | 42 | **0.29 Glass correction (2026-12-22):** do not remove the Glass skin. Rebuild its visual and interaction design and label it **玻璃**. Certificate target editing belongs in a dialog opened on demand. Remove the misleading local-node copy section from Server outbounds and keep applied node link copying on the Nodes page. This supersedes decision 40's removal clause; the 0.28 routing rewrite remains. |
+| 43 | Prioritize desktop. Use Apple-inspired Glass for navigation and controls, with quieter surfaces for dense content. Preserve light and dark themes. |
+| 44 | Give HTTPS settings and guidance comparable widths and align their tops. Let the guidance card keep its own compact height when controls expand. Show address impact once and use 切换模式并更改证书 when replacement is required. Keep node creation simple with advanced options available on demand. |
+| 45 | Use a playful animated sign-in background with an unobstructed form. Keep this guide current between releases as well as at each version bump. |
+| 46 | The blue, pink, white, pink and blue ribbon and butterfly represent trans femininity and transformation. The original headphone cat, V relay and blue paper plane pay tribute to Clash, V2Ray and Shadowsocks. Keep the animation narrative and omit a separate pause button. |
 
 Answered by the planning conversation and accepted by the owner:
 
