@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 
 	"github.com/ClashGate/SingGate/internal/config"
 )
@@ -20,8 +21,30 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
 		return
 	}
+	// Validate shape and targets before network I/O, then recheck targets
+	// under the write lock in case they changed during the download.
+	s.stateMu.Lock()
+	snapshot, loadErr := config.LoadState(s.paths)
+	s.stateMu.Unlock()
+	if loadErr != nil {
+		s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
+		return
+	}
+	if policy.Validate(config.ServerTargets(snapshot.Sources, s.clusterCompileOptions().Exits...)) != nil {
+		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
+		return
+	}
+	if err := s.prepareExternalRules(r.Context(), *policy); err != nil {
+		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
+		return
+	}
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
+	if err == nil && !reflect.DeepEqual(snapshot.Routing, st.Routing) {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeRoutingChanged, nil, "", sess.CSRF)
+		return
+	}
 	if err == nil {
 		err = policy.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...))
 		if err == nil {

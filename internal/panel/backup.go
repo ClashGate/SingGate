@@ -58,6 +58,11 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
 		return
 	}
+	if err := s.prepareExternalRules(r.Context(), plan.State.LiveRouting); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
+		return
+	}
 	tmpPath := s.paths.ConfigJSON + ".restore"
 	if err := config.AtomicWrite(tmpPath, plan.Server, 0o640); err != nil {
 		s.stateMu.Unlock()

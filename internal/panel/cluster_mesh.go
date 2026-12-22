@@ -492,6 +492,9 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	if err != nil {
 		return empty, errIncompatible
 	}
+	if err := s.prepareExternalRules(context.Background(), st.LiveRouting); err != nil {
+		return empty, errIncompatible
+	}
 	st.DefaultConfig = nil
 	if b.Custom != nil {
 		st.DefaultConfig = newCfg

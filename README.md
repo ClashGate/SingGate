@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.32" src="https://img.shields.io/badge/source-v0.32-1d6fe0" />
+  <img alt="Source: v0.33" src="https://img.shields.io/badge/source-v0.33-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
@@ -22,7 +22,7 @@
 - **多种协议**：Hysteria2（首次安装默认生成 1 个）、TUIC、AnyTLS、NaiveProxy、Snell v6、ShadowTLS v3（内置 Shadowsocks `aes-256-gcm` 回环链路）、VMess + TLS + HTTPUpgrade（支持 CDN）、原版 Shadowsocks（`aes-256-gcm`）和 Mixed（HTTP / SOCKS5），在面板里点几下即可添加、修改凭证或删除。
 - **草稿 → 应用配置**：节点、出站与分流改动先保存在草稿中，点击「应用配置」统一经 `sing-box check` 校验并原子重载，未生效凭证不会泄漏到订阅。
 - **原生订阅**：提供 sing-box 1.14+ 原生 `singbox.json` 订阅与 ACL4SSR 风格规则；常用 `.srs` 文件由 SingGate 本地嵌入并提供稳定的本地链接，不依赖外部 GitHub 地址。二维码可直接唤起 iOS sing-box 导入并带上配置名称与订阅地址。
-- **服务端分流与固定客户端模板**　新安装和「恢复默认分流」沿用客户端 ACL4SSR 匹配顺序，默认拦截广告和应用推广，其他流量直连。中国域名与 IP 合并为一个选项。搜索 AI 可选服务商或地区规则集。服务端使用内置规则并从上游刷新，客户端订阅仍使用本机托管的固定模板。
+- **服务端分流**　新安装或恢复默认分流时提供六组英文规则，初始均为直连。在 Dashboard 中切换为拦截或其他可用出站。可按行填写公网 HTTPS 的 .srs 地址，保存草稿时下载，应用后读取本地文件。客户端订阅保留固定的 ACL4SSR 模板。
 - **服务端出站**：支持常见分享链接、sing-box JSON 和 HTTPS 订阅，导入后的节点会生成可复制的标准分享链接；本机可导入的节点也可从服务端出站页复制后带到另一台服务器使用。NaiveProxy 使用社区兼容的 `naive+https://` 格式。
 - **多成员集群**　在「集群管理 → 添加已有面板」输入另一台 SingGate 或 ClashGate 的 HTTPS 地址和密码，即可双向互联、免登并使用服务端出站。可设置本机名称、导入兼容节点，配置同步仅限同项目。
 - **省心维护**：面板一键检查更新并升级、一键更新 sing-box 内核、可选每周自动更新；支持可移植配置**备份与恢复**、**MCP API**（默认关闭）以及首页 **sing-box-dashboard** 运行状态面板。
@@ -63,6 +63,8 @@ curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-lat
 ### 更新与维护
 
 默认安装正式版。在「设置 → 更新通道」确认切换后，面板和 sing-box 会一起更新并短暂重启。测试通道使用 `test` 分支发布的预发布包和 sing-box 官方预发布版，切回正式版时允许降级。若新内核无法通过当前配置检查，切换会停止。
+
+从 0.33 起，正式版与测试版共用连续数字版号。旧版更新器无法发现数字版号的测试包。首次迁移请使用经过校验的测试版安装包。
 
 | 命令 | 说明 |
 | --- | --- |

@@ -7,8 +7,8 @@ import (
 
 // Compared as integer segments (0.01 < 0.02 < ... < 0.09 < 0.10): never write 0.1 or 0.2.
 const (
-	Version           = "0.32"
-	BuildTag          = "20261222-v0.32"
+	Version           = "0.33"
+	BuildTag          = "20261223-v0.33"
 	RepoOwner         = "ClashGate"
 	RepoName          = "SingGate"
 	RepoSlug          = RepoOwner + "/" + RepoName
@@ -16,9 +16,10 @@ const (
 	SingBoxMinVersion = "1.14.0"
 )
 
-// Running includes the test build suffix set at link time. Keep Version numeric
-// for the backup format, cluster compatibility and installation metadata.
+// Panel versions are numeric on both channels. Package the channel into the
+// binary so a rollback restores the matching update feed as well.
 var Running = Version
+var ReleaseChannel = "stable"
 
 // ParseTuple parses a dotted version string (with optional leading "v" and suffix like "-rc1")
 // into integer segments for numeric comparison.

@@ -15,7 +15,7 @@ import (
 // Derive the channel from the running panel. A failed switch cannot leave a
 // separate preference pointing the old panel at the other feed.
 func Channel() string {
-	if strings.Contains(version.Running, "-test.") {
+	if version.ReleaseChannel == "test" {
 		return "test"
 	}
 	return "stable"
@@ -24,7 +24,7 @@ func Channel() string {
 func ValidChannel(channel string) bool { return channel == "stable" || channel == "test" }
 
 var (
-	panelTestTag = regexp.MustCompile(`^v[0-9]+\.[0-9]{2,}-test\.[0-9]+$`)
+	panelTestTag = regexp.MustCompile(`^v[0-9]+\.[0-9]{2}$`)
 	coreTestTag  = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$`)
 )
 

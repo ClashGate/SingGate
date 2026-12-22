@@ -126,7 +126,7 @@ export interface PendingItem {
 }
 
 export interface RuleSetPreset { category?: string; id: string; name: string; name_en: string; url: string }
-export interface RouteGroup { name: string; members: string[]; matches: string[]; rule_sets?: string[] }
+export interface RouteGroup { name: string; all_exits?: boolean; members: string[]; matches: string[]; rule_sets?: string[] }
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean

@@ -46,6 +46,8 @@ const (
 	CodeCustomInvalid      = "custom_invalid"
 	CodeCustomRestore      = "custom_restore_failed"
 	CodeCustomLocked       = "custom_locked"
+	CodeRoutingChanged     = "routing_changed"
+	CodeRuleFetchFailed    = "rule_fetch_failed"
 	CodeInvalidRouting     = "invalid_routing"
 	CodeInvalidImport      = "invalid_import"
 	CodeSourceFetchFailed  = "source_fetch_failed"
@@ -147,6 +149,8 @@ var AllMessageCodes = []string{
 	CodeMeshAlready,
 	CodeMeshVersion,
 	CodeCustomInvalid, CodeCustomRestore, CodeCustomLocked,
+	CodeRoutingChanged,
+	CodeRuleFetchFailed,
 	CodeInvalidRouting,
 	CodeInvalidImport,
 	CodeSourceFetchFailed,

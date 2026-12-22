@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.33',
+    zh: '服务端分流精简为六组默认规则，支持导入远程 SRS 并从本地加载。优化待生效明细与滚动条。正式版和测试版共用递增版号。',
+    en: 'Six default server routing groups, local copies of external SRS files, refined pending changes and scrollbars, and one version sequence for both channels.',
+  },
+  {
     v: '0.32',
     zh: '重绘登录页与音乐盒标志，加入山谷飞行场景和密码输入互动。优化桌面玻璃导航、证书操作指引和节点编辑表单。',
     en: 'A new illustrated sign-in page with a musical box, an animated valley flight and password gestures. Refined desktop Glass navigation, certificate guidance and node forms.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.24',
     zh: '控制面板改用官方 sing-box-dashboard 与 sing-box 原生 API；客户端订阅固定使用 ACL4SSR 模板；节点凭证改为直接编辑；界面继续对齐 ClashGate。',
     en: 'Switched the runtime panel to the official sing-box-dashboard over the native sing-box API, fixed client subscriptions to the ACL4SSR template, added direct node credential editing, and continued aligning the UI with ClashGate.',
-  },
-  {
-    v: '0.23',
-    zh: '全面重做界面并补齐可用性：轻量 ACL4SSR 订阅、iOS sing-box 二维码导入、修复 Zashboard、出站与分流，节点转换退出界面，自定义服务端默认关闭。',
-    en: 'Reworked the UI and fixed core workflows: lightweight ACL4SSR subscriptions, native iOS sing-box QR import, Zashboard, outbounds and routing, with custom server mode now opt-in.',
   },
 ]
 

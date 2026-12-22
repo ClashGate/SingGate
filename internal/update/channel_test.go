@@ -30,8 +30,12 @@ func TestChannelSelection(t *testing.T) {
 		{TagName: "v1.15.1"},
 		{TagName: "v0.31-test.1", Prerelease: true},
 		{TagName: "v0.31-test.3", Prerelease: true},
+		{TagName: "v0.34", Prerelease: true},
+		{TagName: "v0.33", Prerelease: true},
+		{TagName: "v0.35", Prerelease: true, Draft: true},
+		{TagName: "v0.36"},
 	}
-	for slug, want := range map[string]string{CoreRepo: "1.15.0-beta.10", PanelSlug(): "0.31-test.3"} {
+	for slug, want := range map[string]string{CoreRepo: "1.15.0-beta.10", PanelSlug(): "0.34"} {
 		got, err := selectTestRelease(slug, list)
 		if err != nil || got.Version() != want {
 			t.Fatalf("%s: %s %v", slug, got.Version(), err)
@@ -44,10 +48,11 @@ func TestChannelSelection(t *testing.T) {
 		t.Fatal("prerelease ordering")
 	}
 	p := config.NewPaths(t.TempDir())
+	old := version.ReleaseChannel
+	defer func() { version.ReleaseChannel = old }()
+	version.ReleaseChannel = "stable"
 	RecordPanel(p, "9.00")
-	old := version.Running
-	defer func() { version.Running = old }()
-	version.Running = "0.31-test.1"
+	version.ReleaseChannel = "test"
 	if Channel() != "test" || LoadCheck(p).Panel.Latest != "" {
 		t.Fatal("reused another channel's cache")
 	}
@@ -70,7 +75,7 @@ func TestInstallPair(t *testing.T) {
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				name := r.URL.Path[1:]
-				script := "#!/bin/sh\necho 'SingGate v0.31-test.1'\n"
+				script := "#!/bin/sh\necho 'SingGate v0.33'\n"
 				if name == "sing-box" {
 					script = "#!/bin/sh\nif [ \"$1\" = version ]; then echo 'sing-box version 1.15.0-beta.4'; exit 0; fi\n"
 					if scenario == "check failure" {
@@ -85,7 +90,7 @@ func TestInstallPair(t *testing.T) {
 				gz.Close()
 			}))
 			defer server.Close()
-			panel := Release{Tag: "v0.31-test.1", Assets: map[string]string{PanelAssetName(LinuxArch()): server.URL + "/singgate"}}
+			panel := Release{Tag: "v0.33", Assets: map[string]string{PanelAssetName(LinuxArch()): server.URL + "/singgate"}}
 			core := Release{Tag: "v1.15.0-beta.4", Assets: map[string]string{CoreAssetCandidates("1.15.0-beta.4", LinuxArch())[0]: server.URL + "/sing-box"}}
 			restarts := 0
 			err := installPair(p, panel, core, func(config.Paths) error {

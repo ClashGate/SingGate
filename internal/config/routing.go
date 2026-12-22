@@ -14,6 +14,7 @@ type Routing struct {
 	Final  string       `json:"final,omitempty"`
 }
 type RouteGroup struct {
+	AllExits bool     `json:"all_exits,omitempty"`
 	Name     string   `json:"name"`
 	Members  []string `json:"members"`
 	Matches  []string `json:"matches"`
@@ -82,7 +83,8 @@ func SanitizeRouting(r Routing, validTargets []string) Routing {
 		ruleSets := make([]string, 0, len(g.RuleSets))
 		seenRuleSets := map[string]bool{}
 		for _, id := range g.RuleSets {
-			if _, ok := ruleSetPreset(id); ok && !seenRuleSets[id] {
+			_, external := ExternalRuleID(id)
+			if _, ok := ruleSetPreset(id); (ok || external) && !seenRuleSets[id] {
 				ruleSets = append(ruleSets, id)
 				seenRuleSets[id] = true
 			}
@@ -91,6 +93,7 @@ func SanitizeRouting(r Routing, validTargets []string) Routing {
 			continue
 		}
 		out.Groups = append(out.Groups, RouteGroup{
+			AllExits: g.AllExits,
 			Name:     g.Name,
 			Members:  members,
 			Matches:  append([]string(nil), g.Matches...),
@@ -119,6 +122,7 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 		allowed[t] = true
 	}
 	c.reject = r.Final == serverReject
+	external := map[string]bool{}
 	names := map[string]bool{}
 	total := 0
 	for _, g := range r.Groups {
@@ -149,7 +153,22 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 			}
 			matches = append(matches, m)
 		}
-		c.selectors = append(c.selectors, map[string]any{"type": "selector", "tag": g.Name, "outbounds": g.Members, "default": g.Members[0]})
+		// Resolve optional Dashboard choices at compile time. Removing a
+		// source must not leave a dangling reference in a saved rule.
+		members := g.Members
+		if g.AllExits {
+			members = append([]string(nil), g.Members...)
+			for _, target := range targets {
+				if !seen[target] {
+					members = append(members, target)
+					seen[target] = true
+					if target == serverReject {
+						c.reject = true
+					}
+				}
+			}
+		}
+		c.selectors = append(c.selectors, map[string]any{"type": "selector", "tag": g.Name, "outbounds": members, "default": members[0]})
 		if len(matches) > 0 {
 			set := "policy-" + g.Name
 			c.sets = append(c.sets, map[string]any{"type": "inline", "tag": set, "rules": matches})
@@ -157,6 +176,23 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 		}
 		seenRuleSets := map[string]bool{}
 		for _, id := range g.RuleSets {
+			if key, ok := ExternalRuleID(id); ok {
+				if seenRuleSets[key] {
+					return c, ErrRouting
+				}
+				seenRuleSets[key] = true
+				tag := ruleSetTagPrefix + key
+				if !external[key] {
+					if len(external) >= 32 {
+						return c, ErrRouting
+					}
+					external[key] = true
+					path, _ := ExternalRulePath(root, id)
+					c.sets = append(c.sets, map[string]any{"type": "local", "format": "binary", "tag": tag, "path": path})
+				}
+				c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
+				continue
+			}
 			for _, part := range ruleSetParts(id) {
 				preset, ok := ruleSetPreset(part)
 				if !ok || seenRuleSets[preset.ID] {

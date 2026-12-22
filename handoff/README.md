@@ -6,21 +6,32 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## Pending on test — server routing defaults
+## 0. Source 0.33 on test (2026-12-23)
+
+The last suffix tag is v0.32-test.3 at 3577314. The next release candidate is v0.33. A source push does not publish it. See the manual release workflow below. Both branches must carry the numeric workflow before their respective releases.
+
+- Issue 18. The pending panel on Home uses a translucent background on Glass, a bounded scroll area and theme-aware scrollbars. The desktop login is settled and unchanged.
+- Issue 19. Only server defaults change. Fresh installs, preview and Restore routing defaults use Microsoft, Apple, Telegram, Streaming, Proxy selection and 🇨🇳 China Direct in this order. China still expands into three sets. Unmatched traffic follows Proxy selection. Existing installations retain their saved policies until the operator restores defaults, saves and applies. Never overwrite a legacy or empty policy at startup.
+- New groups start on direct. The block outbound uses the existing internal tag `singgate-reject`. With `all_exits` the compiler adds available imported and cluster exits to Dashboard choices without persisting their names in the group. An existing group retains its explicit members. The list is about half the desktop workspace with a width floor to fit controls. Edit names and conditions here, change the current outbound in Dashboard.
+- External HTTPS .srs URLs share the rule_sets array with existing preset IDs. Saving a draft downloads missing files through the public-address subscription transport. The local path under `rule-set-imports` uses a hash of the entire URL. The core receives only a local binary reference. URLs can contain private query strings and must stay out of logs. Limit 32 distinct imports per policy, 16 MiB each, 64 MiB inflated, 30 seconds per batch. The panel verifies the SRS envelope and compressed stream. Application still passes through core config checking. Existing bundled presets retain their seed and refresh logic.
+- The URL is the cache key. Use a versioned URL to import new content. There is no scheduled refresh or cache eviction for custom files. Backup and sync carry URLs, so a new machine needs upstream access on first import. Template changes never alter client subscriptions.
+- Verification covered the web build, translations, targeted Go tests for config, update selection and authenticated draft/apply with a simulated transport, invalid data, reuse and local paths. Chrome used the built frontend with fixture data to inspect the Glass pending panel and routing list and add a URL. Both Linux package architectures contained the test marker. Real upstream download, Dashboard selection, systemd reload, upgrade from an older VPS and GitHub publication remain unverified.
+
+## Historical v0.32-test.3 — server routing defaults
 
 Fresh installs and the preview initialize draft and live server routing from the client's ordered ACL4SSR list plus GeoIP CN. Existing installations keep their own policies, including deliberately empty ones. Restore routing defaults replaces the editor draft only. Save and apply to activate. Keep the cluster inbound direct rule first. The server does not copy client DNS or automatically use imported nodes. ProxyLite and unmatched traffic share the proxy selector, initially direct. BanAD and BanProgramAD default to block with direct available. The single China choice expands to ChinaDomain, ChinaCompanyIp and GeoIP CN. Preserve old GeoSite and GeoIP selections when editing unrelated rules.
 
 AI search covers 12 provider/tool sets and two regional categories. The 13 additional SRS files were checked against SagerNet/sing-geosite rule-set tree e544a9dda8539174c1d2682c331bdea1352d5ad3. Chromium preview verified adding Claude and Gemini, saving and restoring the 11 groups. Both 1.14.10 and 1.15.0-beta.4 loaded all 29 sets with upstream unavailable, blocked an ad match and passed loopback traffic.
 
-## Pending on test — direct-only server routing
+## Historical v0.32-test.3 — direct-only server routing
 
 Keep direct as the built-in fallback even without any imported outbounds. The server rule download client must dial normally. Explicit detour to an empty direct outbound passes static checks but breaks initial downloads on sing-box 1.14.10 and 1.15.0-beta.4. Provision bundled public SRS files under rule-set-seeds at panel startup and upgrade for initial_path. Keep upstream refresh enabled. The dashboard only lists active groups. An ads match routed to direct allows the traffic.
 
 Verified the three direct-only groups (CN, ads, AI) through authenticated save/apply tests with real config checks and simulated reload. Separately started both real cores with offline seeds and with a loopback rule server without seeds. Checked group listings and local proxy traffic. No VPS or systemd verification.
 
-## 0. Test channel v0.32-test.2
+## 0. Test channel v0.32-test.2 (historical)
 
-Use the next numeric test suffix on the same base version. The release workflow sets the runtime label. Keep the source version at 0.32 and leave stable Latest unchanged.
+The old process used the next numeric test suffix on the same base version. The release workflow sets the runtime label. Keep the source version at 0.32 and leave stable Latest unchanged.
 
 - Desktop login animation is settled. Keep the lighter frame, static blue fur accents and lit windows at night.
 - Logout requires confirmation from the server or an expired session. A late background state response cannot supersede newer accepted state. Clipboard failures are reported consistently. The custom editor uses the existing unsaved-navigation guard plus confirmations before reloading or importing over local edits. Preview generates its baseline from applied nodes.
@@ -119,13 +130,15 @@ The following notes describe 0.29. The 0.30 changes above supersede the older pa
 
 Open [Actions → Release SingGate](https://github.com/ClashGate/SingGate/actions/workflows/release.yml), select **Run workflow** and choose `main` for stable or `test` for a prerelease. Pushes and tags do not start a release. The workflow only runs on manual dispatch.
 
-1. Enter `tag` with its leading `v` (for example, `v0.31` on main or `v0.31-test.1` on test). It must match the Go version, the tagged installer version and the two web package manifests. Use a new tag. Increment the test suffix for each test of the same base version. Stable tags must be newer than Latest.
+1. Enter the next shared numeric tag with a leading v. After v0.32-test.3 use v0.33, then v0.34 regardless of branch. Do not reuse a prerelease tag for stable. The workflow checks the highest numeric tag, the Go version, installer version and both package manifests. Each published build consumes one number. Use `SG_CHANNEL=test` with scripts/package.sh for a local test build. The workflow sets this automatically for test and embeds version.ReleaseChannel. Stable remains the default. The old suffix convention below is historical.
 2. Paste the full 40-character lowercase `commit` SHA from the chosen branch. The workflow checks that it belongs to that branch at dispatch and builds exactly that commit. Get the intended tip with `git ls-remote origin refs/heads/main` if necessary.
 3. Leave `build_only` unchecked and click **Run workflow** once to publish. Check it for a rehearsal with no write job. A rehearsal may reuse an existing version and its original commit. The equivalent read-only command for the 0.27 snapshot is `gh workflow run release.yml --repo ClashGate/SingGate --ref main -f tag=v0.27 -f commit=d716f89c9938a1df37407926928dc7a75f9b4367 -f build_only=true`.
 
 The read-only build caches npm and Go data, compiles the web UI once and runs `scripts/package.sh` for both Linux architectures. Its run artifact holds `singgate-linux-amd64.tar.gz`, `singgate-linux-arm64.tar.gz` and `SHA256SUMS` for seven days. There is no test suite or generated release text in this workflow.
 
 Only the publish job has repository write access. It downloads that run's artifact, verifies the checksums, checks for a conflicting tag or release including drafts, then stages a draft at the requested commit. It compares all three uploaded asset digests before creating the tag and publishing. Only stable builds become Latest. Test builds pin a sing-box prerelease in the packaged installer and leave Latest untouched.
+
+Migration from the previous scheme requires attention. Old binaries filter the test feed by suffix, so they cannot discover v0.33 test packages. Use a checksum-verified test package for a one-time manual upgrade or update to a numeric-aware stable build before switching. Keep backups and cluster peers version-matched. Numeric versions do not relax the existing compatibility checks.
 
 Release runs are serialized. On failure, inspect the run, draft and tag before retrying. The workflow will not replace assets or move an existing tag. A failed upload can leave an unpublished draft. A failure after tag creation can leave the tag and draft in place. Resolve the interrupted release explicitly before another publishing run. Never reissue v0.27 as a test.
 
@@ -196,6 +209,8 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 47 | Blend the logo and sign-in form into the sky without visible tiles. Continuous musical notes come from the box. Contrast the dark cat shielding its eyes with the original pink rabbit spying through a telescope, a visual critique of state surveillance and violations of privacy. |
 | 48 | The 0.32 login page is desktop only for now. Use an original illustrated landscape, blue cat, cute rabbit, wall and a simpler code-drawn musical box. Preserve the privacy contrast and continuous notes. Art direction and balloon details are flexible. This supersedes the specific colors and form treatment in decision 47. |
 | 49 | Superseding the flight requirement in decision 46, remove the V and butterfly animations and balloon star. Use three equal blue, pink and white stripes on every tower flag. |
+| 50 | Keep the login design settled. Polish pending changes and scrollbars on Glass and default themes. Server routing uses six English defaults and Dashboard switching. Replace the preset picker with remote SRS URLs backed by local files. |
+| 51 | Both release channels consume consecutive numeric versions starting at 0.33. Retire the panel test suffix. Continue to distinguish stable and test by branch, prerelease status and the binary channel marker. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -384,12 +399,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.30 | Refine Glass, simplify node sharing and HTTPS target editing, preserve the default route when adding rules | `web/src/pages/RoutingPage.tsx`, `web/src/pages/CertsPage.tsx`, `web/src/pages/NodesPage.tsx`, `web/src/index.css` |
 | 0.31 | Paired channels, compact backup card, separate certificate replacement and address changes | `internal/update/channel.go`, `web/src/pages/SettingsPage.tsx`, `internal/panel/certs.go` |
 | 0.32 | Desktop sign-in scene and music box, refined Glass navigation, certificates and node forms | `web/src/App.tsx`, `web/src/components/LoginSky.tsx`, `web/src/components/Valley.tsx`, `web/public/brand/singgate.svg` |
+| 0.33 | Compact server rules, external SRS imports, Glass details and shared version sequence | `internal/config/server_template.go`, `internal/panel/external_rules.go`, `web/src/pages/RoutingPage.tsx`, `.github/workflows/release.yml` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.33 (source) | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
 | 0.31 | Switch both components between stable and test builds, streamline backups and separate certificate changes from server address changes. |
 | 0.30 | Refined Glass and mobile navigation, added routing search, primary selection, prefix checks and conflict warnings, preserved unmatched traffic routing, simplified node sharing and inlined certificate target editing. |

@@ -2,7 +2,7 @@ package config
 
 import (
 	"os"
-	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -17,34 +17,22 @@ func TestDefaultServerRouting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(plan.rules) != len(clientACLRuleSets)+1 || !plan.reject || policy.Final == "" {
-			t.Fatal("missing template rules, fallback or block outbound")
+		want := []string{"Ⓜ️ Microsoft", "🍎 Apple", "📲 Telegram", "🌍 Streaming", "🚀 Proxy selection", "🇨🇳 China Direct"}
+		if len(plan.rules) != 8 || !plan.reject || len(plan.selectors) != len(want) || policy.Final != want[4] {
+			t.Fatal("wrong default selectors or fallback")
+		}
+		for i, sel := range plan.selectors {
+			if sel["tag"] != want[i] || sel["default"] != "direct" ||
+				!slices.Equal(sel["outbounds"].([]string), []string{"direct", serverReject}) {
+				t.Fatalf("unexpected selector %v", sel)
+			}
 		}
 		for i, rule := range plan.rules {
-			file := "geoip-cn.srs"
-			want := "direct"
-			if i < len(clientACLRuleSets) {
-				rs := clientACLRuleSets[i]
-				file = aclRuleSetFile(rs.name, false)
-				if rs.outbound == clientGroupReject || rs.outbound == clientGroupClean {
-					want = serverReject
-				}
-				if rs.outbound == clientGroupProxy && rule["outbound"] != policy.Final {
-					t.Fatal("unmatched traffic must follow proxy selection")
-				}
+			if rule["outbound"] != want[min(i, 5)] || rule["rule_set"] != plan.sets[i]["tag"] {
+				t.Fatalf("unexpected rule %v", rule)
 			}
-			set := plan.sets[i]
-			if rule["rule_set"] != set["tag"] || filepath.Base(set["initial_path"].(string)) != file {
-				t.Fatalf("wrong rule at %d", i)
-			}
-			found := false
-			for _, s := range plan.selectors {
-				if s["tag"] == rule["outbound"] && s["default"] == want {
-					found = true
-				}
-			}
-			if !found {
-				t.Fatalf("unexpected default for %v", rule)
+			if _, err := os.Stat(plan.sets[i]["initial_path"].(string)); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}
@@ -84,6 +72,20 @@ func TestAIAndChinaPresets(t *testing.T) {
 		}
 		if out, err := ValidateConfigFile(p, p.ConfigJSON); err != nil {
 			t.Fatalf("%v %s", err, out)
+		}
+	}
+}
+
+func TestDashboardMembers(t *testing.T) {
+	policy := DefaultServerRouting("zh")
+	targets := append(ServerTargets(nil), "sample")
+	plan, err := policy.compile(targets, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, selector := range plan.selectors {
+		if !slices.Equal(selector["outbounds"].([]string), targets) || selector["default"] != "direct" || len(policy.Groups[i].Members) != 2 {
+			t.Fatal("expected dynamic dashboard options without changing draft or default")
 		}
 	}
 }
