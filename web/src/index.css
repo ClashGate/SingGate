@@ -2192,6 +2192,25 @@ html[data-theme="liquid"] [data-glass-toast] > button:last-child {
   min-width: 0;
 }
 
+[data-frosted-select] {
+  width: var(--anchor-width);
+  max-width: var(--available-width);
+  overflow: hidden;
+  border: 1px solid rgb(60 89 130 / 16%);
+  background: rgb(245 249 255 / 92%);
+  color: var(--sg-text);
+  box-shadow: 0 12px 32px rgb(30 58 100 / 16%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+[data-frosted-select] [role="listbox"] {
+  max-height: min(18rem, calc(var(--available-height, 100vh) - 14px));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-frosted-select] { transition: opacity 100ms ease-out; }
+  [data-frosted-select]:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+}
+
 html[data-theme="liquid"] .sg-field-select {
   width: 100%;
   gap: 6px;

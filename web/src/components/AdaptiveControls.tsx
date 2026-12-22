@@ -222,6 +222,7 @@ export interface SgSelectOption {
 }
 
 interface SgSelectProps {
+  frosted?: boolean
   id?: string
   label: ReactNode
   value: string
@@ -235,6 +236,7 @@ interface SgSelectProps {
 
 export function SgSelect({
   id,
+  frosted,
   label,
   value,
   onValueChange,
@@ -249,6 +251,7 @@ export function SgSelect({
   if (liquid) {
     return (
       <GlassSelect
+        frosted={frosted}
         label={label}
         value={value}
         onValueChange={(next) => {

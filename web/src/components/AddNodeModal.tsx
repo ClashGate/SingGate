@@ -221,6 +221,7 @@ export function AddNodeModal({
           <div className="sg-node-protocol">
             <SgSelect
               id="node-kind"
+              frosted
               label={t('协议类型')}
               value={kind}
               onValueChange={(value) => selectKind(value as ProtocolKind)}
