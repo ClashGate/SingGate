@@ -1,5 +1,4 @@
 import { Valley } from './Valley'
-import { SkyFlight } from './SkyFlight'
 import './login-sky.css'
 
 function Balloon() {
@@ -39,11 +38,6 @@ function Balloon() {
         ))}
         <path d="M139 17Q180 29 221 17Q180 4 139 17Z" fill="#ae3a2d" strokeWidth="2"/>
         <path d="M259 45Q295 78 292 116M239 41L247 47" stroke="#fffcd7" strokeWidth="10" opacity=".74"/>
-        <g transform="translate(180 121)">
-          <use href="#brass-star" y="4" fill="#a3472e" stroke="#a3472e" strokeWidth="6" />
-          <use href="#brass-star" fill="#ffdc6d" stroke="#fff2aa" strokeWidth="3"/>
-          <path d="M0 0V-43L11-14L43-14ZM0 0L26 37L0 19L-26 37ZM0 0L-17 6L-43-14Z" fill="#ffb739" stroke="none" />
-        </g>
         <path d="M180 212L172 238L188 238Z" fill="#eda845" />
         <circle cx="180" cy="210" r="7" fill="#ffedaa" />
         <rect x="120" y="266" width="120" height="19" rx="7" fill="#99392f"/>
@@ -194,7 +188,6 @@ export function LoginSky({ typing }: { typing: boolean }) {
       </svg>
       <Balloon />
       <PaperPlane />
-      <SkyFlight typing={typing} />
     </div>
   )
 }

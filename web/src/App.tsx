@@ -905,7 +905,6 @@ export function App() {
       <ThemeModeProvider mode={theme}>
         <main className="sg-login">
           <LoginSky typing={loginPass.length > 0} />
-          <span className="sky-note" aria-hidden="true" hidden>♫</span>
           <div className="sg-login-language">
             <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
           </div>

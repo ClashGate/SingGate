@@ -6,7 +6,11 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Status for 0.32
+## 0. Desktop sign-in after 0.32
+
+The owner removed the V relay, the flying star and butterfly sequence, and the balloon emblem. Keep the independent music-box notes, the rabbit's cap badge and the privacy gestures. All watchtowers use the same simplified blue, pink and white three-band motif. The SVG flags share the canvas tower coordinates and sit outside the dark theme's luminosity blend.
+
+## 0. Status for 0.32 (historical)
 
 The stable release candidate on `main` includes the desktop UI work through `7fb7f41` and the illustrated sign-in revision below. Use the existing manual release workflow for v0.32. Check GitHub Latest for publication status. Keep the test branch and prereleases independent.
 
@@ -169,6 +173,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 46 | The blue, pink, white, pink and blue ribbon and butterfly represent trans femininity and transformation. The original headphone cat, V relay and blue paper plane pay tribute to Clash, V2Ray and Shadowsocks. Keep the animation narrative and omit a separate pause button. |
 | 47 | Blend the logo and sign-in form into the sky without visible tiles. Continuous musical notes come from the box. Contrast the dark cat shielding its eyes with the original pink rabbit spying through a telescope, a visual critique of state surveillance and violations of privacy. |
 | 48 | The 0.32 login page is desktop only for now. Use an original illustrated landscape, blue cat, cute rabbit, wall and a simpler code-drawn musical box. Preserve the privacy contrast and continuous notes. Art direction and balloon details are flexible. This supersedes the specific colors and form treatment in decision 47. |
+| 49 | Superseding the flight requirement in decision 46, remove the V and butterfly animations and balloon star. Use three equal blue, pink and white stripes on every tower flag. |
 
 Answered by the planning conversation and accepted by the owner:
 

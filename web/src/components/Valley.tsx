@@ -1,5 +1,26 @@
 import { useEffect, useRef } from 'react'
 
+const towers = [
+  [540, 801, .34], [430, 748, .52], [283, 704, .77], [105, 649, 1.19],
+  [1177, 770, .35], [1290, 700, .49], [1408, 648, .71], [1556, 628, .95],
+]
+const stripes = ['#5bcefa', '#f5a9b8', '#fff']
+
+// Keep the flag colors outside the night sky's luminosity blend.
+function Flags() {
+  return (
+    <svg className="sky-flags" viewBox="0 0 1600 950" preserveAspectRatio="none">
+      {towers.map(([x, y, scale]) => (
+        <g key={x} transform={`translate(${x} ${y - 129 * scale}) scale(${scale})`}>
+          {stripes.map((fill, i) => (
+            <path key={fill} fill={fill} d={`M0 ${8 * i}c15 -8 25 8 42 0V24c-17 8-27-8-42 0Z`} />
+          ))}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 // A single painted background. Keep the same brush strokes across resizes and
 // leave the two travellers and the flight on their own moving layers.
 function paint(c: CanvasRenderingContext2D) {
@@ -135,7 +156,6 @@ function paint(c: CanvasRenderingContext2D) {
     shape('#f8d090', -45, -74, -20, -82, -17, -89, 19, -89, 25, -80, 15, -85, -16, -85, -21, -79)
     c.fillStyle = '#4f4853'
     c.fillRect(-2, -129, 2.8, 42)
-    shape('#c04d3e', 0, -128, 16, -131, 38, -125, 22, -119, 30, -113, 15, -115, 0, -110)
     c.restore()
   }
 
@@ -163,16 +183,10 @@ function paint(c: CanvasRenderingContext2D) {
   shape('#428362', 1055, 820, 1097, 778, 1145, 770, 1173, 821, 1100, 890)
   wall([[0, 629, 1.25], [146, 654, 1], [228, 697, .82], [312, 706, .7],
     [376, 754, .58], [432, 748, .48], [475, 763, .42], [544, 803, .32], [644, 811, .19]])
-  tower(540, 801, .34)
-  tower(430, 748, .52)
-  tower(283, 704, .77)
-  tower(105, 649, 1.19)
   wall([[1097, 777, .22], [1168, 771, .33], [1295, 698, .48], [1332, 705, .52],
     [1410, 649, .66], [1480, 666, .77], [1600, 609, 1]])
-  tower(1177, 770, .35)
-  tower(1290, 700, .49)
-  tower(1408, 648, .71)
-  tower(1556, 628, .95)
+
+  for (const [x, y, scale] of towers) tower(x, y, scale)
 
   // Ground the near wall in shrubs and let the last watchtowers disappear into haze.
   for (let i = 0; i < 1800; i++) {
@@ -233,5 +247,10 @@ export function Valley() {
     c.setTransform(1.5, 0, 0, 1.5, 0, 0)
     paint(c)
   }, [])
-  return <canvas ref={ref} className="sky-valley" width="2400" height="1425" />
+  return (
+    <>
+      <canvas ref={ref} className="sky-valley" width="2400" height="1425" />
+      <Flags />
+    </>
+  )
 }

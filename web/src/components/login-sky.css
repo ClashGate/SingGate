@@ -39,7 +39,7 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
   background: linear-gradient(#48afeb, #d6f3ff 58%, #63ad97);
 }
 
-.sky-valley, .sky-flight {
+.sky-valley, .sky-flags {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -67,6 +67,8 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
 }
 [data-theme="dark"] .sky-valley { mix-blend-mode: luminosity; opacity: .32; }
 [data-theme="dark"] .sky-balloon, [data-theme="dark"] .sky-plane { filter: brightness(.88) drop-shadow(0 4px 14px #06204538); }
+.sky-flags { opacity: .9; }
+[data-theme="dark"] .sky-flags { opacity: .76; }
 .sky-birds { position: absolute; top: 12%; right: 16%; width: 12%; opacity: .8; }
 .sky-balloon, .sky-plane {
   position: absolute;
@@ -114,15 +116,6 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
 .login-sky[data-typing="true"] .sky-paw-left { transform: translate(3px, -92px) rotate(-24deg) scale(1.22); }
 .login-sky[data-typing="true"] .sky-paw-right { transform: translate(-16px, -77px) rotate(24deg) scale(1.22); }
 
-.sky-note {
-  position: fixed;
-  inset: 0 auto auto 0;
-  z-index: 1;
-  pointer-events: none;
-  color: #157293;
-  font: bold 32px system-ui;
-  text-shadow: 0 0 6px white;
-}
 .sky-music-box {
   position: relative;
   width: 92px;
@@ -151,8 +144,6 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
   58% { opacity: .96; transform: translate(var(--drift), -39px) rotate(-16deg); }
   100% { opacity: 0; transform: translate(calc(var(--drift) * 1.4), -91px) rotate(14deg) scale(.7); }
 }
-.sky-arrival { animation: sky-arrive .8s ease-out; }
-@keyframes sky-arrive { 40% { transform: scale(1.1) rotate(-7deg); filter: brightness(1.16); } }
 
 /* A translucent cover with a second inner rule, like a clothbound book. */
 .sg-login-panel {
@@ -274,11 +265,9 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
 }
 
 @media (max-width: 960px) {
-  .sky-flight { display: none; }
   .sky-balloon { left: calc(25% - 105px); width: min(21vw, max(0px, 45vw - 204px)); }
   .sky-plane { right: calc(25% - 105px); width: min(21vw, max(0px, 45vw - 204px)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sky-flight { display: none; }
   .sg-login *, .sg-login *::before, .sg-login *::after { animation: none !important; transition: none !important; }
 }
