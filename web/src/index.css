@@ -2253,6 +2253,11 @@ html[data-theme="liquid"] [data-glass-host] > button {
   overflow: clip;
 }
 
+/* The popup canvas extends beyond the trigger during the glass morph. */
+html[data-theme="liquid"] .sg-node-protocol .sg-field-select > [data-glass-host] {
+  overflow: visible;
+}
+
 html[data-theme="liquid"] .sg-glass-dialog-heading h2 {
   margin: 0;
   padding: 0;
