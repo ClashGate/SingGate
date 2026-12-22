@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -69,6 +70,9 @@ func TestInstallInitCreatesSingleHysteria2Node(t *testing.T) {
 	st, err := config.LoadState(paths)
 	if err != nil {
 		t.Fatalf("LoadState: %v", err)
+	}
+	if len(st.LiveRouting.Groups) == 0 || !reflect.DeepEqual(st.Routing, st.LiveRouting) || !reflect.DeepEqual(st.Routing, config.DefaultServerRouting("zh")) {
+		t.Fatal("install must activate the same server routing template as the editor")
 	}
 	if len(st.Inbounds) != 1 || len(st.Live) != 1 {
 		t.Fatalf("expected exactly 1 default node, got draft=%d live=%d", len(st.Inbounds), len(st.Live))

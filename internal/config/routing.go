@@ -46,7 +46,7 @@ func matchRule(value string) (map[string]any, error) {
 	return map[string]any{key: strings.ToLower(domain)}, nil
 }
 func ServerTargets(sources []Source, clusterExits ...ClusterExit) []string {
-	targets := []string{"direct"}
+	targets := []string{"direct", serverReject}
 	for _, src := range sources {
 		for _, node := range src.Nodes {
 			targets = append(targets, node.Tag)
@@ -106,7 +106,7 @@ func SanitizeRouting(r Routing, validTargets []string) Routing {
 
 type compiledRouting struct {
 	selectors, rules, sets []map[string]any
-	remote                 bool
+	remote, reject         bool
 }
 
 func (r Routing) compile(targets []string, root string) (compiledRouting, error) {
@@ -118,6 +118,7 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 	for _, t := range targets {
 		allowed[t] = true
 	}
+	c.reject = r.Final == serverReject
 	names := map[string]bool{}
 	total := 0
 	for _, g := range r.Groups {
@@ -132,6 +133,9 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 				return c, ErrRouting
 			}
 			seen[tag] = true
+			if tag == serverReject {
+				c.reject = true
+			}
 		}
 		total += len(g.Matches) + len(g.RuleSets)
 		if total > 1024 {
@@ -153,19 +157,21 @@ func (r Routing) compile(targets []string, root string) (compiledRouting, error)
 		}
 		seenRuleSets := map[string]bool{}
 		for _, id := range g.RuleSets {
-			preset, ok := ruleSetPreset(id)
-			if !ok || seenRuleSets[id] {
-				return c, ErrRouting
+			for _, part := range ruleSetParts(id) {
+				preset, ok := ruleSetPreset(part)
+				if !ok || seenRuleSets[preset.ID] {
+					return c, ErrRouting
+				}
+				seenRuleSets[preset.ID] = true
+				tag := ruleSetTagPrefix + preset.ID
+				if !c.remoteSet(tag) {
+					set := clientRemoteRuleSet(tag, preset.URL)
+					set["initial_path"] = preset.initialPath(root)
+					c.sets = append(c.sets, set)
+				}
+				c.remote = true
+				c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
 			}
-			seenRuleSets[id] = true
-			tag := ruleSetTagPrefix + id
-			if !c.remoteSet(tag) {
-				set := clientRemoteRuleSet(tag, preset.URL)
-				set["initial_path"] = preset.initialPath(root)
-				c.sets = append(c.sets, set)
-			}
-			c.remote = true
-			c.rules = append(c.rules, map[string]any{"rule_set": tag, "action": "route", "outbound": g.Name})
 		}
 	}
 	if r.Final != "" && !allowed[r.Final] && !names[r.Final] {

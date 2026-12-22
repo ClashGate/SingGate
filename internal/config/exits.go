@@ -95,7 +95,7 @@ func (n *Exit) UnmarshalJSON(data []byte) error {
 }
 
 func (n Exit) valid() bool {
-	if !validLabel(n.Tag) || n.Tag == "direct" || n.Port == 0 {
+	if !validLabel(n.Tag) || n.Tag == "direct" || n.Tag == serverReject || n.Port == 0 {
 		return false
 	}
 	if len(n.Server) == 0 || len(n.Server) > 253 || strings.IndexFunc(n.Server, unicode.IsControl) >= 0 || strings.ContainsAny(n.Server, " /@?#\\\r\n\t") || strings.Contains(n.Server, ":") && net.ParseIP(n.Server) == nil {

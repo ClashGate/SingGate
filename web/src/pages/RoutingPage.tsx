@@ -21,6 +21,15 @@ interface Props {
 type EditorState = { index: number | null; group: RouteGroup }
 type Confirmation = { title: string; message: string; action: () => void }
 
+// Display existing pairs together without rewriting stored GeoSite rules.
+function visibleSetIds(ids: string[] = []) {
+  const pair = ids.includes('cn-domain') && ids.includes('cn-ip')
+  return ids.filter((id) => !pair || id !== 'cn-ip').map((id) => {
+    if (pair && id === 'cn-domain') return 'cn'
+    return id === 'steam-cn' ? 'acl4ssr-steam-cn' : id
+  })
+}
+
 function clonePolicy(policy: Routing): Routing {
   return {
     final: policy.final === 'direct' ? '' : policy.final ?? '',
@@ -78,7 +87,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   const groups = draft.groups ?? []
   const targets = state.route_targets ?? []
   const presets = state.rule_set_presets ?? []
-  const targetLabel = useCallback((tag: string) => tag === 'direct' ? t('直连') : tag, [t])
+  const targetLabel = useCallback((tag: string) => tag === 'direct' ? t('直连') : tag === 'singgate-reject' ? t('拦截') : tag, [t])
 
   useEffect(() => {
     if (editor || confirm || dirty || baseline === policyKey) return
@@ -104,9 +113,11 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   }, [registerUnsavedGuard, t])
 
   const presetName = useCallback((id: string) => {
+    if (id === 'cn-domain') return t('中国域名')
+    if (id === 'cn-ip') return t('中国 IP')
     const preset = presets.find((item) => item.id === id)
     return preset ? (lang === 'en' ? preset.name_en : preset.name) : id
-  }, [lang, presets])
+  }, [lang, presets, t])
 
   function openEditor(index: number | null) {
     setMessage('')
@@ -167,8 +178,13 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     }
     const nextGroups = [...groups]
     const previousName = editor.index === null ? '' : groups[editor.index].name
-    if (editor.index === null) nextGroups.push(group)
-    else nextGroups[editor.index] = group
+    if (editor.index === null) {
+      // Specific AI matches must precede broad service lists like ProxyLite.
+      const ai = presets.some((p) => p.category === 'AI' && group.rule_sets?.includes(p.id))
+      const index = ai ? groups.findIndex((g) => g.rule_sets?.some((id) =>
+        ['acl4ssr-google-fcm', 'acl4ssr-microsoft', 'acl4ssr-proxy-lite', 'google', 'github', 'microsoft', 'cn'].includes(id))) : -1
+      nextGroups.splice(index < 0 ? groups.length : index, 0, group)
+    } else nextGroups[editor.index] = group
     const total = nextGroups.reduce((n, g) => n + g.matches.length + (g.rule_sets?.length ?? 0), 0)
     if (total > 1024 || group.members.length > 64 || (group.rule_sets?.length ?? 0) > 32) {
       setError(t('最多 1024 条匹配条件，每组最多 64 个出站和 32 个规则集'))
@@ -210,8 +226,11 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   function reset() {
     setConfirm({
       title: t('恢复默认分流？'),
-      message: t('这会清除当前编辑的所有策略组，并将未匹配流量设为直连。点击「保存分流草稿」后才会写入面板。'),
-      action: () => updateDraft({ groups: [], final: '' }),
+      message: t('使用 ACL4SSR 模板替换当前规则，默认拦截广告和应用推广，其余流量直连。保存草稿并应用后生效。'),
+      action: () => {
+        setFilter('')
+        updateDraft(clonePolicy(state.routing_defaults))
+      },
     })
   }
 
@@ -261,7 +280,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
 
   const query = filter.trim().toLowerCase()
   const rows = groups.map((group, index) => ({
-    group, index, conditions: [...(group.rule_sets ?? []).map(presetName), ...group.matches],
+    group, index, conditions: [...visibleSetIds(group.rule_sets).map(presetName), ...group.matches],
   })).filter(({ group, conditions }) => !query ||
     [group.name, ...group.members.map(targetLabel), ...conditions].some((item) => item.toLowerCase().includes(query)))
   const finalOptions = Array.from(new Set([
@@ -415,9 +434,9 @@ function RuleEditor({
   const [search, setSearch] = useState('')
   const [targetSearch, setTargetSearch] = useState('')
   const group = editor.group
-  const selectedSets = group.rule_sets ?? []
+  const selectedSets = visibleSetIds(group.rule_sets)
   const query = search.trim().toLocaleLowerCase()
-  const visiblePresets = presets.filter((preset) => !query || `${preset.name} ${preset.name_en} ${preset.id}`.toLocaleLowerCase().includes(query))
+  const visiblePresets = presets.filter((preset) => query === 'ai' ? preset.category === 'AI' : !query || `${preset.category ?? ''} ${preset.name} ${preset.name_en} ${preset.id}`.toLocaleLowerCase().includes(query))
   const options = Array.from(new Set([...targets, ...group.members]))
   const visibleTargets = options.filter((tag) => targetLabel(tag).toLowerCase().includes(targetSearch.trim().toLowerCase()))
   const matches = group.matches.join('\n')
@@ -441,7 +460,12 @@ function RuleEditor({
   }
 
   function toggleSet(id: string) {
-    patch({ rule_sets: selectedSets.includes(id) ? selectedSets.filter((item) => item !== id) : [...selectedSets, id] })
+    const kept = (group.rule_sets ?? []).filter((item) => {
+      if (id === 'cn' && (item === 'cn-domain' || item === 'cn-ip')) return false
+      if (id === 'acl4ssr-steam-cn' && item === 'steam-cn') return false
+      return item !== id
+    })
+    patch({ rule_sets: selectedSets.includes(id) ? kept : [...kept, id] })
   }
 
   return (
@@ -461,7 +485,7 @@ function RuleEditor({
               className="w-full"
               data-autofocus
               aria-label={t('规则名称')}
-              placeholder={t('例如：国内直连、海外服务')}
+              placeholder={t('例如：中国直连、海外服务')}
               value={group.name}
               onChange={(event) => patch({ name: event.target.value })}
               maxLength={128}
@@ -501,7 +525,7 @@ function RuleEditor({
                 {visiblePresets.map((preset) => (
                   <label key={preset.id} className={`sg-routing-check ${selectedSets.includes(preset.id) ? 'is-selected' : ''}`} title={preset.url}>
                     <input type="checkbox" checked={selectedSets.includes(preset.id)} onChange={() => toggleSet(preset.id)} />
-                    <span className="min-w-0 truncate">{lang === 'en' ? preset.name_en : preset.name}</span>
+                    <span className="min-w-0 break-words">{lang === 'en' ? preset.name_en : preset.name}</span>
                   </label>
                 ))}
                 {!visiblePresets.length && <p className="col-span-full py-3 text-center text-xs" style={{ color: 'var(--sg-text-muted)' }}>{t('没有匹配的规则集')}</p>}

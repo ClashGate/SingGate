@@ -20,6 +20,7 @@ type ClientState struct {
 	CustomServerEnabled bool                   `json:"custom_server_enabled"`
 	ClientRouting       config.ClientRouting   `json:"client_routing"`
 	Routing             config.Routing         `json:"routing"`
+	RoutingDefaults     config.Routing         `json:"routing_defaults"`
 	Targets             []string               `json:"route_targets"`
 	RuleSetPresets      []config.RuleSetPreset `json:"rule_set_presets"`
 	Version             string                 `json:"version"`
@@ -242,14 +243,15 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
 		ClientRouting:       st.ClientRouting,
 		Routing:             st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
-		RuleSetPresets: config.RuleSetPresets(st.Settings),
-		Version:        version.Running,
-		CoreVersion:    coreSt.Version,
-		CSRF:           csrf,
-		DefaultLang:    defaultLang,
-		PanelURL:       config.PanelBaseURL(st.Settings),
-		SubURL:         config.SubscriptionURL(st.Settings, auth.SubToken),
-		SubImportURL:   config.SubscriptionImportURL(st.Settings, auth.SubToken),
+		RoutingDefaults: config.DefaultServerRouting(st.Settings.Lang),
+		RuleSetPresets:  config.RuleSetPresets(st.Settings),
+		Version:         version.Running,
+		CoreVersion:     coreSt.Version,
+		CSRF:            csrf,
+		DefaultLang:     defaultLang,
+		PanelURL:        config.PanelBaseURL(st.Settings),
+		SubURL:          config.SubscriptionURL(st.Settings, auth.SubToken),
+		SubImportURL:    config.SubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
 			CertMode:            st.Settings.CertMode,
 			Domain:              st.Settings.Domain,

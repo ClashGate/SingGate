@@ -332,6 +332,9 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			},
 		})
 	}
+	if plan.reject {
+		exits = append(exits, map[string]string{"type": "block", "tag": serverReject})
+	}
 	for _, sel := range plan.selectors {
 		exits = append(exits, sel)
 	}

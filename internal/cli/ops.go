@@ -556,6 +556,11 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 		return err
 	}
 
+	if err := config.PrepareServerRuleSets(paths); err != nil {
+		return err
+	}
+	st.Routing = config.DefaultServerRouting(st.Settings.Lang)
+	st.LiveRouting = st.Routing.Clone()
 	compiled, err := config.CompileRoutedServer(paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting)
 	if err != nil {
 		return err

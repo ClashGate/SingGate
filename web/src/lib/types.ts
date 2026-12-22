@@ -125,13 +125,14 @@ export interface PendingItem {
   port?: number
 }
 
-export interface RuleSetPreset { id: string; name: string; name_en: string; url: string }
+export interface RuleSetPreset { category?: string; id: string; name: string; name_en: string; url: string }
 export interface RouteGroup { name: string; members: string[]; matches: string[]; rule_sets?: string[] }
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean
   custom_server_enabled?: boolean
   routing: Routing
+  routing_defaults: Routing
   client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]
   rule_set_presets?: RuleSetPreset[]

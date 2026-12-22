@@ -208,6 +208,8 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 		Inbounds: []config.Inbound{hy2, tuic, anytls},
 		Live:     []config.Inbound{hy2, tuic},
 	}
+	st.Routing = config.DefaultServerRouting(st.Settings.Lang)
+	st.LiveRouting = st.Routing.Clone()
 	if err := config.PrepareServerRuleSets(p); err != nil {
 		log.Printf("could not prepare bundled rule sets: %v", err)
 	}

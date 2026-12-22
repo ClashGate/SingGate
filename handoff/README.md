@@ -6,6 +6,12 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
+## Pending on test — server routing defaults
+
+Fresh installs and the preview initialize draft and live server routing from the client's ordered ACL4SSR list plus GeoIP CN. Existing installations keep their own policies, including deliberately empty ones. Restore routing defaults replaces the editor draft only. Save and apply to activate. Keep the cluster inbound direct rule first. The server does not copy client DNS or automatically use imported nodes. ProxyLite and unmatched traffic share the proxy selector, initially direct. BanAD and BanProgramAD default to block with direct available. The single China choice expands to ChinaDomain, ChinaCompanyIp and GeoIP CN. Preserve old GeoSite and GeoIP selections when editing unrelated rules.
+
+AI search covers 12 provider/tool sets and two regional categories. The 13 additional SRS files were checked against SagerNet/sing-geosite rule-set tree e544a9dda8539174c1d2682c331bdea1352d5ad3. Chromium preview verified adding Claude and Gemini, saving and restoring the 11 groups. Both 1.14.10 and 1.15.0-beta.4 loaded all 29 sets with upstream unavailable, blocked an ad match and passed loopback traffic.
+
 ## Pending on test — direct-only server routing
 
 Keep direct as the built-in fallback even without any imported outbounds. The server rule download client must dial normally. Explicit detour to an empty direct outbound passes static checks but breaks initial downloads on sing-box 1.14.10 and 1.15.0-beta.4. Provision bundled public SRS files under rule-set-seeds at panel startup and upgrade for initial_path. Keep upstream refresh enabled. The dashboard only lists active groups. An ads match routed to direct allows the traffic.
