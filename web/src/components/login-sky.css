@@ -1,5 +1,6 @@
 .sg-login {
   --sky-panel: #ffffffec;
+  --sky-halo: #fff;
   --sky-cloud: #fffaf9;
   --sky-ink: #424361;
   --sky-edge: #fff;
@@ -14,6 +15,7 @@
 [data-theme="liquid"] .sg-login { --sky-panel: #ffffffc7; }
 [data-theme="dark"] .sg-login {
   --sky-panel: #1a2038ed;
+  --sky-halo: #151e38;
   --sky-cloud: #58639a;
   --sky-ink: #eef2ff;
   --sky-edge: #ffffff36;
@@ -108,6 +110,20 @@
   translate: 50% -50%;
 }
 
+.sky-rabbit, .sky-scope { transition: transform .5s ease, opacity .3s ease; }
+.sky-rabbit { transform-origin: 160px 350px; }
+.sky-scope { transform-origin: 180px 326px; transform: scaleX(.1); opacity: 0; }
+.login-sky[data-typing="true"] .sky-rabbit { transform: translate(28px, -7px) rotate(9deg); }
+.login-sky[data-typing="true"] .sky-wave { opacity: 0; }
+.login-sky[data-typing="true"] .sky-scope { transform: scaleX(1); opacity: 1; transition-delay: .35s; }
+@media (min-width: 961px) {
+  .sky-balloon { transition: left 1.3s cubic-bezier(.25,.9,.3,1), top 1.3s ease; }
+  .login-sky[data-typing="true"] .sky-balloon {
+    z-index: 1;
+    left: calc(50% - 178px - min(10vw, 17vh, 150px));
+    top: calc(50% + 96px - min(7vw, 12vh, 108px));
+  }
+}
 .sky-sway { transform-origin: 160px 112px; animation: sky-tilt 7s ease-in-out infinite alternate; }
 .sky-glide { transform-origin: 200px 170px; animation: sky-tilt 5.5s ease-in-out infinite alternate-reverse; }
 .sky-tail { transform-origin: 263px 180px; animation: sky-tilt 1.9s ease-in-out infinite alternate; }
@@ -187,20 +203,55 @@
   width: min(100%, 400px);
   min-width: 0;
   padding: 32px 36px 36px;
-  background: var(--sky-panel);
-  border: 1px solid var(--sky-edge);
-  border-radius: 32px;
-  box-shadow: 0 26px 70px -24px #493a8445, 0 4px 12px #6255930b, inset 0 1px 0 var(--sky-edge);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
+  position: relative;
+  isolation: isolate;
 }
 
-.sg-login-panel header { text-align: center; margin-bottom: 24px; }
-.sg-login-panel header img {
-  margin: 0 auto 12px;
-  border-radius: 20px;
-  box-shadow: 0 6px 16px #7047721a;
+/* Feather the backdrop into the sky instead of drawing an enclosing card. */
+.sg-login-panel::before {
+  content: "";
+  position: absolute;
+  inset: -72px -96px;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--sky-halo) 86%, transparent);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  mask-image: radial-gradient(ellipse closest-side, black 32%, #000c 59%, transparent);
 }
+.sg-login-panel header { text-align: center; margin-bottom: 24px; }
+.sg-box-mark, .sky-music-box img {
+  clip-path: polygon(18% 26%, 38% 8%, 43% 8%, 65% 20%, 65% 25%, 62% 43%, 71% 50%, 71% 61%, 77% 59%, 82% 63%, 82% 68%, 77% 71%, 71% 69%, 71% 74%, 50% 87%, 47% 87%, 22% 75%, 20% 51%, 26% 46%, 23% 45%);
+}
+.sky-music-box {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 2px;
+  filter: drop-shadow(0 5px 7px #5d408029);
+}
+.sky-music-box span {
+  position: absolute;
+  left: 42%;
+  top: 44%;
+  opacity: 0;
+  font: 700 19px/1 system-ui;
+  color: #ad3f75;
+  animation: sky-melody 5.5s ease-out infinite;
+  pointer-events: none;
+  --drift: 54px;
+}
+.sky-music-box span:nth-child(odd) { --drift: -48px; color: #377dbb; }
+.sky-music-box span:nth-child(4) { --drift: 25px; color: #8053cf; }
+.sky-music-box span:nth-child(5) { --drift: -22px; }
+[data-theme="dark"] .sky-music-box span { color: #ffcee7; }
+@keyframes sky-melody {
+  0% { transform: translate(-50%, -50%) scale(.25); }
+  18% { opacity: .96; transform: translate(calc(var(--drift) * .44), -29px) rotate(9deg) scale(.8); }
+  56% { opacity: .8; transform: translate(var(--drift), -60px) rotate(-14deg); }
+  100% { opacity: 0; transform: translate(calc(var(--drift) * 1.35), -105px) rotate(14deg) scale(.65); }
+}
+
 .sg-login-panel h1 {
   font-size: 30px;
   font-weight: 700;
@@ -261,17 +312,18 @@
 }
 @media (max-width: 700px) {
   .sky-balloon, .sky-plane { display: none; }
+  .sg-login-panel::before { inset-inline: -20px; }
   .sg-login-panel { padding: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-sky * { animation: none; transition: none; }
+  .login-sky[data-typing] *, .sky-music-box span { animation: none; transition: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .sg-login-panel header .sky-arrival { animation: sky-arrive .8s ease-out; }
 }
 @keyframes sky-arrive {
-  40% { transform: scale(1.12) rotate(-7deg); box-shadow: 0 0 0 8px #ffb4cf75, 0 0 0 16px #73d5ff55; }
+  40% { transform: scale(1.12) rotate(-7deg); filter: brightness(1.16); }
 }
 
 .sky-note {

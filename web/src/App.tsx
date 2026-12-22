@@ -909,7 +909,12 @@ export function App() {
           </div>
           <section className="sg-login-panel" aria-labelledby="login-title">
             <header>
-              <img src="/brand/singgate-96.png" width="64" height="64" alt="" />
+              <div className="sky-music-box" aria-hidden="true">
+                <img src="/brand/singgate-mark.png" width="88" height="88" alt="" />
+                {['♪', '♫', '♩', '♪', '♫'].map((note, i) => (
+                  <span key={i} style={{ animationDelay: `-${i * 1.1}s` }}>{note}</span>
+                ))}
+              </div>
               <h1 id="login-title">SingGate</h1>
               <p>{t('登录管理面板')}</p>
             </header>
@@ -1021,7 +1026,7 @@ export function App() {
       <div className="sg-shell relative z-10 min-h-screen flex">
       <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
         <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
-          <img src="/brand/singgate-96.png" width="40" height="40" className="shrink-0 rounded-xl object-cover" alt="" />
+          <img src="/brand/singgate-96.png" width="40" height="40" className="sg-box-mark shrink-0 object-cover" alt="" />
           <div className="min-w-0">
             <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--sg-text-muted)' }}>
@@ -1065,7 +1070,7 @@ export function App() {
               <h1 className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
-              <img src="/brand/singgate-96.png" width="32" height="32" className="shrink-0 rounded-xl" alt="" />
+              <img src="/brand/singgate-96.png" width="32" height="32" className="sg-box-mark shrink-0" alt="" />
               <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
             </div>
 

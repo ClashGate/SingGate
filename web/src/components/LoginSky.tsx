@@ -57,15 +57,30 @@ function Balloon() {
         </g>
         <path d="M54 98Q59 67 85 49" stroke="white" strokeOpacity=".66" strokeWidth="11" />
         <rect x="111" y="236" width="98" height="19" rx="9" fill="#bf5778" stroke="#944566" strokeWidth="3" />
-        <g stroke="#815268" strokeWidth="3.5" fill="#fffaf1">
-          <path d="M128 302C91 242 127 227 146 293M172 294C182 229 224 243 191 306" />
-          <path d="M133 294L123 269M184 292L193 270" stroke="#ffb1b9" strokeWidth="9" />
-          <path d="M106 344C99 274 214 273 214 344C214 394 106 394 106 344Z" />
-          <Face x={160} y={326} />
+        <g stroke="#815268" strokeWidth="3.5" fill="#ff99ba">
+          <g className="sky-rabbit">
+            <path d="M128 302C91 242 127 227 146 293M172 294C182 229 224 243 191 306" />
+            <path d="M133 294L123 269M184 292L193 270" stroke="#ffdbdf" strokeWidth="9" />
+            <path d="M106 344C99 274 214 273 214 344C214 394 106 394 106 344Z" />
+            <Face x={160} y={326} />
+            <g className="sky-scope">
+              <path d="M180 320H216V333H180Z" fill="#514569" />
+              <path d="M206 316L251 311V342L206 337Z" fill="#85789b" />
+              <path d="M220 316V337M230 315V338" stroke="#ffd49f" />
+              <ellipse cx="251" cy="326" rx="9" ry="17" fill="#572940" />
+              <ellipse cx="254" cy="326" rx="5" ry="10" fill="#ff3659" stroke="none" />
+              <circle cx="255" cy="321" r="2.7" fill="white" stroke="none" />
+              <ellipse cx="213" cy="339" rx="13" ry="10" />
+            </g>
+          </g>
           <path fill="url(#sky-basket)" d="M91 358L106 416Q160 435 214 416L229 358Z" />
           <path d="M106 390Q160 405 214 390M133 374L138 419M187 374L182 419" stroke="#aa6145" opacity=".6" />
           <rect x="81" y="350" width="158" height="24" rx="12" fill="#ffce8b" />
           <ellipse cx="130" cy="354" rx="15" ry="12" />
+          <g transform="translate(160 390)">
+            <path d="M-21 0Q0 -23 21 0Q0 23 -21 0Z" fill="#fff1db" />
+            <circle r="7" fill="#d52c54" strokeWidth="2" />
+          </g>
           <g className="sky-wave"><path d="M190 353C170 331 192 305 204 326Q215 347 190 353Z" /></g>
         </g>
       </g>
@@ -77,13 +92,19 @@ function PaperPlane() {
   return (
     <svg className="sky-plane" viewBox="0 0 380 300" stroke="#594d79" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" fill="none">
       <g className="sky-glide">
-        <path className="sky-tail" d="M243 178Q319 171 311 123C302 95 335 90 335 126Q333 191 255 203Z" fill="#ffbe72" />
+        <path className="sky-tail" d="M243 178Q319 171 311 123C302 95 335 90 335 126Q333 191 255 203Z" fill="#283556" />
         <path d="M26 196L265 111L248 192Z" fill="#edfaff" />
-        <path d="M143 141L139 77Q140 64 173 88Q200 77 222 87Q253 55 254 76L253 128Q271 145 256 192H145Q129 169 143 141Z" fill="#ffcb87" />
-        <path d="M148 104L149 83L166 97M230 95L245 81L244 105" fill="#ff9397" stroke="none" />
-        <path d="M185 91L188 102M201 89V103M216 92L213 102" stroke="#eb9454" strokeWidth="7" />
-        <path d="M144 154Q152 132 173 138Q188 140 200 124Q212 140 227 138Q248 132 257 154L253 185H148Z" fill="#fff8e9" stroke="none" />
-        <Face x={200} y={129} />
+        <path d="M143 141L139 77Q140 64 173 88Q200 77 222 87Q253 55 254 76L253 128Q271 145 256 192H145Q129 169 143 141Z" fill="#19233d" />
+        <path d="M148 104L149 83L166 97M230 95L245 81L244 105" fill="#69d5ea" stroke="none" />
+        <path d="M179 94Q200 88 220 94" stroke="#394b73" strokeWidth="5" />
+        <g transform="translate(200 129)" stroke="none">
+          <g className="sky-eyes" fill="#efffff">
+            <ellipse cx="-23" rx="9" ry="13" />
+            <ellipse cx="23" rx="9" ry="13" />
+          </g>
+          <path d="M-9 11Q-4 18 0 10Q5 18 9 11" stroke="#a8edff" strokeWidth="3" />
+          <path d="M-45 12H-35M35 12H45" stroke="#f5a9b8" strokeWidth="5" />
+        </g>
         {/* The radio operator and lightning badge nod to Clash. */}
         <path d="M137 124C110 26 288 18 260 122" stroke="#3d4775" strokeWidth="12" />
         <path d="M134 103C126 30 271 28 263 103" stroke="#93e7ff" strokeWidth="4" />
@@ -102,10 +123,10 @@ function PaperPlane() {
         <path d="M26 196L295 186L180 270L174 222Z" fill="#bceaff" />
         <path d="M174 222L295 186" stroke="#a8c3f3" />
         <path d="M346 184L410 174M328 210L370 204" stroke="#fff" strokeWidth="5" opacity=".8" />
-        <g fill="#fff3de">
+        <g fill="#34446b" stroke="#152038">
           <g className="sky-arms" strokeWidth="27" strokeLinecap="round">
             <path d="M166 171L177 129M233 161L223 129" />
-            <path d="M166 171L177 129M233 161L223 129" stroke="#fff3de" strokeWidth="20" />
+            <path d="M166 171L177 129M233 161L223 129" stroke="#34446b" strokeWidth="20" />
           </g>
           <ellipse className="sky-paw-left" cx="169" cy="172" rx="14" ry="11" />
           <ellipse className="sky-paw-right" cx="231" cy="162" rx="14" ry="11" />
