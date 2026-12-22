@@ -70,6 +70,9 @@ func TestFailedCoreRestartPreservesBackupAndReturnsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths.CoreBin = os.Args[0]
+	originalValidate := validateConfigForCLI
+	t.Cleanup(func() { validateConfigForCLI = originalValidate })
+	validateConfigForCLI = func(config.Paths, string) (string, error) { return "", nil }
 	originalRestart, originalRestore, originalDrop := restartCoreForCLI, restoreCoreForCLI, dropCoreForCLI
 	t.Cleanup(func() {
 		restartCoreForCLI, restoreCoreForCLI, dropCoreForCLI = originalRestart, originalRestore, originalDrop
