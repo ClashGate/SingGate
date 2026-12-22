@@ -90,7 +90,8 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
             : 'w-[min(28rem,calc(100%-2rem))]'
     return (
       <GlassDialog open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>
-        <GlassDialogContent className={width}>
+        <GlassDialogContent className={width} tint={0.60} blur={3} dim={0.22}
+          optics={{ borderColor: '#fff', borderAlpha: .74, borderWidth: 1, light: .6, refraction: 1.1, dispersion: .07 }}>
           <div className="sg-glass-dialog-heading flex items-start justify-between gap-3 px-1">
             <div className="min-w-0">
               <GlassDialogTitle id={titleId}>{title}</GlassDialogTitle>

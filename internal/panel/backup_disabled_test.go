@@ -86,3 +86,44 @@ func TestMCPJSONRPC(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPCredentialResponse(t *testing.T) {
+	s, _, pw, _ := setupTestServer(t)
+	cookie, csrf := loginTestUser(t, s, pw)
+	request := func(path, body string) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		if body == "" {
+			r.Method = http.MethodGet
+		}
+		r.AddCookie(cookie)
+		r.Header.Set("X-CSRF-Token", csrf)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	credential := func(raw string) string {
+		t.Helper()
+		var res struct {
+			Token string `json:"mcp_token"`
+		}
+		if json.Unmarshal([]byte(raw), &res) != nil || len(res.Token) != 64 || strings.Count(raw, res.Token) != 1 {
+			t.Fatal("expected a single credential outside of client state")
+		}
+		return res.Token
+	}
+	enable := `{"mcp_enabled":true}`
+	first := credential(request("/api/settings", enable))
+	for _, response := range []string{request("/api/state", ""), request("/api/settings", enable), request("/api/session", "")} {
+		if strings.Contains(response, first) {
+			t.Fatal("secret repeated in state or idempotent enable")
+		}
+	}
+	second := credential(request("/api/mcp/reset-token", "{}"))
+	if first == second || strings.Contains(request("/api/state", ""), second) {
+		t.Fatal("reset must issue a fresh credential only once")
+	}
+}

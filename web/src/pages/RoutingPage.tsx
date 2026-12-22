@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle, Check, CheckCircle2, GripVertical, Pencil, Plus,
@@ -308,7 +309,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
       {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
       {error && !editor && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} /> <span>{error}</span></div>}
       {conflict && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} />{t('面板分流已变更，请先撤销本页修改以载入最新草稿。')}</div>}
-      <section className="sg-card sg-routing-card">
+      <Panel className="sg-card sg-routing-card">
         <div className="sg-routing-section-header">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="font-bold">{t('分流规则')} · {groups.length}</h2>
@@ -381,7 +382,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
               </SgButton>
           </div>
         </div>
-      </section>
+      </Panel>
 
       {editor && (
         <RuleEditor

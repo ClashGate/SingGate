@@ -23,7 +23,6 @@ export interface PublicSettings {
   has_cf_token?: boolean
   auto_update?: boolean
   mcp_enabled?: boolean
-  mcp_token?: string
   node_name?: string
   node_name_set?: boolean
   custom_server_enabled?: boolean
@@ -243,6 +242,7 @@ export interface ClusterView {
 }
 
 export interface ApiResult {
+  mcp_token?: string
   cluster?: ClusterView
   port_changes?: string[]
   invitation?: string

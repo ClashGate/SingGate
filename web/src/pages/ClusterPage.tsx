@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
 import { fetchState, postApi } from '../lib/api'
@@ -325,7 +326,7 @@ export function ClusterPage({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-5 items-start">
-        <section
+        <Panel
           className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2' : 'hidden'}`}
           data-cg-card="cluster-add"
         >
@@ -383,9 +384,9 @@ export function ClusterPage({
               </SgButton>
             </div>
           </form>
-        </section>
+        </Panel>
 
-        <section
+        <Panel
           className={`${addMode === 'deploy' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2' : 'hidden'}`}
           data-cg-card="cluster-deploy"
         >
@@ -500,9 +501,9 @@ export function ClusterPage({
               </pre>
             </details>
           )}
-        </section>
+        </Panel>
 
-      <section
+      <Panel
         className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-2 lg:row-start-1"
         data-cg-card="cluster-members"
       >
@@ -870,10 +871,10 @@ export function ClusterPage({
             </SgButton>
           </div>
         )}
-      </section>
+      </Panel>
 
       {imported.length > 0 && (
-        <section className="sg-card p-5 sm:p-6 space-y-3 min-w-0 lg:col-start-1 lg:row-start-3">
+        <Panel className="sg-card p-5 sm:p-6 space-y-3 min-w-0 lg:col-start-1 lg:row-start-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">{t('已导入订阅的成员节点')}</h3>
             <span
@@ -921,9 +922,9 @@ export function ClusterPage({
               </div>
             ))}
           </div>
-        </section>
+        </Panel>
       )}
-        <section
+        <Panel
           className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-2 lg:row-start-2"
           data-cg-card="node-name"
         >
@@ -975,7 +976,7 @@ export function ClusterPage({
               </div>
             )}
           </form>
-        </section>
+        </Panel>
       </div>
     </fieldset>
   )

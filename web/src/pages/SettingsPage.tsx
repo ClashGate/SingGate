@@ -1,8 +1,10 @@
+import { Panel } from '../components/GlassPanel'
 import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
-import { ChevronRight, Copy, RefreshCw } from 'lucide-react'
+import { Archive, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, RefreshCw, RotateCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
 import { GlassTabs } from '@/components/liquid-glass'
@@ -39,15 +41,16 @@ function Switch({
 }) {
   const liquid = useLiquidTheme()
   return liquid ? (
-    <span className="inline-flex shrink-0" role="group" aria-label={label} title={label}>
+    <div className="sg-settings-switch inline-flex shrink-0" title={label}>
       <GlassSwitch
         checked={checked}
         onChange={onChange}
-        label=""
-        size="sm"
+        label={label}
+        size="md"
+        color="#0868ec"
         disabled={busy}
       />
-    </span>
+    </div>
   ) : (
     <button
       type="button"
@@ -88,17 +91,29 @@ export function SettingsPage({
   const coreHasUpdate = !!coreSlot?.has_update && !upgrading
   const coreBusy = busyKey === 'core-update'
   const autoBusy = busyKey === '/api/settings'
+  const [mcpToken, setMcpToken] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const mcpURL = state.panel_url.replace(/\/$/, '') + '/mcp'
   const [mcpBusy, setMcpBusy] = useState(false)
   const [customBusy, setCustomBusy] = useState(false)
   const [restoreBusy, setRestoreBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  async function toggleMCP(next: boolean) {
+  async function changeMCP(action: 'enable' | 'disable' | 'reset') {
+    if (mcpBusy) return
     setMcpBusy(true)
     try {
-      const res = await postApi('/api/settings', { mcp_enabled: next }, state.csrf)
+      const res = action === 'reset'
+        ? await postApi('/api/mcp/reset-token', {}, state.csrf)
+        : await postApi('/api/settings', { mcp_enabled: action === 'enable' }, state.csrf)
       if (res.state) onStateChange(res.state)
-      onNotify(res.ok ? t('操作成功') : t('操作失败'), res.ok)
+      if (!res.ok) {
+        onNotify(t('操作失败'), false)
+        return
+      }
+      setConfirmReset(false)
+      setMcpToken(res.mcp_token ?? '')
+      if (!res.mcp_token) onNotify(t('操作成功'), true)
     } catch {
       onNotify(t('操作失败'), false)
     } finally {
@@ -116,19 +131,6 @@ export function SettingsPage({
       onNotify(t('操作失败'), false)
     } finally {
       setCustomBusy(false)
-    }
-  }
-
-  async function resetMCPToken() {
-    setMcpBusy(true)
-    try {
-      const res = await postApi('/api/mcp/reset-token', {}, state.csrf)
-      if (res.state) onStateChange(res.state)
-      onNotify(res.ok ? t('已重置 MCP 令牌') : t('操作失败'), res.ok)
-    } catch {
-      onNotify(t('操作失败'), false)
-    } finally {
-      setMcpBusy(false)
     }
   }
 
@@ -173,36 +175,36 @@ export function SettingsPage({
 
   return (
     <div id="settings-grid" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-      <section id="settings-password-card" className="sg-card flex min-h-[80px]">
+      <Panel id="settings-password-card" className="sg-card flex min-h-[80px]">
         <button
           type="button"
           onClick={onOpenPasswordModal}
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 block">
-            <span className="block text-base font-bold tracking-tight">{t('修改面板密码')}</span>
+            <span className="block text-base font-bold tracking-tight">{liquid && <KeyRound aria-hidden className="sg-setting-icon" />}{t('修改面板密码')}</span>
           </span>
-          <span className="sg-btn-secondary sg-btn-sm shrink-0">
+          <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">
             {t('修改')}
             <ChevronRight size={14} />
           </span>
         </button>
-      </section>
+      </Panel>
 
-      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
+      <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('自动更新')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{liquid && <RotateCw aria-hidden className="sg-setting-icon" />}{t('自动更新')}</h2>
           </div>
           <Switch checked={autoUpdate} label={t('自动更新')} busy={autoBusy} onChange={onToggleAutoUpdate} />
         </div>
-      </section>
+      </Panel>
 
-      <section id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
+      <Panel id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
-              {t('内核版本')}
+              {liquid && <Cpu aria-hidden className="sg-setting-icon" />}{t('内核版本')}
               {coreHasUpdate && coreSlot?.latest && <span className="sg-pill is-warn">{t('有新版本 {v}', { v: `v${coreSlot.latest}` })}</span>}
             </h2>
           </div>
@@ -217,12 +219,12 @@ export function SettingsPage({
             {coreBusy ? t('更新内核中…') : t('更新内核')}
           </SgButton>
         </div>
-      </section>
+      </Panel>
 
-      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
+      <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('皮肤')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{liquid && <Palette aria-hidden className="sg-setting-icon" />}{t('皮肤')}</h2>
           </div>
           {liquid ? (
             <GlassTabs
@@ -252,13 +254,13 @@ export function SettingsPage({
           </div>
           )}
         </div>
-      </section>
+      </Panel>
 
-      <section id="settings-custom-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
+      <Panel id="settings-custom-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
-              {t('自定义服务端')}
+              {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
               <span className="sg-pill is-warn">{t('高级功能')}</span>
             </h2>
           </div>
@@ -269,44 +271,59 @@ export function SettingsPage({
             onChange={(next) => void toggleCustomServer(next)}
           />
         </div>
-      </section>
+      </Panel>
 
-      <section id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
+      <Panel id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('MCP 接口')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{liquid && <Cable aria-hidden className="sg-setting-icon" />}{t('MCP 接口')}</h2>
           </div>
-          <Switch checked={mcpEnabled} label={t('MCP 接口')} busy={mcpBusy} onChange={(next) => void toggleMCP(next)} />
+          <div className="flex items-center gap-4">
+            {mcpEnabled && <SgButton disabled={mcpBusy} onClick={() => setConfirmReset(true)}>{t('重置密钥')}</SgButton>}
+            <Switch checked={mcpEnabled} label={t('MCP 接口')} busy={mcpBusy} onChange={(next) => void changeMCP(next ? 'enable' : 'disable')} />
+          </div>
         </div>
-        {mcpEnabled && state.settings.mcp_token && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-            <code dir="ltr" className="sg-code px-2.5 py-1 rounded-lg font-mono truncate max-w-full">
-              {state.panel_url}/mcp
-            </code>
-            <SgButton
-              tone="secondary"
-              size="sm"
-              onClick={() => copyText(state.settings.mcp_token!, t('已复制 MCP 令牌'))}
-              icon={<Copy size={12} />}
-            >
-              {t('复制令牌')}
-            </SgButton>
-            <SgButton
-              tone="secondary"
-              size="sm"
-              disabled={mcpBusy}
-              onClick={() => void resetMCPToken()}
-              icon={<RefreshCw size={12} />}
-            >
-              {t('重置令牌')}
-            </SgButton>
+      </Panel>
+
+      <Modal open={mcpEnabled && (confirmReset || !!mcpToken)} title={confirmReset ? t('重置 MCP 密钥？') : t('MCP 连接信息')}
+        maxWidth={confirmReset ? 'max-w-md' : 'max-w-2xl'} closeLabel={t('关闭')}
+        onClose={() => {
+          setMcpToken('')
+          setConfirmReset(false)
+        }}>
+        {confirmReset ? (
+          <>
+            <p className="text-sm">{t('重置后旧密钥立即失效，请在客户端更新密钥。')}</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <SgButton onClick={() => setConfirmReset(false)}>{t('取消')}</SgButton>
+              <SgButton tone="danger" disabled={mcpBusy} onClick={() => void changeMCP('reset')}>{t('重置密钥')}</SgButton>
+            </div>
+          </>
+        ) : mcpToken && (
+          <div className="sg-mcp-credentials space-y-4">
+            <p className="text-sm text-[var(--sg-text-secondary)]">{t('密钥仅在此显示一次，请在关闭前妥善保存。')}</p>
+            {[
+              [t('MCP 地址'), mcpURL, t('复制地址'), t('已复制 MCP 地址')],
+              [t('密钥'), mcpToken, t('复制密钥'), t('已复制 MCP 密钥')],
+            ].map(([label, value, copy, copied]) => (
+              <div key={label} className="sg-mcp-field">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold">{label}</span>
+                  <SgButton onClick={() => void copyText(value, copied)} icon={<Copy />}>{copy}</SgButton>
+                </div>
+                <code dir="ltr" className="block mt-2 select-all break-all text-sm leading-relaxed">{value}</code>
+              </div>
+            ))}
+            <div className="flex justify-end">
+              <SgButton size="md" tone="primary" onClick={() => setMcpToken('')}>{t('关闭')}</SgButton>
+            </div>
           </div>
         )}
-      </section>
+      </Modal>
 
-      <section id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
+      <Panel id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
         <div className="min-w-0">
-          <h2 className="text-base font-bold tracking-tight">{t('更新通道')}</h2>
+          <h2 className="text-base font-bold tracking-tight">{liquid && <GitBranch aria-hidden className="sg-setting-icon" />}{t('更新通道')}</h2>
         </div>
         {liquid ? (
           <GlassTabs
@@ -339,12 +356,12 @@ export function SettingsPage({
             ))}
           </div>
         )}
-      </section>
+      </Panel>
 
-      <section id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
+      <Panel id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{t('备份与恢复')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{liquid && <Archive aria-hidden className="sg-setting-icon" />}{t('备份与恢复')}</h2>
           </div>
           <div className="flex gap-2 shrink-0">
             <SgLinkButton href="/api/backup" download="singgate-backup.json.gz" tone="secondary" size="sm">
@@ -368,24 +385,24 @@ export function SettingsPage({
             </SgButton>
           </div>
         </div>
-      </section>
+      </Panel>
 
-      <section id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[80px]">
+      <Panel id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[80px]">
         <button
           type="button"
           onClick={onOpenAbout}
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 flex items-center gap-3">
-            <img src="/brand/singgate.svg" alt="" className="w-9 h-9 shrink-0" />
+            <img src="/brand/singgate.svg?record" alt="" className="w-9 h-9 shrink-0" />
             <span className="block text-base font-bold tracking-tight">{t('关于 SingGate')}</span>
           </span>
-          <span className="sg-btn-secondary sg-btn-sm shrink-0">
+          <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">
             <bdi dir="ltr">v{state.version}</bdi>
             <ChevronRight size={14} />
           </span>
         </button>
-      </section>
+      </Panel>
     </div>
   )
 }

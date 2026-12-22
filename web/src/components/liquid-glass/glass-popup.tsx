@@ -322,6 +322,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
    */
   let byKey = false
   let wasOpen = false
+  let lastStretchFrame = 0
   /** The swell that greets the popup's return: seconds of it left, and whether the popup was shut a frame ago. */
   let settle = 0
   let wasShut = true
@@ -753,7 +754,15 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // it and the other outside, with nothing drawn twice: a shadow drawn twice shows as a square.
     const dpr = window.devicePixelRatio || 1
     const snap = (v: number) => Math.round(v * dpr) / dpr
-    const seam = { left: snap(a.left), top: snap(a.top), right: snap(a.right), bottom: snap(a.bottom) }
+    // SingGate: split a stretching select inside its face. A rectangular cut at
+    // the bounding box crosses the moving highlight and doubles the shadow at
+    // the corners. Keep the entire curved rim on the popup's canvas instead.
+    const pad = matchWidth && opening === 'stretch' ? Math.min(5, a.height / 8, a.width / 8) : 0
+    const seam = {
+      left: snap(a.left + pad), top: snap(a.top + pad),
+      right: snap(a.right - pad), bottom: snap(a.bottom - pad),
+      radius: pad ? snap(Math.min(a.height, a.width) / 2 - pad) : 0,
+    }
     // A growing shape is drawn by both canvases, each on its side of the control's box, while the
     // label is still there to lie on the glass. Once the label has gone and the glass is the card's,
     // the surface's canvas draws it whole and the control's rests.
@@ -1294,9 +1303,20 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         // Turned by a key: this one frame takes the still path, which puts everything where it ends.
         const now = isOpen()
         const snap = still || (now !== wasOpen && byKey)
+        // The engine caps each step at 1/30 s. After a long frame that can
+        // leave an empty list on screen while the reveal waits for the spring.
+        // Only catch up an ongoing quick select, never time spent closed.
+        let stretchDt = dt
+        if (matchWidth && opening === 'stretch' && quick()) {
+          const frame = Number(document.timeline.currentTime)
+          if (moving && now === wasOpen && lastStretchFrame && dt >= 1 / 30) {
+            stretchDt = Math.max(dt, Math.min((frame - lastStretchFrame) / 1000, 0.25))
+          }
+          lastStretchFrame = frame
+        }
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
-        const morphing = advance(dt, snap)
+        const morphing = advance(stretchDt, snap)
         return stepSwell(dt, snap) || morphing
       },
       lens: (refresh) => {
@@ -1333,7 +1353,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           canvas,
           'clip-path',
           s.c && panelDrawn && !s.parted
-            ? `inset(${s.seam.top - box.T - o}px ${box.L + box.W - s.seam.right - o}px ${box.T + box.H - s.seam.bottom - o}px ${s.seam.left - box.L - o}px)`
+            ? `inset(${s.seam.top - box.T - o}px ${box.L + box.W - s.seam.right - o}px ${box.T + box.H - s.seam.bottom - o}px ${s.seam.left - box.L - o}px round ${s.seam.radius ? s.seam.radius + o : 0}px)`
             : '',
         )
         return {
@@ -1537,8 +1557,14 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         // Everything but the trigger's box, which its own canvas draws beneath the label.
         const x0 = s.seam.left - L
         const y0 = s.seam.top - T
+        const x1 = s.seam.right - L
+        const y1 = s.seam.bottom - T
+        const r = Math.min(s.seam.radius, (x1 - x0) / 2, (y1 - y0) / 2)
+        const hole = r > 0
+          ? `M${x0 + r} ${y0}H${x1 - r}a${r} ${r} 0 0 1 ${r} ${r}V${y1 - r}a${r} ${r} 0 0 1 -${r} ${r}H${x0 + r}a${r} ${r} 0 0 1 -${r} -${r}V${y0 + r}a${r} ${r} 0 0 1 ${r} -${r}Z`
+          : `M${x0} ${y0}H${x1}V${y1}H${x0}Z`
         // (A morphing surface lies over the control and draws it too: nothing is cut out.)
-        write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z M${x0} ${y0}H${s.seam.right - L}V${s.seam.bottom - T}H${x0}Z")`)
+        write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z ${hole}")`)
         // The surface's drop shadow is CSS, the card's own from the start: it follows the surface
         // as it swells out of the control.
         if (cardShadow && s.blob) {

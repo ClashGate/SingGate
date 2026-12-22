@@ -120,9 +120,8 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
 
 .sky-music-box {
   position: relative;
-  width: 92px;
-  margin: 0 auto 6px;
-  translate: 4px;
+  width: 80px;
+  margin: 0 auto 10px;
   filter: drop-shadow(0 4px 3px #25597d23);
 }
 .sky-music-box span {
@@ -252,6 +251,21 @@ html:has(.sg-login) { scrollbar-gutter: auto; }
   backdrop-filter: blur(9px);
 }
 .sg-login-language { position: absolute; z-index: 1; top: 24px; right: 24px; }
+[data-theme="liquid"] .sg-login-panel {
+  --glass-tint: #f7fcff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-theme="liquid"] .sg-login-panel::before { content: none; }
+[data-theme="liquid"] .sg-login-form .sg-login-submit {
+  background: #0868bc;
+  border-radius: 26px;
+  transform: none;
+}
+[data-theme="liquid"] .sg-login footer {
+  --glass-tint: #092f4e;
+  backdrop-filter: none;
+}
 .sg-login .sg-login-language .sg-lang-btn {
   display: inline-flex;
   gap: 7px;

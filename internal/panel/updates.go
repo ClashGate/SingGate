@@ -64,6 +64,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 	if body.AutoUpdate != nil {
 		st.Settings.AutoUpdate = *body.AutoUpdate
 	}
+	enablingMCP := body.MCPEnabled != nil && *body.MCPEnabled && !st.Settings.MCPEnabled
 	if body.MCPEnabled != nil {
 		st.Settings.MCPEnabled = *body.MCPEnabled
 		if *body.MCPEnabled && st.Settings.MCPToken == "" {
@@ -88,6 +89,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		return
 	}
 	s.stateMu.Unlock()
+	if enablingMCP {
+		s.respondMCPCredentials(w, r, sess.CSRF, st.Settings.MCPToken)
+		return
+	}
 	s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
 }
 

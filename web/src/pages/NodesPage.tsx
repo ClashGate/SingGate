@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useMemo } from 'react'
 import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
@@ -44,7 +45,7 @@ export function NodesPage({
 
   return (
     <div id="nodes-panel" className="space-y-4">
-      <section className="sg-card rounded-2xl p-5 sm:p-6">
+      <Panel className="sg-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
             <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('入站节点')}</h2>
@@ -143,7 +144,6 @@ export function NodesPage({
                     <div className="sg-node-actions flex items-center gap-2 flex-wrap min-w-0 max-w-full">
                       {item.share_uri && !item.pending_reload && item.kind !== 'shadowtls' && (
                         <SgButton
-                          grouped
                           tone="secondary"
                           size="sm"
                           onClick={() => onCopy(item.share_uri, linkKey)}
@@ -153,7 +153,6 @@ export function NodesPage({
                         </SgButton>
                       )}
                       <SgButton
-                        grouped
                         tone="secondary"
                         size="sm"
                         disabled={!!busyKey}
@@ -163,7 +162,6 @@ export function NodesPage({
                         {t('编辑节点')}
                       </SgButton>
                       <SgButton
-                        grouped
                         tone="quiet"
                         className="sg-node-delete"
                         size="sm"
@@ -180,7 +178,7 @@ export function NodesPage({
             })}
           </div>
         )}
-      </section>
+      </Panel>
     </div>
   )
 }

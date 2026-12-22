@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, EyeOff, Server } from 'lucide-react'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
@@ -90,7 +91,7 @@ export function HomePage({
   return (
     <div className="sg-home">
       <div className="sg-home-col">
-        <section
+        <Panel
           id="sub-card"
           className="sg-home-sub sg-card sg-surface-emerald rounded-2xl p-5 sm:p-6 flex flex-col gap-3.5"
         >
@@ -111,7 +112,6 @@ export function HomePage({
                   {copiedKey === 'sub-url' ? t('已复制') : t('复制链接')}
                 </SgButton>
                 <SgButton
-                  grouped
                   id="sub-qr-btn"
                   tone="secondary"
                   size="sm"
@@ -120,7 +120,6 @@ export function HomePage({
                   {t('二维码')}
                 </SgButton>
                 <SgButton
-                  grouped
                   tone="secondary"
                   size="sm"
                   disabled={state.custom_active || busyKey === '/api/reset-sub'}
@@ -130,7 +129,6 @@ export function HomePage({
                   {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
                 </SgButton>
                 <SgLinkButton
-                  grouped
                   href={state.sub_url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -194,11 +192,11 @@ export function HomePage({
               /etc/singgate/client/singbox.json
             </code>
           </div>
-        </section>
+        </Panel>
       </div>
 
       <div className="sg-home-col">
-        <section
+        <Panel
           id="dashboard-card"
           className="sg-home-zb sg-card rounded-2xl p-5 sm:p-6 flex flex-col gap-3.5"
         >
@@ -227,7 +225,6 @@ export function HomePage({
               )}
               {state.zb_url && (
                 <SgButton
-                  grouped
                   tone="secondary"
                   size="sm"
                   onClick={() => onCopy(state.zb_url!, 'zb-url')}
@@ -237,7 +234,6 @@ export function HomePage({
                 </SgButton>
               )}
               <SgLinkButton
-                grouped
                 href="/config/server.json"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -313,7 +309,6 @@ export function HomePage({
             {state.clash_api_secret && (
               <div className="flex items-center gap-2 shrink-0">
                 <SgButton
-                  grouped
                   tone="secondary"
                   size="sm"
                   onClick={() => onCopy(state.clash_api_secret!, 'clash-secret')}
@@ -324,10 +319,10 @@ export function HomePage({
               </div>
             )}
           </div>
-        </section>
+        </Panel>
       </div>
 
-      <section
+      <Panel
         id="host-info-card"
         className="sg-home-host sg-card rounded-2xl p-5 sm:p-6 space-y-3.5"
       >
@@ -367,7 +362,7 @@ export function HomePage({
             <span className="sg-host-value tabular-nums">{fmtSysUptime(host.sys_uptime_s, t)}</span>
           </div>
         </div>
-      </section>
+      </Panel>
     </div>
   )
 }

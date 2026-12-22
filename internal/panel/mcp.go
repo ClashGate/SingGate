@@ -19,6 +19,11 @@ func (s *Server) handleMCPResetToken(w http.ResponseWriter, r *http.Request, _ s
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
+	if !st.Settings.MCPEnabled {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
+		return
+	}
 	st.Settings.MCPToken = config.TokenHex(32)
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
@@ -26,7 +31,14 @@ func (s *Server) handleMCPResetToken(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	s.stateMu.Unlock()
-	s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
+	s.respondMCPCredentials(w, r, sess.CSRF, st.Settings.MCPToken)
+}
+
+// Keep the bearer credential out of session snapshots and periodic state reads.
+func (s *Server) respondMCPCredentials(w http.ResponseWriter, r *http.Request, csrf, token string) {
+	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"ok": true, "code": CodeSettingsSaved, "state": s.buildClientState(csrf), "mcp_token": token,
+	})
 }
 
 type rpcRequest struct {

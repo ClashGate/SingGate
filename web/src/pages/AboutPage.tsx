@@ -1,3 +1,5 @@
+import { Panel } from '../components/GlassPanel'
+import { SgButton } from '../components/AdaptiveControls'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import type { ClientState, LangCode } from '../lib/types'
 
@@ -78,10 +80,10 @@ interface AboutPageProps {
 export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
   return (
     <div id="about-page" className="sg-about space-y-4">
-      <section className="sg-about-hero sg-card p-6 sm:p-8">
+      <Panel className="sg-about-hero sg-card p-6 sm:p-8">
         <div className="flex items-center gap-4 sm:gap-5">
           <img
-            src="/brand/singgate.svg"
+            src="/brand/singgate.svg?record"
             alt=""
             width="64"
             height="64"
@@ -112,14 +114,13 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
             </div>
           </div>
         </div>
-        <button type="button" onClick={onBack} className="sg-about-back">
-          <ArrowLeft size={14} />
+        <SgButton onClick={onBack} className="sg-about-back" icon={<ArrowLeft size={14} />}>
           {t('返回设置')}
-        </button>
-      </section>
+        </SgButton>
+      </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
-        <section className="sg-card p-5 sm:p-6 lg:col-span-3">
+        <Panel className="sg-card p-5 sm:p-6 lg:col-span-3">
           <h3 className="text-base font-bold tracking-tight">{t('更新日志')}</h3>
           <p className="text-xs mt-1" style={{ color: 'var(--sg-text-muted)' }}>
             {t('最近的重要更新')}
@@ -142,10 +143,10 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               )
             })}
           </ol>
-        </section>
+        </Panel>
 
         <div className="space-y-4 lg:col-span-2">
-          <section id="about-friends" className="sg-card p-5 sm:p-6">
+          <Panel id="about-friends" className="sg-card p-5 sm:p-6">
             <h3 className="text-base font-bold tracking-tight">{t('友链')}</h3>
             <a
               href="https://github.com/ClashGate/ClashGate"
@@ -164,9 +165,9 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                 </span>
               </span>
             </a>
-          </section>
+          </Panel>
 
-          <section className="sg-card p-5 sm:p-6">
+          <Panel className="sg-card p-5 sm:p-6">
             <h3 className="text-base font-bold tracking-tight">{t('鸣谢')}</h3>
             <p className="text-xs mt-1" style={{ color: 'var(--sg-text-muted)' }}>
               {t('建立在这些开源项目之上')}
@@ -194,7 +195,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                 </a>
               ))}
             </div>
-          </section>
+          </Panel>
         </div>
       </div>
     </div>

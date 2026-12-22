@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Shield,
@@ -298,7 +299,7 @@ export function CertsPage({
 
   return (
     <div id="certs-panel" className="space-y-6">
-      <section id="cert-status-card" aria-label={t('HTTPS 证书管理')} className="sg-card p-5 sm:p-6 space-y-4">
+      <Panel id="cert-status-card" aria-label={t('HTTPS 证书管理')} className="sg-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-3">
           <span className="hidden sm:grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--sg-accent-soft)] text-[var(--sg-accent-text)]">
             <Shield size={23} aria-hidden="true" />
@@ -418,10 +419,10 @@ export function CertsPage({
             </div>
           ))}
         </dl>
-      </section>
+      </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-5">
-        <section ref={formRef} tabIndex={-1} id="cert-dns-form-card" aria-labelledby="cert-form-heading"
+        <Panel ref={formRef} tabIndex={-1} id="cert-dns-form-card" aria-labelledby="cert-form-heading"
           className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 scroll-mt-40 outline-none">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -550,9 +551,9 @@ export function CertsPage({
                   : t('切换模式并签发证书')}
             </SgButton>
           </div>
-        </section>
+        </Panel>
 
-        <section
+        <Panel
           id={
             selectedMode === 'manual'
               ? 'cert-manual-guide-card'
@@ -635,7 +636,7 @@ export function CertsPage({
               </div>
             </>
           )}
-        </section>
+        </Panel>
       </div>
 
     </div>

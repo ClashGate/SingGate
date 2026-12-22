@@ -22,7 +22,6 @@ interface SgButtonProps
     ComponentProps<typeof GlassButton>,
     'children' | 'className' | 'size' | 'icon' | 'iconPosition' | 'material'
   > {
-  grouped?: boolean
   tone?: ButtonTone
   size?: ControlSize
   icon?: ReactNode
@@ -39,9 +38,9 @@ const legacyTone: Record<ButtonTone, string> = {
 }
 
 const glassTone: Record<ButtonTone, string> = {
-  primary: 'bg-[#007aff] text-white',
+  primary: 'bg-[#0565df] text-white',
   secondary: '',
-  danger: 'bg-[#ff3b30] text-white',
+  danger: 'bg-[#d6324b] text-white',
   quiet: '',
 }
 
@@ -50,7 +49,6 @@ function legacySize(size: ControlSize): string {
 }
 
 export function SgButton({
-  grouped = false,
   tone = 'secondary',
   size = 'sm',
   icon,
@@ -62,7 +60,7 @@ export function SgButton({
 }: SgButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid || (grouped && tone !== 'primary')) {
+  if (!liquid) {
     return (
       <button
         type={type}
@@ -83,7 +81,9 @@ export function SgButton({
       size={size as GlassButtonSize}
       icon={icon}
       iconPosition={iconPosition}
-      className={`${glassTone[tone]} ${className}`}
+      tint={tone === 'quiet' ? 0.25 : 0.44}
+      tempo="quick"
+      className={`sg-lens-button ${!children && icon ? 'sg-icon-only' : ''} ${glassTone[tone]} ${className}`}
       {...rest}
     >
       {children}
@@ -92,7 +92,6 @@ export function SgButton({
 }
 
 interface SgLinkButtonProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
-  grouped?: boolean
   tone?: ButtonTone
   size?: ControlSize
   icon?: ReactNode
@@ -100,7 +99,6 @@ interface SgLinkButtonProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 export function SgLinkButton({
-  grouped = false,
   tone = 'secondary',
   size = 'sm',
   icon,
@@ -111,7 +109,7 @@ export function SgLinkButton({
 }: SgLinkButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid || (grouped && tone !== 'primary')) {
+  if (!liquid) {
     return (
       <a className={`${legacyTone[tone]} ${legacySize(size)} ${className}`} {...rest}>
         {icon && iconPosition === 'start' ? icon : null}
@@ -128,7 +126,9 @@ export function SgLinkButton({
       size={size as GlassButtonSize}
       icon={icon}
       iconPosition={iconPosition}
-      className={`${glassTone[tone]} ${className}`}
+      tint={tone === 'quiet' ? 0.25 : 0.44}
+      tempo="quick"
+      className={`sg-lens-button ${!children && icon ? 'sg-icon-only' : ''} ${glassTone[tone]} ${className}`}
     >
       <a {...rest}>
         {children}
@@ -203,6 +203,8 @@ export function SgInput({
 
   return (
     <GlassInput
+      tint={0.48}
+      blur={0}
       size={size as GlassInputSize}
       className={`sg-field-input ${className}`}
       inputClassName={inputClassName}
@@ -222,7 +224,6 @@ export interface SgSelectOption {
 }
 
 interface SgSelectProps {
-  frosted?: boolean
   id?: string
   label: ReactNode
   value: string
@@ -236,7 +237,6 @@ interface SgSelectProps {
 
 export function SgSelect({
   id,
-  frosted,
   label,
   value,
   onValueChange,
@@ -251,7 +251,7 @@ export function SgSelect({
   if (liquid) {
     return (
       <GlassSelect
-        frosted={frosted}
+        tempo="quick"
         label={label}
         value={value}
         onValueChange={(next) => {

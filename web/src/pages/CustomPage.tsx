@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
 import { FileUp, RotateCcw } from 'lucide-react'
 import { postApi } from '../lib/api'
@@ -92,7 +93,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
 
   return (
     <div className="space-y-6">
-      <section className="sg-card p-5 sm:p-6 space-y-5">
+      <Panel className="sg-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -209,7 +210,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
             </SgButton>
           </div>
         )}
-      </section>
+      </Panel>
     </div>
   )
 }

@@ -52,7 +52,10 @@ import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
 import { Toast, type ToastState } from './components/Toast'
 import { GlassToaster, toast as glassToast } from '@/components/liquid-glass/glass-toast'
-import { ThemeModeProvider } from '@/lib/theme-context'
+import { PanelLens } from './components/GlassPanel'
+import { RecordMark } from './components/RecordMark'
+import { GlassLayer } from './components/liquid-glass/glass-layer'
+import { ThemeModeProvider, useLiquidTheme } from '@/lib/theme-context'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage } from './pages/HomePage'
@@ -106,6 +109,7 @@ function LanguageMenu({
   t: (key: string) => string
 }) {
   const [open, setOpen] = useState(false)
+  const liquid = useLiquidTheme()
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -151,6 +155,7 @@ function LanguageMenu({
       <button
         ref={buttonRef}
         type="button"
+        data-glass-host={liquid ? '' : undefined}
         className="sg-lang-btn"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -161,12 +166,14 @@ function LanguageMenu({
           setOpen((value) => !value)
         }}
       >
+        {liquid && <GlassLayer tint={0.42} />}
         <Languages size={14} />
         <span>{lang === 'zh' ? '中文' : 'English'}</span>
         <ChevronDown size={12} className="opacity-70" />
       </button>
       {open && createPortal(
-        <div ref={menuRef} id="sg-language-menu" className="sg-lang-menu" role="menu" style={menuStyle}>
+        <div data-glass-host={liquid ? '' : undefined} ref={menuRef} id="sg-language-menu" className="sg-lang-menu" role="menu" style={menuStyle}>
+          {liquid && <PanelLens tint={0.76} />}
           {([
             ['zh', '中文'],
             ['en', 'English'],
@@ -897,6 +904,8 @@ export function App() {
     )
   }
 
+  const glass = theme === 'liquid'
+
   // Login view
   if (!authed || !state) {
     return (
@@ -906,16 +915,10 @@ export function App() {
           <div className="sg-login-language">
             <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
           </div>
-          <section className="sg-login-panel" aria-labelledby="login-title">
+          <section className="sg-login-panel" aria-labelledby="login-title" data-glass-host={glass ? '' : undefined}>
+            {glass && <PanelLens tint={0.68} />}
             <header>
-              <div className="sky-music-box" aria-hidden="true">
-                <svg viewBox="0 0 112 100">
-                  <use href="/brand/singgate.svg#music-box" />
-                </svg>
-                {['♪', '♫', '♩', '♪', '♫'].map((note, i) => (
-                  <span key={i} style={{ animationDelay: `-${i * 1.1}s` }}>{note}</span>
-                ))}
-              </div>
+              <RecordMark login />
               <h1 id="login-title">SingGate</h1>
               <p>{t('登录管理面板')}</p>
             </header>
@@ -977,14 +980,18 @@ export function App() {
                 </div>
               </div>
 
-              <button type="submit" disabled={loginBusy} className="sg-login-submit">
+              <button type="submit" disabled={loginBusy} className="sg-login-submit" data-glass-host={glass ? '' : undefined}>
+                {glass && <GlassLayer material="tinted" />}
                 {loginBusy && <Spinner size={14} />}
                 {loginBusy ? t('登录中…') : t('登录')}
                 {!loginBusy && <Send size={18} />}
               </button>
             </form>
           </section>
-          <footer dir="ltr">SingGate v{metaVersion}{metaCoreVer && <> · sing-box v{metaCoreVer}</>}</footer>
+          <footer dir="ltr" data-glass-host={glass ? '' : undefined}>
+            {glass && <GlassLayer swell={false} tint={0.65} />}
+            SingGate v{metaVersion}{metaCoreVer && <> · sing-box v{metaCoreVer}</>}
+          </footer>
 
           <Toast
             toast={toast}
@@ -992,7 +999,7 @@ export function App() {
             onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
             onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
           />
-          <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+          <GlassToaster side="top" align="end" offset={24} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
         </main>
       </ThemeModeProvider>
     )
@@ -1014,9 +1021,10 @@ export function App() {
     <ThemeModeProvider mode={theme}>
       {theme === 'liquid' && <LiquidBackdrop />}
       <div className="sg-shell relative z-10 min-h-screen flex">
-      <aside className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
+      <aside data-glass-host={glass ? '' : undefined} className="sg-side hidden lg:flex w-[232px] shrink-0 flex-col px-3.5 pt-5 pb-4">
+        {glass && <PanelLens tint={0.36} />}
         <div className="sg-brand flex items-center gap-2.5 px-2 pb-1">
-          <img src="/brand/singgate.svg" width="40" height="40" className="shrink-0" alt="" />
+          <RecordMark />
           <div className="min-w-0">
             <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--sg-text-muted)' }}>
@@ -1039,6 +1047,12 @@ export function App() {
                 onClick={() => selectTab(item.tab)}
                 className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
               >
+                {glass && active && (
+                  <motion.span layoutId="current-section" className="sg-nav-lens" data-glass-host=""
+                    transition={{ type: 'spring', stiffness: 400, damping: 31 }} aria-hidden="true">
+                    <GlassLayer swell={false} tint={0.58} blur={0} except=".sg-shell" />
+                  </motion.span>
+                )}
                 <Icon size={18} strokeWidth={1.8} className="shrink-0" />
                 <span>{item.label}</span>
                 {locked && <Lock size={12} className="ms-auto opacity-70" />}
@@ -1060,13 +1074,12 @@ export function App() {
               <h1 className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
-              <img src="/brand/singgate.svg" width="32" height="32" className="shrink-0" alt="" />
+              <img src="/brand/singgate.svg?record" width="32" height="32" className="shrink-0" alt="" />
               <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
             </div>
 
             <div className="sg-actions justify-end">
               <SgButton
-                grouped
                 tone={state.pending_count > 0 ? 'primary' : 'secondary'}
                 size="md"
                 icon={busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
@@ -1078,7 +1091,6 @@ export function App() {
               </SgButton>
 
               <SgButton
-                grouped
                 tone={panelHasUpdate ? 'primary' : 'secondary'}
                 size="md"
                 icon={
@@ -1103,7 +1115,6 @@ export function App() {
               <LanguageMenu lang={lang} onChange={handleChangeLang} t={t} />
 
               <SgButton
-                grouped
                 tone="quiet"
                 size="md"
                 icon={<LogOut size={14} />}
@@ -1142,7 +1153,8 @@ export function App() {
             <div className="space-y-3">
               <div className="sg-rail">
                 {/* Core status */}
-                <div className={`sg-rail-cell tone-${coreMeta.tone}`}>
+                <div data-glass-host={glass ? '' : undefined} className={`sg-rail-cell tone-${coreMeta.tone}`}>
+                  {glass && <PanelLens tint={0.4} />}
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
@@ -1173,7 +1185,8 @@ export function App() {
                 </div>
 
                 {/* Traffic */}
-                <div className="sg-rail-cell">
+                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
+                  {glass && <PanelLens tint={0.4} />}
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
@@ -1199,7 +1212,8 @@ export function App() {
                 </div>
 
                 {/* Versions */}
-                <div className="sg-rail-cell">
+                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
+                  {glass && <PanelLens tint={0.4} />}
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
@@ -1222,7 +1236,9 @@ export function App() {
                             aria-label={t('更新内核')}
                             title={t('更新内核')}
                             className="sg-ver-up"
+                            data-glass-host={glass ? '' : undefined}
                           >
+                            {glass && <GlassLayer tint={0.52} />}
                             {busyKey === 'core-update' ? <Spinner size={11} /> : <ArrowUp size={11} />}
                             <bdi dir="ltr">v{state.updates.core.latest}</bdi>
                           </button>
@@ -1241,7 +1257,9 @@ export function App() {
                             aria-label={t('检查更新')}
                             title={t('检查更新')}
                             className="sg-ver-up"
+                            data-glass-host={glass ? '' : undefined}
                           >
+                            {glass && <GlassLayer tint={0.52} />}
                             {busyKey === 'check-update' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
                             <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
                           </button>
@@ -1258,12 +1276,14 @@ export function App() {
                   type="button"
                   onClick={() => selectTab('certs')}
                   className="sg-cert-alert"
+                  data-glass-host={glass ? '' : undefined}
                   style={{
                     background: 'var(--sg-warn-bg)',
                     borderColor: 'var(--sg-warn-border)',
                     color: 'var(--sg-warn)',
                   }}
                 >
+                  {glass && <PanelLens tint={0.76} />}
                   <span className="flex items-center gap-2 min-w-0">
                     <Shield size={15} className="shrink-0" />
                     <span className="sg-wrap">{certAlert}</span>
@@ -1287,7 +1307,9 @@ export function App() {
                 transition={{ duration: 0.18 }}
                 id="pending-reload-diff-panel"
                 className="sg-pending"
+                data-glass-host={glass ? '' : undefined}
               >
+                {glass && <PanelLens tint={0.42} />}
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 font-semibold">
                     <span className="w-2 h-2 rounded-full bg-amber-500" />
@@ -1333,10 +1355,10 @@ export function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 5 }}
+              initial={{ opacity: 0, y: glass ? 15 : 5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: glass ? 0.32 : 0.16, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === 'home' && (
                 <HomePage
@@ -1478,7 +1500,7 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-      <GlassToaster side="bottom" offset={24} tint={0.85} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+      <GlassToaster side="top" align="end" offset={24} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
       </div>
     </ThemeModeProvider>
   )

@@ -1,3 +1,4 @@
+import { Panel } from '../components/GlassPanel'
 import { useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
@@ -240,7 +241,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+        <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-bold tracking-tight">{t('服务端出站')}</h2>
             <span
@@ -366,9 +367,9 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
             </div>
           </form>
 
-        </section>
+        </Panel>
 
-        <section className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
+        <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-bold tracking-tight">{t('外部订阅源')}</h2>
             <span
@@ -445,7 +446,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               {busyKey === 'add-remote' ? t('导入中…') : t('导入订阅')}
             </SgButton>
           </form>
-        </section>
+        </Panel>
       </div>
     </div>
   )

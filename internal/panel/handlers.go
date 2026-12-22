@@ -56,7 +56,6 @@ type PublicSettings struct {
 	HasCFToken          bool            `json:"has_cf_token"`
 	AutoUpdate          bool            `json:"auto_update"`
 	MCPEnabled          bool            `json:"mcp_enabled"`
-	MCPToken            string          `json:"mcp_token,omitempty"`
 	NodeName            string          `json:"node_name,omitempty"`
 	NodeNameSet         bool            `json:"node_name_set,omitempty"`
 	CustomServerEnabled bool            `json:"custom_server_enabled"`
@@ -264,12 +263,6 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			NodeName:            func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
 			NodeNameSet:         func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
 			CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
-			MCPToken: func() string {
-				if st.Settings.MCPEnabled {
-					return st.Settings.MCPToken
-				}
-				return ""
-			}(),
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,
