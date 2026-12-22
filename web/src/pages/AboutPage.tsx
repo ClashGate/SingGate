@@ -6,6 +6,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.30',
+    zh: '优化玻璃主题和手机导航。服务端分流支持搜索、直接选择首选出站和草稿冲突提示，修复新增规则会改变默认出站的问题。入站节点只保留复制链接，HTTPS 目标地址改为行内编辑。',
+    en: 'Refined Glass and mobile navigation. Search server rules, pick a primary outbound and see draft conflicts. Adding a rule now preserves the default outbound. Inbound cards keep only Copy link, and HTTPS targets can be edited inline.',
+  },
+  {
     v: '0.29',
     zh: '重做玻璃皮肤，使用官方 WebGL2 液态玻璃控件；修复右上角语言切换；证书目标地址改为按需弹窗；移除服务端出站中误导性的本机节点复制入口，并加强订阅抓取与集群地址校验。',
     en: 'Rebuilt the Glass skin with the official WebGL2 controls, fixed the header language menu, moved certificate target changes into an on-demand dialog, removed the misleading local-node copy section from Server outbounds, and hardened subscription and peer address validation.',
@@ -39,11 +44,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.21',
     zh: '复用「添加已有面板」，通过地址和密码双向入群、生成出站和免登。',
     en: 'Add an existing panel by address and password to join both ways with server outbounds and quick sign-in.',
-  },
-  {
-    v: '0.20',
-    zh: '一次对接，自动显示对方集群成员并支持免登。',
-    en: 'Connect once to discover and open other members of the linked cluster.',
   },
 ]
 

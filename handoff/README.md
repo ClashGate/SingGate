@@ -6,7 +6,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## Unreleased panel changes based on 0.29
+## 0. Status for 0.30
+
+**Current source version is 0.30.** Check GitHub Releases for publication status.
 
 The owner now permits choosing the glass framework on visual quality. A local comparison of the same routing list and editor with Glisse 1.0.2 and Liquid Glass UI retained Liquid Glass UI for its refractive controls and translucent dialog. No Glisse dependency was added. The new backdrop and surface styles live outside the registry. The mobile header groups actions into two rows and centers the current navigation item.
 
@@ -16,9 +18,9 @@ The owner now permits choosing the glass framework on visual quality. A local co
 - HTTPS shows the current address next to an inline edit action and asks for an address automatically when the new mode requires a different kind of host. Keep the destructive-change warning, outstanding-draft guard and final confirmation. Changing the target resets nodes and subscription links after certificate success. Token-only updates still use the token endpoint.
 - Validation used the production web build, Chinese/English parity checks and local Chromium with simulated session, state and routing responses. Covered rule search, primary selection, IPv4 rejection, IPv6 acceptance, deduplication, final-route preservation, rename, reorder, refresh conflict and discard, certificate confirmation cancellation and node actions. No live certificate issuance, service reload, traffic test or release.
 
-## 0. Status for 0.29 (released baseline)
+## 0.29 baseline (historical)
 
-**Current source version is 0.29.** Start with the current behavior below. Earlier version notes are historical, including earlier restrictions on custom mode and superseded pairing designs. Check GitHub Releases for publication status.
+The following notes describe 0.29. The 0.30 changes above supersede the older panel behavior.
 
 - **The Glass skin is rebuilt, not removed.** The owner clarified that removing it in 0.28 misunderstood the request. Settings again offers **默认 / 深色 / 玻璃** (Glass), using the unchanged official WebGL2 registry components for buttons, inputs, selects, tabs, switches, dialogs and toasts. Information panels remain stable and readable instead of using glass everywhere; the background is a restrained coloured stage (owner decision 42, superseding decision 40's removal clause).
 - The language menu is viewport-positioned outside the toolbar's clipping/scroll container, and its outside-click check includes the portal itself. English → Chinese is verified with real clicks in Glass mode. Certificate target changes are hidden behind a button and edited in an independent dialog, including IP/domain mode transitions. The misleading **Copy links from local nodes** section is removed from Server outbounds; applied nodes expose Copy link on the Nodes page instead.
@@ -308,12 +310,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.27 | Optional official Liquid Glass skin with real WebGL2 controls, theme persistence and fallback to the existing default/dark skins | `web/components.json`, `web/src/components/liquid-glass`, `web/src/components/AdaptiveControls.tsx`, `web/src/components/LiquidBackdrop.tsx`, `web/src/lib/theme-context.tsx` |
 | 0.28 | Remove Liquid Glass, rebuild server routing, harden authenticated proxies and configuration/certificate/update transactions | `web/src/pages/RoutingPage.tsx`, `web/src/components/Modal.tsx`, `internal/panel/apply.go`, `internal/config/system.go`, `internal/cli/ops.go` |
 | 0.29 | Rebuild the official Glass skin, repair the language portal, move certificate targets into a dialog, correct node-link placement and harden public-address fetching | `web/src/components/AdaptiveControls.tsx`, `web/src/components/Modal.tsx`, `web/src/App.tsx`, `web/src/pages/CertsPage.tsx`, `internal/config/public_ip.go` |
+| 0.30 | Refine Glass, simplify node sharing and HTTPS target editing, preserve the default route when adding rules | `web/src/pages/RoutingPage.tsx`, `web/src/pages/CertsPage.tsx`, `web/src/pages/NodesPage.tsx`, `web/src/index.css` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.30 | Refined Glass and mobile navigation, added routing search, primary selection, prefix checks and conflict warnings, preserved unmatched traffic routing, simplified node sharing and inlined certificate target editing. |
 | 0.29 | Restored and redesigned **玻璃** with unchanged official WebGL2 controls and readable content panels; fixed language-menu clipping, certificate target dialogs and misleading outbound link placement; strengthened subscription/peer IP validation. |
 | 0.28 | Removed Liquid Glass and WebGL dependencies, rebuilt server routing around a list/editor workflow with unsaved-change protection, tightened dashboard/custom/subscription access, and fixed apply, certificate, listener and update failure handling. |
 | 0.27 | Added the optional official Liquid Glass skin with verbatim WebGL2 controls, a colorful layered backdrop, persisted theme selection, official dialogs/toasts/menus, and unchanged default/dark fallbacks. |
