@@ -106,7 +106,7 @@ func RuleSetPresets(_ Settings) []RuleSetPreset {
 	for _, p := range ruleSetCatalog {
 		switch p.ID {
 		case "acl4ssr-china-domain":
-			p.ID, p.Name, p.NameEn = "cn", "中国（域名与 IP）", "China (domains & IPs)"
+			p.ID, p.Name, p.NameEn = "cn", "china", "china"
 		case "cn-domain", "cn-ip", "acl4ssr-china-company-ip":
 			continue
 		}

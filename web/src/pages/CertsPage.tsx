@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Pencil,
   Shield,
   ChevronDown,
   ChevronUp,
@@ -183,14 +182,16 @@ export function CertsPage({
 
   const modeLabel =
     settings.cert_mode === 'ip'
-      ? t('IP 证书（HTTP-01）')
+      ? t('IP 证书')
       : settings.cert_mode === 'dns'
         ? t('Cloudflare DNS（DNS-01）')
         : settings.cert_mode === 'manual'
           ? t('手动证书')
           : t('端口模式（HTTP-01）')
 
-  const domainDisplay = settings.domain || settings.server_ip || '—'
+  const domainDisplay = currentTarget
+    ? `https://${currentTarget.includes(':') && !currentTarget.startsWith('[') ? `[${currentTarget}]` : currentTarget}`
+    : '—'
   const statusText = isMissing ? t('未检测到证书') : isExpiring ? t('即将过期') : t('有效')
 
   const publicIP = settings.server_ip || state.host_info?.ipv4 || state.host_info?.ipv6 || ''
@@ -305,7 +306,7 @@ export function CertsPage({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xs font-medium text-[var(--sg-text-secondary)]">
-                {cert.is_ip ? t('IP 地址') : t('域名')}
+                {t('域名')}
               </h2>
               <span className={isMissing ? 'sg-pill' : isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
                 {statusText}
@@ -314,12 +315,6 @@ export function CertsPage({
             <div dir="ltr" className="mt-1 text-lg sm:text-xl font-semibold tabular-nums break-all text-start">
               {domainDisplay}
             </div>
-          </div>
-          <div className="shrink-0">
-            <SgButton size="sm" aria-label={t('更换服务器地址')} icon={<Pencil size={13} />} disabled={taskRunning || busy || editingHost}
-              onClick={() => switchForm(true, selectedMode)}>
-              {t('更换地址')}
-            </SgButton>
           </div>
         </div>
         {isMissing && (
@@ -431,7 +426,7 @@ export function CertsPage({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
-                {editingHost ? t('更换服务器地址') : t('切换证书模式')}
+                {editingHost ? t('更换服务器地址') : t('切换模式更改域名')}
               </h3>
               <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
                 {editingHost || needsAddress ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
@@ -454,7 +449,7 @@ export function CertsPage({
                 aria-invalid={!!newDomain.trim() && !hostTarget} />
               {newDomain.trim() && (!hostTarget || sameHost) && (
                 <p role="status" className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {sameHost ? t('地址未变化。只需换证时，请返回「切换证书模式」。') : tCode('cert_domain_invalid')}
+                  {sameHost ? t('地址未变化。只需换证时，请返回「切换模式更改域名」。') : tCode('cert_domain_invalid')}
                 </p>
               )}
             </div>

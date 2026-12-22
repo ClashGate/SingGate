@@ -582,7 +582,7 @@ export function App() {
   function confirmChannel(channel: 'stable' | 'test') {
     setConfirm({
       open: true,
-      title: channel === 'test' ? t('切换到测试版？') : t('切回正式版？'),
+      title: channel === 'test' ? t('是否切换到测试版？') : t('是否切回正式版？'),
       message: channel === 'test'
         ? t('将立即安装 SingGate 测试版和 sing-box 预发布版。服务会短暂中断，测试版本可能存在兼容性问题。')
         : t('将立即安装 SingGate 和 sing-box 的最新正式版，版本号可能降低。服务会短暂中断。'),

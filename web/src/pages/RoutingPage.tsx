@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, Pencil, Plus,
+  AlertCircle, Check, CheckCircle2, GripVertical, Pencil, Plus,
   RotateCcw, Route, Save, Trash2, X,
 } from 'lucide-react'
 import { ApiError, postApi } from '../lib/api'
@@ -21,7 +21,7 @@ interface Props {
 type EditorState = { index: number | null; group: RouteGroup; urls: string }
 
 function emptyGroup(): RouteGroup {
-  return { name: '', all_exits: true, members: ['direct', 'singgate-reject'], matches: [], rule_sets: [] }
+  return { name: '', all_exits: true, members: ['direct', 'reject'], matches: [], rule_sets: [] }
 }
 
 function isExternal(id: string) {
@@ -93,6 +93,8 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
   const stateRef = useRef(state)
   const policyKey = JSON.stringify(clonePolicy(state.routing))
   const [baseline, setBaseline] = useState(policyKey)
@@ -228,10 +230,11 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     setError('')
   }
 
-  function move(index: number, delta: number) {
+  function reorder(from: number, to: number) {
+    if (from === to || from < 0 || to < 0 || from >= groups.length || to >= groups.length) return
     const next = [...groups]
-    const [item] = next.splice(index, 1)
-    next.splice(index + delta, 0, item)
+    const [item] = next.splice(from, 1)
+    next.splice(to, 0, item)
     updateDraft({ ...draft, groups: next })
   }
 
@@ -300,9 +303,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     }
   }
 
-  const rows = groups.map((group, index) => ({
-    group, index, conditions: [...visibleSetIds(group.rule_sets).map(presetName), ...group.matches],
-  }))
   return (
     <div className="space-y-4">
       {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
@@ -328,25 +328,42 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
           </div>
         ) : (
           <div className="sg-routing-list">
-            {rows.map(({ group, index, conditions }) => (
-              <div className="sg-routing-row" key={group.name}>
+            {groups.map((group, index) => (
+              <div
+                className={`sg-routing-row${dragIndex === index ? ' is-dragging' : ''}${overIndex === index && dragIndex !== null && dragIndex !== index ? ' is-drag-over' : ''}`}
+                key={group.name}
+                draggable={!busy}
+                onDragStart={(event) => {
+                  setDragIndex(index)
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData('text/plain', String(index))
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'move'
+                  if (overIndex !== index) setOverIndex(index)
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  if (dragIndex !== null && dragIndex !== index) {
+                    reorder(dragIndex, index)
+                  }
+                  setDragIndex(null)
+                  setOverIndex(null)
+                }}
+                onDragEnd={() => {
+                  setDragIndex(null)
+                  setOverIndex(null)
+                }}
+              >
+                <span className="sg-routing-drag" aria-hidden="true"><GripVertical size={15} /></span>
                 <div className="sg-routing-order" aria-label={t('优先级 {n}', { n: index + 1 })}>{index + 1}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm sg-wrap">{group.name || t('未命名规则')}</span>
                   </div>
-                  <div className="sg-routing-summary">
-                    {conditions.length > 3 ? (
-                      <details>
-                        <summary className="cursor-pointer">{conditions.slice(0, 2).join(' · ')} · +{conditions.length - 2}</summary>
-                        <div className="mt-1">{conditions.slice(2).join(' · ')}</div>
-                      </details>
-                    ) : conditions.join(' · ')}
-                  </div>
                 </div>
                 <div className="sg-routing-actions">
-                  <SgButton size="sm" onClick={() => move(index, -1)} disabled={!index || busy} icon={<ArrowUp size={14} />} aria-label={t('上移规则')} title={t('上移规则')} />
-                  <SgButton size="sm" onClick={() => move(index, 1)} disabled={index === groups.length - 1 || busy} icon={<ArrowDown size={14} />} aria-label={t('下移规则')} title={t('下移规则')} />
                   <SgButton size="sm" onClick={() => openEditor(index)} disabled={busy} icon={<Pencil size={13} />}>{t('编辑')}</SgButton>
                   <SgButton size="sm" tone="quiet" onClick={() => remove(index)} disabled={busy} icon={<Trash2 size={13} />} aria-label={t('删除规则')} title={t('删除规则')} />
                 </div>

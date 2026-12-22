@@ -17,8 +17,8 @@ func TestDefaultServerRouting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"Ⓜ️ Microsoft", "🍎 Apple", "📲 Telegram", "🌍 Streaming", "🚀 Proxy selection", "🇨🇳 China Direct"}
-		if len(plan.rules) != 8 || !plan.reject || len(plan.selectors) != len(want) || policy.Final != want[4] {
+		want := []string{"🚀 Proxy selection", "Ⓜ️ Microsoft", "🍎 Apple", "📲 Telegram", "🌍 Streaming", "🇨🇳 China Direct"}
+		if len(plan.rules) != 8 || !plan.reject || len(plan.selectors) != len(want) || policy.Final != want[0] {
 			t.Fatal("wrong default selectors or fallback")
 		}
 		for i, sel := range plan.selectors {

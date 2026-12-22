@@ -33,7 +33,7 @@ func TestExternalRuleDraft(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(body))}, nil
 	})}
 	const raw = "https://example.org/Case.srs?version=One"
-	const draft = `{"groups":[{"name":"Custom","members":["direct","singgate-reject"],"rule_sets":["` + raw + `"]}]}`
+	const draft = `{"groups":[{"name":"Custom","members":["direct","reject"],"rule_sets":["` + raw + `"]}]}`
 	for _, bad := range []string{"http://example.org/a.srs", "https://127.0.0.1/a.srs", "https://user:pass@example.org/a.srs", "https://example.org/a.json"} {
 		post(endpoint, strings.ReplaceAll(draft, raw, bad), 400)
 	}

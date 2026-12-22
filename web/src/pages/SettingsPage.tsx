@@ -169,9 +169,11 @@ export function SettingsPage({
     onNotify(ok ? msg : t('复制失败，请检查浏览器剪贴板权限'), ok)
   }
 
+  const channel: 'stable' | 'test' = testing ? 'test' : 'stable'
+
   return (
     <div id="settings-grid" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-      <section id="settings-password-card" className="sg-card flex min-h-[104px]">
+      <section id="settings-password-card" className="sg-card flex min-h-[80px]">
         <button
           type="button"
           onClick={onOpenPasswordModal}
@@ -179,9 +181,6 @@ export function SettingsPage({
         >
           <span className="min-w-0 block">
             <span className="block text-base font-bold tracking-tight">{t('修改面板密码')}</span>
-            <span className="block text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('更新管理员账号 admin 的登录密码，修改后当前会话保持有效')}
-            </span>
           </span>
           <span className="sg-btn-secondary sg-btn-sm shrink-0">
             {t('修改')}
@@ -190,30 +189,22 @@ export function SettingsPage({
         </button>
       </section>
 
-      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight">{t('自动更新')}</h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('打开后每周自动更新面板，同时更新 sing-box 内核')}
-            </p>
           </div>
           <Switch checked={autoUpdate} label={t('自动更新')} busy={autoBusy} onChange={onToggleAutoUpdate} />
         </div>
       </section>
 
-      <section id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+      <section id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {t('内核版本')}
               {coreHasUpdate && coreSlot?.latest && <span className="sg-pill is-warn">{t('有新版本 {v}', { v: `v${coreSlot.latest}` })}</span>}
             </h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              <bdi dir="ltr" className="font-mono font-semibold">{state.core_version ? `sing-box v${state.core_version}` : '—'}</bdi>
-              {' · '}
-              {t('更新时连接会短暂中断')}
-            </p>
           </div>
           <SgButton
             tone={coreHasUpdate ? 'primary' : 'secondary'}
@@ -228,13 +219,10 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+      <section className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight">{t('皮肤')}</h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('仅改变面板外观，保存在当前浏览器')}
-            </p>
           </div>
           {liquid ? (
             <GlassTabs
@@ -266,16 +254,13 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section id="settings-custom-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+      <section id="settings-custom-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {t('自定义服务端')}
               <span className="sg-pill is-warn">{t('高级功能')}</span>
             </h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('高级功能，打开后可自由编辑 sing-box 服务端配置')}
-            </p>
           </div>
           <Switch
             checked={customEnabled}
@@ -286,13 +271,10 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[104px]">
+      <section id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight">{t('MCP 接口')}</h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('通过 JSON-RPC（POST /mcp）让 AI 客户端管理面板，默认关闭')}
-            </p>
           </div>
           <Switch checked={mcpEnabled} label={t('MCP 接口')} busy={mcpBusy} onChange={(next) => void toggleMCP(next)} />
         </div>
@@ -322,25 +304,47 @@ export function SettingsPage({
         )}
       </section>
 
-      <section id="settings-channel-card" className="sg-card p-5 sm:p-6 flex items-center justify-between gap-3 min-h-[104px]">
+      <section id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
         <div className="min-w-0">
           <h2 className="text-base font-bold tracking-tight">{t('更新通道')}</h2>
-          <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-            {testing ? t('测试版 · 面板与 sing-box') : t('正式版 · 面板与 sing-box')}
-          </p>
         </div>
-        <SgButton size="sm" disabled={!!busyKey || upgrading} onClick={() => onSwitchChannel(testing ? 'stable' : 'test')}>
-          {testing ? t('切回正式版') : t('切换测试版')}
-        </SgButton>
+        {liquid ? (
+          <GlassTabs
+            aria-label={t('更新通道')}
+            value={channel}
+            onValueChange={(next) => {
+              if (next !== channel && !busyKey && !upgrading) onSwitchChannel(next)
+            }}
+            options={[
+              { value: 'stable', label: t('正式') },
+              { value: 'test', label: t('测试') },
+            ]}
+          />
+        ) : (
+          <div role="radiogroup" aria-label={t('更新通道')} className="sg-segmented">
+            {(['stable', 'test'] as const).map((next) => (
+              <button
+                key={next}
+                type="button"
+                role="radio"
+                aria-checked={channel === next}
+                disabled={!!busyKey || upgrading}
+                onClick={() => {
+                  if (next !== channel) onSwitchChannel(next)
+                }}
+                className={channel === next ? 'is-active' : ''}
+              >
+                {next === 'test' ? t('测试') : t('正式')}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
-      <section id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[104px]">
+      <section id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-bold tracking-tight">{t('备份与恢复')}</h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('不含证书、密钥和集群身份')}
-            </p>
           </div>
           <div className="flex gap-2 shrink-0">
             <SgLinkButton href="/api/backup" download="singgate-backup.json.gz" tone="secondary" size="sm">
@@ -366,7 +370,7 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[104px]">
+      <section id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[80px]">
         <button
           type="button"
           onClick={onOpenAbout}
