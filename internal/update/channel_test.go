@@ -15,6 +15,13 @@ import (
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
+func TestPanelTestRevision(t *testing.T) {
+	if !Newer("v0.32-test.2", "0.32-test.1") || !Newer("0.32-test.10", "0.32-test.9") ||
+		Newer("0.32-test.1", "0.32-test.2") || Newer("0.32-test.2", "0.32") {
+		t.Fatal("incorrect panel test revision ordering")
+	}
+}
+
 func TestChannelSelection(t *testing.T) {
 	list := []githubRelease{
 		{TagName: "v1.15.0-beta.9", Prerelease: true},
