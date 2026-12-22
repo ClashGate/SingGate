@@ -6,9 +6,11 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.33 on test (2026-12-23)
+## 0. Source 0.34 on test (2026-12-23)
 
-The last suffix tag is v0.32-test.3 at 3577314. The next release candidate is v0.33. A source push does not publish it. See the manual release workflow below. Both branches must carry the numeric workflow before their respective releases.
+The last suffix tag is v0.32-test.3 at 3577314. The numeric tag v0.33 points to b96d793 and predates the desktop and MCP changes in 3fa7bfa. The next test candidate is v0.34. A source push does not publish it. Dot will run Release SingGate on `test` with `tag=v0.34`, the full SHA of the 0.34 version commit and `build_only` unchecked. Keep Latest on the stable release.
+
+Since the v0.33 tag, the server routing editor shows full-width rules in priority order. New defaults place Proxy selection first and use `reject` for the block outbound. The earlier 0.33 notes below describe the previous ordering and tag.
 
 ### Desktop Glass, record mark and MCP follow-up
 
@@ -144,7 +146,7 @@ The following notes describe 0.29. The 0.30 changes above supersede the older pa
 Open [Actions → Release SingGate](https://github.com/ClashGate/SingGate/actions/workflows/release.yml), select **Run workflow** and choose `main` for stable or `test` for a prerelease. Pushes and tags do not start a release. The workflow only runs on manual dispatch.
 
 1. Enter the next shared numeric tag with a leading v. After v0.32-test.3 use v0.33, then v0.34 regardless of branch. Do not reuse a prerelease tag for stable. The workflow checks the highest numeric tag, the Go version, installer version and both package manifests. Each published build consumes one number. Use `SG_CHANNEL=test` with scripts/package.sh for a local test build. The workflow sets this automatically for test and embeds version.ReleaseChannel. Stable remains the default. The old suffix convention below is historical.
-2. Paste the full 40-character lowercase `commit` SHA from the chosen branch. The workflow checks that it belongs to that branch at dispatch and builds exactly that commit. Get the intended tip with `git ls-remote origin refs/heads/main` if necessary.
+2. Paste the full 40-character lowercase `commit` SHA from the chosen branch. The workflow checks that it belongs to that branch at dispatch and builds exactly that commit. For test, get the intended tip with `git ls-remote origin refs/heads/test`. For stable use `git ls-remote origin refs/heads/main`.
 3. Leave `build_only` unchecked and click **Run workflow** once to publish. Check it for a rehearsal with no write job. A rehearsal may reuse an existing version and its original commit. The equivalent read-only command for the 0.27 snapshot is `gh workflow run release.yml --repo ClashGate/SingGate --ref main -f tag=v0.27 -f commit=d716f89c9938a1df37407926928dc7a75f9b4367 -f build_only=true`.
 
 The read-only build caches npm and Go data, compiles the web UI once and runs `scripts/package.sh` for both Linux architectures. Its run artifact holds `singgate-linux-amd64.tar.gz`, `singgate-linux-arm64.tar.gz` and `SHA256SUMS` for seven days. There is no test suite or generated release text in this workflow.
@@ -414,14 +416,16 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.30 | Refine Glass, simplify node sharing and HTTPS target editing, preserve the default route when adding rules | `web/src/pages/RoutingPage.tsx`, `web/src/pages/CertsPage.tsx`, `web/src/pages/NodesPage.tsx`, `web/src/index.css` |
 | 0.31 | Paired channels, compact backup card, separate certificate replacement and address changes | `internal/update/channel.go`, `web/src/pages/SettingsPage.tsx`, `internal/panel/certs.go` |
 | 0.32 | Desktop sign-in scene and music box, refined Glass navigation, certificates and node forms | `web/src/App.tsx`, `web/src/components/LoginSky.tsx`, `web/src/components/Valley.tsx`, `web/public/brand/singgate.svg` |
-| 0.33 | Compact server rules, external SRS imports, record mark, desktop Glass, MCP credentials dialog and shared version sequence | `internal/config/server_template.go`, `internal/panel/external_rules.go`, `web/src/pages/RoutingPage.tsx`, `.github/workflows/release.yml` |
+| 0.33 | Compact server rules, external SRS imports, Glass pending details and shared version sequence | `internal/config/server_template.go`, `internal/panel/external_rules.go`, `web/src/pages/RoutingPage.tsx`, `.github/workflows/release.yml` |
+| 0.34 | Record mark, desktop Liquid Glass, one-time MCP details dialog and full-width server routing rules | `web/src/components/RecordMark.tsx`, `web/src/components/GlassPanel.tsx`, `web/src/pages/SettingsPage.tsx`, `internal/panel/mcp.go` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.33 (source) | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
+| 0.34 (test source) | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
+| 0.33 | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
 | 0.31 | Switch both components between stable and test builds, streamline backups and separate certificate changes from server address changes. |
 | 0.30 | Refined Glass and mobile navigation, added routing search, primary selection, prefix checks and conflict warnings, preserved unmatched traffic routing, simplified node sharing and inlined certificate target editing. |

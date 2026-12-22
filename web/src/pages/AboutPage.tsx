@@ -8,6 +8,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.34',
+    zh: '换上旋转唱片标志，重做桌面液态玻璃主题，通知移至右上角。开启 MCP 或重置密钥时，可在弹窗中分别复制地址和密钥。服务端分流按优先级展示规则。',
+    en: 'A spinning record logo, refreshed desktop Glass theme and top-right notifications. Copy the MCP address and key separately when enabling MCP or resetting the key. Server routing rules appear in priority order.',
+  },
+  {
     v: '0.33',
     zh: '服务端分流精简为六组默认规则，支持导入远程 SRS 并从本地加载。优化待生效明细与滚动条。正式版和测试版共用递增版号。',
     en: 'Six default server routing groups, local copies of external SRS files, refined pending changes and scrollbars, and one version sequence for both channels.',
@@ -41,11 +46,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.25',
     zh: '证书目标修改合并进模式卡片；集群新增本机名称；服务端分流加入本地托管的常用 .srs；服务端出站改为分享链接优先，并补齐 NaiveProxy、Snell 等链接往返。',
     en: 'Merged target changes into the certificate mode card, added the cluster local name, served common server-routing .srs sets locally, and made server outbounds share-link first with NaiveProxy and Snell round trips.',
-  },
-  {
-    v: '0.24',
-    zh: '控制面板改用官方 sing-box-dashboard 与 sing-box 原生 API；客户端订阅固定使用 ACL4SSR 模板；节点凭证改为直接编辑；界面继续对齐 ClashGate。',
-    en: 'Switched the runtime panel to the official sing-box-dashboard over the native sing-box API, fixed client subscriptions to the ACL4SSR template, added direct node credential editing, and continued aligning the UI with ClashGate.',
   },
 ]
 
