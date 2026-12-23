@@ -10,6 +10,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 The v0.34 tag is at 2f40077. The following changes are newer and have no release tag. Keep the numeric version sequence.
 
+- Glass uses an original generated wallpaper in `web/src/assets/opal.png`. It replaces the old SVG waves. Do not bundle Apple wallpaper assets. Vite fingerprints the local PNG and the embedded panel serves it. Keep the cover-fitted image in `LiquidBackdrop` so the glass renderer samples the same crop. Verified the built image checksum and reviewed Settings and Home in local Chromium.
 - The record keeps the same geometry. Use the lighter cyan, blue and lilac palette with a warm centre. Keep the sidebar's accessible label without a visible navigation heading. Notifications now appear at the top centre, below the desktop toolbar.
 - Bundle MiSans VF locally from the pinned `@luzixu/mi-sans` package. Keep the original WOFF2 files, Xiaomi credit and bundled license PDF in About. The interface uses MiSans for Chinese and Latin text. Preserve the dedicated monospace and display faces. There is no external font request.
 - Settings follows the ClashGate test layout at 2a6cccf. The default and dark themes include descriptions. Glass keeps compact labels. Anonymous statistics is a disabled, unchecked placeholder with no backend or analytics.
