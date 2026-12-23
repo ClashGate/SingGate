@@ -78,8 +78,6 @@ export function CertsPage({
   const [cfTokenDirty, setCfTokenDirty] = useState(false)
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
-  const formRef = useRef<HTMLElement>(null)
-  const [editingHost, setEditingHost] = useState(false)
   const [newDomain, setNewDomain] = useState('')
   const [newPanelUrl, setNewPanelUrl] = useState('')
 
@@ -90,7 +88,6 @@ export function CertsPage({
   const pollTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
-    setEditingHost(false)
     setNewDomain('')
     setPreferredMode(settings.cert_mode)
     setCfToken('')
@@ -123,7 +120,6 @@ export function CertsPage({
       if (snap.ok && snap.action === 'domain' && snap.params?.url) {
         setNewPanelUrl(String(snap.params.url))
         setNewDomain('')
-        setEditingHost(false)
       }
     },
     [onShowToast, onStateUpdated, stopPolling, t, tCode]
@@ -196,36 +192,23 @@ export function CertsPage({
   const statusText = isMissing ? t('未检测到证书') : isExpiring ? t('即将过期') : t('有效')
 
   const publicIP = settings.server_ip || state.host_info?.ipv4 || state.host_info?.ipv6 || ''
+  const rawDomain = newDomain.trim()
   const hostTarget = certificateHost(newDomain)
   const targetIsIP = hostTarget.includes(':') || /^[0-9.]+$/.test(hostTarget)
   const sameHost = !!hostTarget && hostTarget === certificateHost(currentTarget)
-  const availableModes = editingHost && hostTarget
+  const availableModes = rawDomain && hostTarget
     ? MODES.filter(mode => supportsHost(mode, hostTarget, targetIsIP))
     : MODES
   const selectedMode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0]
-  const needsAddress = !editingHost && !supportsHost(selectedMode, currentTarget, currentHostIsIP)
+  const needsAddress = !supportsHost(selectedMode, currentTarget, currentHostIsIP)
+  const changingHost = rawDomain !== '' || needsAddress
   const pendingBlocksChange = state.pending_count > 0
-  const isTokenOnlyUpdate = !editingHost && settings.cert_mode === 'dns' && selectedMode === 'dns' &&
+  const isTokenOnlyUpdate = !changingHost && settings.cert_mode === 'dns' && selectedMode === 'dns' &&
     cfTokenDirty && cfToken.trim() !== ''
   const requiresToken = selectedMode === 'dns' && !settings.has_cf_token && !cfToken.trim()
-  const canSubmit = !taskRunning && !busy && !requiresToken && (editingHost
+  const canSubmit = !taskRunning && !busy && !requiresToken && (changingHost
     ? !!hostTarget && !sameHost && !pendingBlocksChange
-    : !needsAddress && (isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual'))
-
-  const switchForm = (edit: boolean, mode: CertMode) => {
-    setEditingHost(edit)
-    setPreferredMode(mode)
-    setNewDomain(edit && mode === 'ip' && !currentHostIsIP ? publicIP : '')
-    if (!edit || mode !== 'dns') {
-      setCfToken('')
-      setCfTokenDirty(false)
-    }
-    setShowCfToken(false)
-    requestAnimationFrame(() => {
-      formRef.current?.focus({ preventScroll: true })
-      formRef.current?.scrollIntoView({ block: 'nearest' })
-    })
-  }
+    : isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual')
 
   const executeSubmit = async () => {
     setBusy(true)
@@ -238,7 +221,7 @@ export function CertsPage({
         setBusy(false)
         return
       }
-      const res = editingHost
+      const res = changingHost
         ? await postApi(
             '/api/cert/domain',
             {
@@ -254,7 +237,7 @@ export function CertsPage({
             csrf
           )
       if (res.ok && res.running) {
-        startPolling(editingHost ? 'domain' : 'mode')
+        startPolling(changingHost ? 'domain' : 'mode')
         return
       }
       if (res.state) onStateUpdated(res.state)
@@ -272,7 +255,7 @@ export function CertsPage({
 
   const handleSubmit = () => {
     if (!canSubmit) return
-    if (!editingHost) {
+    if (!changingHost) {
       void executeSubmit()
       return
     }
@@ -292,7 +275,7 @@ export function CertsPage({
   }
 
   const failureTimeText = failure?.at ? new Date(failure.at * 1000).toLocaleString() : ''
-  const guideTarget = editingHost ? hostTarget : needsAddress ? '' : currentTarget
+  const guideTarget = changingHost ? hostTarget : currentTarget
   const ipGuideTarget = guideTarget || publicIP || t('本机公网 IP')
   const domainGuideTarget = guideTarget || t('你的域名')
   const manualGuideTarget = guideTarget || t('当前目标地址')
@@ -422,48 +405,31 @@ export function CertsPage({
       </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-5">
-        <Panel ref={formRef} tabIndex={-1} id="cert-dns-form-card" aria-labelledby="cert-form-heading"
+        <Panel id="cert-dns-form-card" aria-labelledby="cert-form-heading"
           className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 scroll-mt-40 outline-none">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
-                {editingHost ? t('更换服务器地址') : t('切换模式更改域名')}
-              </h3>
-              <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
-                {editingHost || needsAddress ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
-              </p>
-            </div>
-            {editingHost && <SgButton size="sm" disabled={busy || taskRunning} onClick={() => switchForm(false, settings.cert_mode)}>
-              {t('取消')}
-            </SgButton>}
+          <div className="min-w-0">
+            <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
+              {t('切换模式更改域名')}
+            </h3>
+            <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
+              {changingHost ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
+            </p>
           </div>
-
-          {editingHost && (
-            <div className="space-y-2">
-              <label htmlFor="cert-new-host" className="block text-xs font-semibold" style={{ color: 'var(--sg-text-secondary)' }}>
-                {t('目标域名或公网 IP')}
-              </label>
-              <SgInput id="cert-new-host" dir="ltr" type="text" value={newDomain}
-                onChange={(event) => setNewDomain(event.target.value)}
-                disabled={busy || taskRunning} placeholder="node.example.com / 203.0.113.10"
-                className="w-full" inputClassName="font-mono" spellCheck={false}
-                aria-invalid={!!newDomain.trim() && !hostTarget} />
-              {newDomain.trim() && (!hostTarget || sameHost) && (
-                <p role="status" className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {sameHost ? t('地址未变化。只需换证时，请返回「切换模式更改域名」。') : tCode('cert_domain_invalid')}
-                </p>
-              )}
-            </div>
-          )}
 
           <div>
             <SgSelect
               id="cert-mode-select"
               name="cert_mode"
-              label={editingHost ? t('新地址的证书模式') : t('证书方式')}
+              label={t('证书方式')}
               value={selectedMode}
               disabled={busy || taskRunning}
-              onValueChange={(value) => setPreferredMode(value as CertMode)}
+              onValueChange={(value) => {
+                const next = value as CertMode
+                setPreferredMode(next)
+                if (next === 'ip' && !currentHostIsIP && !newDomain.trim() && publicIP) {
+                  setNewDomain(publicIP)
+                }
+              }}
               options={availableModes.map((mode) => ({
                 value: mode,
                 label: `${modeName(mode)}${mode === settings.cert_mode ? ` · ${t('当前')}` : ''}`,
@@ -471,7 +437,24 @@ export function CertsPage({
             />
           </div>
 
-          {selectedMode === 'dns' && !needsAddress && (
+          <div className="space-y-2">
+            <label htmlFor="cert-new-host" className="block text-xs font-semibold" style={{ color: 'var(--sg-text-secondary)' }}>
+              {t('目标域名或公网 IP')}
+            </label>
+            <SgInput id="cert-new-host" dir="ltr" type="text" value={newDomain}
+              onChange={(event) => setNewDomain(event.target.value)}
+              disabled={busy || taskRunning}
+              placeholder={needsAddress ? 'node.example.com / 203.0.113.10' : t('留空则保留当前地址')}
+              className="w-full" inputClassName="font-mono" spellCheck={false}
+              aria-invalid={!!rawDomain && (!hostTarget || sameHost)} />
+            {rawDomain && (!hostTarget || sameHost) && (
+              <p role="status" className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
+                {sameHost ? t('地址未变化，留空即可仅切换模式。') : tCode('cert_domain_invalid')}
+              </p>
+            )}
+          </div>
+
+          {selectedMode === 'dns' && (
             <div className="space-y-1.5">
               <label
                 htmlFor="cert-cf-token"
@@ -509,7 +492,7 @@ export function CertsPage({
                   }
                 />
               </div>
-              {settings.cert_mode === 'dns' && !editingHost && (
+              {settings.cert_mode === 'dns' && !changingHost && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
                   {t('仅修改 Cloudflare API Token 不会重新签发证书，仅更新后续自动续期所用凭证。')}
                 </p>
@@ -517,7 +500,7 @@ export function CertsPage({
             </div>
           )}
 
-          {editingHost && (
+          {changingHost && (
             <div className="sg-callout is-warn" role="status">
               {pendingBlocksChange
                 ? t('请先应用或丢弃草稿，再更换服务器地址。')
@@ -538,13 +521,12 @@ export function CertsPage({
               tone="primary"
               size="md"
               className="w-full"
-              disabled={needsAddress ? busy || taskRunning : !canSubmit}
-              onClick={needsAddress ? () => switchForm(true, selectedMode) : handleSubmit}
+              disabled={!canSubmit}
+              onClick={handleSubmit}
               icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             >
               {busy || taskRunning ? t('处理中…')
-                : needsAddress ? t('切换模式并更改证书')
-                : editingHost ? t('核对换址信息')
+                : changingHost ? t('核对换址信息')
                 : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
                 : selectedMode === 'manual'
                   ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
@@ -578,10 +560,10 @@ export function CertsPage({
           {selectedMode === 'manual' && (
             <ol className="sg-cert-steps">
               <li>{t('准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。', { domain: manualGuideTarget })}</li>
-              <li>{editingHost
+              <li>{changingHost
                 ? t('将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。')
                 : t('上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。')}</li>
-              {!editingHost && <li>{t('点击左侧按钮校验并启用。到期前替换文件并点「重新校验证书」即可。')}</li>}
+              {!changingHost && <li>{t('点击左侧按钮校验并启用。到期前替换文件并点「重新校验证书」即可。')}</li>}
             </ol>
           )}
 

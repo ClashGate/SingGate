@@ -44,10 +44,12 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 
+	s.modeMu.Lock()
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
@@ -55,35 +57,41 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 	plan, err := b.Plan(s.paths, st, s.ops.PortIsAvailable, cluster)
 	if err != nil {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
 		return
 	}
 	if err := s.prepareExternalRules(r.Context(), plan.State.LiveRouting); err != nil {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
 		return
 	}
 	tmpPath := s.paths.ConfigJSON + ".restore"
 	if err := config.AtomicWrite(tmpPath, plan.Server, 0o640); err != nil {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
 	defer os.Remove(tmpPath)
 	if detail, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
 		s.stateMu.Unlock()
-		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, detail, sess.CSRF)
+		s.modeMu.Unlock()
+		s.respondMutation(w, r, false, CodeConfigCheckFailed, nil, maskSecrets(detail, st.Settings), sess.CSRF)
 		return
 	}
 
 	oldCfg, oldErr := os.ReadFile(s.paths.ConfigJSON)
 	if oldErr != nil && !os.IsNotExist(oldErr) {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, oldErr.Error(), sess.CSRF)
 		return
 	}
 	if err := config.AtomicWrite(s.paths.ConfigJSON, plan.Server, 0o640); err != nil {
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
@@ -103,6 +111,7 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 			detail = err.Error()
 		}
 		s.stateMu.Unlock()
+		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, code, nil, maskSecrets(detail, st.Settings), sess.CSRF)
 	}
 	if detail, err := s.ops.ReloadCore(s.paths, expectedCorePorts(plan.State, clusterPort)); err != nil {
@@ -117,5 +126,6 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		s.saveClientCopy(plan.Client)
 	}
 	s.stateMu.Unlock()
+	s.modeMu.Unlock()
 	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
 }

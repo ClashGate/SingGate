@@ -52,11 +52,11 @@ function visibleSetIds(ids: string[] = []) {
 
 function clonePolicy(policy: Routing): Routing {
   return {
-    final: policy.final === 'direct' ? '' : policy.final === 'singgate-reject' ? 'reject' : policy.final ?? '',
+    final: policy.final === 'direct' ? '' : policy.final ?? '',
     groups: (policy.groups ?? []).map((group) => ({
       name: group.name,
       all_exits: group.all_exits,
-      members: [...new Set((group.members ?? []).map((tag) => (tag === 'singgate-reject' ? 'reject' : tag)))],
+      members: [...(group.members ?? [])],
       matches: [...(group.matches ?? [])],
       rule_sets: [...(group.rule_sets ?? [])],
     })),

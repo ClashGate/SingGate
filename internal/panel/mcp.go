@@ -232,6 +232,9 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		if err != nil {
 			return nil, err
 		}
+		if st.CustomActive() {
+			return nil, fmt.Errorf("custom mode active")
+		}
 		st.Inbounds = config.CloneInbounds(st.Live)
 		st.Sources = cloneSources(st.LiveSources)
 		st.Routing = st.LiveRouting.Clone()
@@ -244,10 +247,11 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 
 	case "apply_config":
 		s.modeMu.RLock()
-		defer s.modeMu.RUnlock()
 		s.stateMu.Lock()
-		defer s.stateMu.Unlock()
-		if err := s.applyDraft(); err != nil {
+		err := s.applyDraft()
+		s.stateMu.Unlock()
+		s.modeMu.RUnlock()
+		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"applied": true, "live_nodes": s.buildClientState("").Status.LiveTotal}, nil

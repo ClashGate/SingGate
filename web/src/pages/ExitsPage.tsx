@@ -127,6 +127,8 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
       setManualRaw(await file.text())
     } catch {
       setError(fail)
+    } finally {
+      if (manualFileRef.current) manualFileRef.current.value = ''
     }
   }
 
