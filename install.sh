@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# SingGate v0.35 one-click installer
+# SingGate v0.36 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.35/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.36/install.sh | bash
 #
 # Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.35"
+SG_VERSION="0.36"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"

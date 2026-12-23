@@ -6,7 +6,11 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.35 on test (2026-12-23)
+## 0. Source 0.36 on test (2026-12-23)
+
+The v0.35 test release points to 23f37b3. The v0.36 candidate packages the pushed test changes at 5b8da44 and 57ba753: China group naming, routing order/UI, legacy reject cleanup, certificate UI, MCP, backup and outbound fixes. This release preparation only synchronizes package metadata and handoff. Release SingGate on test with tag v0.36 and the exact version commit; keep stable Latest unchanged. The GitHub Actions build and packaging checks are required; no additional full-suite or VPS tests are claimed.
+
+### Historical 0.35 preparation (2026-12-23)
 
 The v0.34 tag is at 2f40077. The v0.35 test candidate includes the desktop changes in 558bf4e and the wallpaper in f55db68. This version commit only updates release metadata and documentation. For publication, Dot should run Release SingGate on `test` with `tag=v0.35`, the full SHA of the 0.35 version commit and `build_only` unchecked. Pushing source does not publish the prerelease. Keep stable Latest unchanged.
 
@@ -431,6 +435,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.33 | Compact server rules, external SRS imports, Glass pending details and shared version sequence | `internal/config/server_template.go`, `internal/panel/external_rules.go`, `web/src/pages/RoutingPage.tsx`, `.github/workflows/release.yml` |
 | 0.34 | Record mark, desktop Liquid Glass, one-time MCP details dialog and full-width server routing rules | `web/src/components/RecordMark.tsx`, `web/src/components/GlassPanel.tsx`, `web/src/pages/SettingsPage.tsx`, `internal/panel/mcp.go` |
 | 0.35 | Local MiSans, new Glass wallpaper, brighter record, settings layout, notification placement and scrollbar fixes | `web/src/pages/SettingsPage.tsx`, `web/src/components/LiquidBackdrop.tsx`, `web/src/index.css` |
+| 0.36 | Package the latest test branch routing, certificate, MCP, backup and outbound fixes | 5b8da44, 57ba753 |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
@@ -438,6 +443,7 @@ Version history (fill in as versions ship):
 | Version | Highlights |
 | --- | --- |
 | 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
+| 0.36 (test source) | Release preparation for the latest pushed fixes; see section 0. |
 | 0.34 | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
 | 0.33 | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
