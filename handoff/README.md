@@ -6,10 +6,12 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Desktop notifications after v0.36
+## 0. Source 0.37 on test (2026-12-23)
 
-The unversioned change reapplies d35669a on top of v0.36 (a315dfd), preserving 5b8da44 and 57ba753. This supersedes the earlier top-centre placement on authenticated desktop pages. Keep notifications below the toolbar actions, aligned with the right edge of the cards even on wide displays. All tabs reserve 54px above the first row so a normal one-line confirmation fits without moving content. Keep login notifications separate.
+The v0.37 candidate includes 40bb9ce, which reapplies d35669a on top of v0.36 (a315dfd), preserving 5b8da44 and 57ba753. This supersedes the earlier top-centre placement on authenticated desktop pages. Keep notifications below the toolbar actions, aligned with the right edge of the cards even on wide displays. All tabs reserve 54px above the first row so a normal one-line confirmation fits without moving content. Keep login notifications separate.
 Verified the production web build, translation parity and Go preview build. In local Chromium, toggling Auto Update on Settings showed a saved notification aligned with the toolbar and card edge in default and glass at 1440px and dark at 1920px.
+
+For every development stage, fetch and integrate the latest target branch before making changes; push completed changes promptly. Before a release, confirm the intended changes are present on the remote branch. Publish v0.37 from test using the exact release candidate SHA; keep stable Latest unchanged.
 
 ### Historical 0.36 preparation (2026-12-23)
 
@@ -441,6 +443,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.34 | Record mark, desktop Liquid Glass, one-time MCP details dialog and full-width server routing rules | `web/src/components/RecordMark.tsx`, `web/src/components/GlassPanel.tsx`, `web/src/pages/SettingsPage.tsx`, `internal/panel/mcp.go` |
 | 0.35 | Local MiSans, new Glass wallpaper, brighter record, settings layout, notification placement and scrollbar fixes | `web/src/pages/SettingsPage.tsx`, `web/src/components/LiquidBackdrop.tsx`, `web/src/index.css` |
 | 0.36 | Package the latest test branch routing, certificate, MCP, backup and outbound fixes | 5b8da44, 57ba753 |
+| 0.37 | Restore desktop notification alignment and first-row spacing | 40bb9ce |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
@@ -449,6 +452,7 @@ Version history (fill in as versions ship):
 | --- | --- |
 | 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
 | 0.36 (test source) | Release preparation for the latest pushed fixes; see section 0. |
+| 0.37 (test source) | Includes right-aligned notifications below the toolbar and consistent first-row card spacing. |
 | 0.34 | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
 | 0.33 | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
