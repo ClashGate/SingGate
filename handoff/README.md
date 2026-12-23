@@ -6,9 +6,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Desktop polish after v0.34 on test
+## 0. Source 0.35 on test (2026-12-23)
 
-The v0.34 tag is at 2f40077. The following changes are newer and have no release tag. Keep the numeric version sequence.
+The v0.34 tag is at 2f40077. The v0.35 test candidate includes the desktop changes in 558bf4e and the wallpaper in f55db68. This version commit only updates release metadata and documentation. For publication, Dot should run Release SingGate on `test` with `tag=v0.35`, the full SHA of the 0.35 version commit and `build_only` unchecked. Pushing source does not publish the prerelease. Keep stable Latest unchanged.
 
 - Glass uses an original generated wallpaper in `web/src/assets/opal.png`. It replaces the old SVG waves. Do not bundle Apple wallpaper assets. Vite fingerprints the local PNG and the embedded panel serves it. Keep the cover-fitted image in `LiquidBackdrop` so the glass renderer samples the same crop. Verified the built image checksum and reviewed Settings and Home in local Chromium.
 - The record keeps the same geometry. Use the lighter cyan, blue and lilac palette with a warm centre. Keep the sidebar's accessible label without a visible navigation heading. Notifications now appear at the top centre, below the desktop toolbar.
@@ -430,13 +430,15 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.32 | Desktop sign-in scene and music box, refined Glass navigation, certificates and node forms | `web/src/App.tsx`, `web/src/components/LoginSky.tsx`, `web/src/components/Valley.tsx`, `web/public/brand/singgate.svg` |
 | 0.33 | Compact server rules, external SRS imports, Glass pending details and shared version sequence | `internal/config/server_template.go`, `internal/panel/external_rules.go`, `web/src/pages/RoutingPage.tsx`, `.github/workflows/release.yml` |
 | 0.34 | Record mark, desktop Liquid Glass, one-time MCP details dialog and full-width server routing rules | `web/src/components/RecordMark.tsx`, `web/src/components/GlassPanel.tsx`, `web/src/pages/SettingsPage.tsx`, `internal/panel/mcp.go` |
+| 0.35 | Local MiSans, new Glass wallpaper, brighter record, settings layout, notification placement and scrollbar fixes | `web/src/pages/SettingsPage.tsx`, `web/src/components/LiquidBackdrop.tsx`, `web/src/index.css` |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.34 (test source) | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
+| 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
+| 0.34 | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
 | 0.33 | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |
 | 0.31 | Switch both components between stable and test builds, streamline backups and separate certificate changes from server address changes. |

@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.35',
+    zh: '内置 MiSans 字体，调亮唱片标志，更换玻璃主题壁纸。设置页重新布局，通知移至顶部居中，修复侧栏和确认框多余的滚动条。',
+    en: 'Bundled MiSans, a brighter record logo and new Glass wallpaper. Reorganized Settings, centered notifications at the top and removed unnecessary scrollbars from the sidebar and confirmation dialogs.',
+  },
+  {
     v: '0.34',
     zh: '换上旋转唱片标志，重做桌面液态玻璃主题，通知移至右上角。开启 MCP 或重置密钥时，可在弹窗中分别复制地址和密钥。服务端分流按优先级展示规则。',
     en: 'A spinning record logo, refreshed desktop Glass theme and top-right notifications. Copy the MCP address and key separately when enabling MCP or resetting the key. Server routing rules appear in priority order.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.28',
     zh: '彻底移除液态玻璃，恢复简洁的默认/深色界面；服务端分流改为规则列表与独立编辑弹窗，支持规则集搜索、默认出站和未保存保护；修复面板访问控制、证书回滚及更新错误处理。',
     en: 'Removed Liquid Glass and restored the compact default/dark UI. Rebuilt server routing with a rule list and editing dialog, searchable rule sets, explicit default outbounds and unsaved-change protection. Hardened panel access, certificate rollback and update error handling.',
-  },
-  {
-    v: '0.25',
-    zh: '证书目标修改合并进模式卡片；集群新增本机名称；服务端分流加入本地托管的常用 .srs；服务端出站改为分享链接优先，并补齐 NaiveProxy、Snell 等链接往返。',
-    en: 'Merged target changes into the certificate mode card, added the cluster local name, served common server-routing .srs sets locally, and made server outbounds share-link first with NaiveProxy and Snell round trips.',
   },
 ]
 
