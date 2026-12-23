@@ -2503,6 +2503,7 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
 /* Desktop workspace. Keep the navigation and toolbar separate from data surfaces. */
 @media (min-width: 1024px) {
   .sg-side {
+    width: var(--sg-sidebar-space);
     padding: 24px 14px 18px;
     scrollbar-width: thin;
   }
@@ -2529,9 +2530,16 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
     margin-top: 12px;
   }
 
+  :root {
+    --sg-toolbar-height: 72px;
+    --sg-content-gutter: clamp(20px, 2.2vw, 36px);
+    --sg-sidebar-space: 232px;
+  }
+  :root[data-theme="liquid"] { --sg-sidebar-space: 240px; }
+
   .sg-topbar {
-    height: 72px;
-    max-width: 80rem;
+    height: var(--sg-toolbar-height);
+    max-width: var(--container-7xl);
     margin-inline: auto;
   }
 
@@ -2543,10 +2551,21 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
 
   .sg-shell main,
   .sg-shell .sg-topbar {
-    padding-inline: clamp(20px, 2.2vw, 36px);
+    padding-inline: var(--sg-content-gutter);
   }
 
-  .sg-shell main { padding-top: 22px; }
+  .sg-shell main { padding-top: 54px; }
+
+  /* Both toast renderers use portals. Follow the centered workspace even
+     when the screen is wider than the toolbar. Override the kit's inline inset. */
+  .sg-workspace-toast,
+  body:has(.sg-shell) .sg-standard-toast {
+    top: var(--sg-toolbar-height) !important;
+    inset-inline-start: auto;
+    inset-inline-end: calc(var(--sg-content-gutter) + max(0px, (100% - var(--sg-sidebar-space) - var(--container-7xl)) / 2)) !important;
+  }
+  .sg-workspace-toast { width: 17rem; }
+  body:has(.sg-shell) .sg-standard-toast { margin-top: 5px; padding-block: 9px; }
   .sg-shell .sg-rail { gap: 20px; }
   .sg-shell .sg-rail-cell { padding: 20px 22px; }
   .sg-shell .sg-rail-label { font-size: 13px; }
@@ -2582,7 +2601,7 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
     margin: 16px 0 16px 16px;
     top: 16px;
     height: calc(100dvh - 32px);
-    width: 224px;
+    width: calc(var(--sg-sidebar-space) - 16px);
     padding: 20px 12px;
     border-radius: 30px;
     overflow: visible;

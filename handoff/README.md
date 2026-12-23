@@ -6,7 +6,12 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.36 on test (2026-12-23)
+## 0. Desktop notifications after v0.36
+
+The unversioned change reapplies d35669a on top of v0.36 (a315dfd), preserving 5b8da44 and 57ba753. This supersedes the earlier top-centre placement on authenticated desktop pages. Keep notifications below the toolbar actions, aligned with the right edge of the cards even on wide displays. All tabs reserve 54px above the first row so a normal one-line confirmation fits without moving content. Keep login notifications separate.
+Verified the production web build, translation parity and Go preview build. In local Chromium, toggling Auto Update on Settings showed a saved notification aligned with the toolbar and card edge in default and glass at 1440px and dark at 1920px.
+
+### Historical 0.36 preparation (2026-12-23)
 
 The v0.35 test release points to 23f37b3. The v0.36 candidate packages the pushed test changes at 5b8da44 and 57ba753: China group naming, routing order/UI, legacy reject cleanup, certificate UI, MCP, backup and outbound fixes. This release preparation only synchronizes package metadata and handoff. Release SingGate on test with tag v0.36 and the exact version commit; keep stable Latest unchanged. The GitHub Actions build and packaging checks are required; no additional full-suite or VPS tests are claimed.
 

@@ -1499,7 +1499,7 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-      <GlassToaster side="top" align="center" offset={82} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+      <GlassToaster side="top" align="end" offset={24} className="sg-workspace-toast" blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
       </div>
     </ThemeModeProvider>
   )
