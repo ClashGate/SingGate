@@ -28,7 +28,7 @@ export function Toast({ toast, t, onToggleDetail, onClose }: ToastProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -10, scale: 0.98 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed top-20 inset-x-4 sm:inset-x-auto sm:right-6 z-[70] sm:max-w-md rounded-2xl px-4 py-3 text-sm backdrop-blur-md"
+          className="fixed top-20 inset-x-4 mx-auto w-fit max-w-[calc(100%-2rem)] z-[70] sm:max-w-md rounded-2xl px-4 py-3 text-sm backdrop-blur-md"
           style={{
             background: 'var(--sg-surface)',
             border: `1px solid ${toast.ok ? 'var(--sg-live-border)' : 'var(--sg-danger-border)'}`,

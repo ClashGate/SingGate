@@ -6,7 +6,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.34 on test (2026-12-23)
+## 0. Desktop polish after v0.34 on test
+
+The v0.34 tag is at 2f40077. The following changes are newer and have no release tag. Keep the numeric version sequence.
+
+- The record keeps the same geometry. Use the lighter cyan, blue and lilac palette with a warm centre. Keep the sidebar's accessible label without a visible navigation heading. Notifications now appear at the top centre, below the desktop toolbar.
+- Bundle MiSans VF locally from the pinned `@luzixu/mi-sans` package. Keep the original WOFF2 files, Xiaomi credit and bundled license PDF in About. The interface uses MiSans for Chinese and Latin text. Preserve the dedicated monospace and display faces. There is no external font request.
+- Settings follows the ClashGate test layout at 2a6cccf. The default and dark themes include descriptions. Glass keeps compact labels. Anonymous statistics is a disabled, unchecked placeholder with no backend or analytics.
+- The active navigation lens and action canvases have invisible margins. Give the nav its remaining height and constrain canvas overflow inside the padded dialog body. The outer container scrolls when the content genuinely needs more room. Do not clip the select trigger.
+- Verified the production build and translation parity. All 56 font resources and the license matched the font package checksums. Local Chromium checked all three settings themes, disabled statistics, a simulated clipboard error toast, the delete and core update prompts without confirming, and scrolling in a short window with advanced node options open.
+
+### Historical 0.34 preparation (2026-12-23)
 
 The last suffix tag is v0.32-test.3 at 3577314. The numeric tag v0.33 points to b96d793 and predates the desktop and MCP changes in 3fa7bfa. The next test candidate is v0.34. A source push does not publish it. Dot will run Release SingGate on `test` with `tag=v0.34`, the full SHA of the 0.34 version commit and `build_only` unchecked. Keep Latest on the stable release.
 
@@ -228,6 +238,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 51 | Both release channels consume consecutive numeric versions starting at 0.33. Retire the panel test suffix. Continue to distinguish stable and test by branch, prerelease status and the binary channel marker. |
 | 52 | Replace the music box with a minimal code-drawn record that turns and emits notes. Keep the desktop illustration. Use clear refractive Glass across the panel with upper-right notifications. |
 | 53 | Show MCP endpoint and key once on enable in a dialog with separate copy buttons. The user closes it manually. Keep the settings card compact. |
+| 54 | Keep the record shape, lighten its colors and embed the interface font. Match the ClashGate settings grid with descriptions outside Glass and a disabled anonymous statistics placeholder. Drop the visible navigation heading. The old top-right notification position in decision 52 is superseded. |
 
 Answered by the planning conversation and accepted by the owner:
 

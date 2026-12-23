@@ -99,7 +99,9 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
             </div>
             <GlassButton size="sm" icon={<X size={16} />} aria-label={closeLabel} className="px-0" onClick={onClose} />
           </div>
-          <div className="sg-modal-content min-h-0 min-w-0">{children}</div>
+          <div className="sg-modal-content min-h-0 min-w-0">
+            <div className="sg-dialog-body">{children}</div>
+          </div>
         </GlassDialogContent>
       </GlassDialog>
     )

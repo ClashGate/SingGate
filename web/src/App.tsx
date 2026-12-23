@@ -999,7 +999,7 @@ export function App() {
             onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
             onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
           />
-          <GlassToaster side="top" align="end" offset={24} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+          <GlassToaster side="top" align="center" offset={16} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
         </main>
       </ThemeModeProvider>
     )
@@ -1033,7 +1033,6 @@ export function App() {
           </div>
         </div>
 
-        <div className="sg-nav-label">{t('导航')}</div>
         <nav className="flex flex-col gap-1" aria-label={t('导航')}>
           {navItems.map((item) => {
             const Icon = item.icon
@@ -1074,7 +1073,7 @@ export function App() {
               <h1 className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
-              <img src="/brand/singgate.svg?record" width="32" height="32" className="shrink-0" alt="" />
+              <img src="/brand/singgate.svg?record2" width="32" height="32" className="shrink-0" alt="" />
               <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
             </div>
 
@@ -1500,7 +1499,7 @@ export function App() {
         onToggleDetail={() => setToast((p) => ({ ...p, detailOpen: !p.detailOpen }))}
         onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
       />
-      <GlassToaster side="top" align="end" offset={24} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+      <GlassToaster side="top" align="center" offset={82} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
       </div>
     </ThemeModeProvider>
   )

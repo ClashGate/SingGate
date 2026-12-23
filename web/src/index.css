@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "MiSans VF", system-ui, sans-serif;
+  --font-weight-normal: 330;
+  --font-weight-medium: 380;
+  --font-weight-semibold: 450;
+  --font-weight-bold: 520;
+  --font-mono: "JetBrains Mono", "MiSans VF", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-white: #ffffff;
   --color-emerald-50: #eef5ff;
   --color-emerald-100: #dbeafe;
@@ -223,6 +227,7 @@ html[data-theme="dark"] {
   }
 
   body {
+    font-weight: 330;
     background-color: var(--sg-bg);
     background-image: var(--sg-bg-wash);
     background-attachment: fixed;
@@ -786,19 +791,6 @@ html[data-theme="dark"] .sg-wordmark {
   line-height: 1.35;
 }
 
-.sg-nav-label {
-  margin: 22px 10px 8px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #8b97a8;
-}
-
-html[data-theme="dark"] .sg-nav-label {
-  color: #596574;
-}
-
 .sg-nav {
   display: flex;
   align-items: center;
@@ -810,7 +802,7 @@ html[data-theme="dark"] .sg-nav-label {
   border-radius: 10px;
   color: var(--sg-nav-text);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.2;
   text-align: start;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
@@ -2267,14 +2259,17 @@ html[data-theme="liquid"] .sg-modal-overlay {
 }
 
 html[data-theme="liquid"] .sg-modal-content {
-  padding: 12px 20px 18px;
+  padding: 0;
   margin: -6px -16px -14px;
   scrollbar-gutter: auto;
   overflow-x: hidden;
 }
 
-html[data-theme="liquid"] .sg-modal-content > * {
-  min-width: 0;
+/* Keep the renderer's transparent canvas margins out of the scroll range.
+   Leave room for the visible rim and focus ring inside the clip. */
+.sg-dialog-body {
+  overflow: clip;
+  padding: 12px 20px 18px;
 }
 
 @media (max-width: 639px) {
@@ -2308,8 +2303,8 @@ html[data-theme="liquid"] .sg-modal-content > * {
     line-height: 18px;
   }
 
-  html[data-theme="liquid"] .sg-modal-content {
-    padding: 14px 0 0;
+  html[data-theme="liquid"] .sg-dialog-body {
+    padding: 14px 16px;
   }
 
   html[data-theme="liquid"] .sg-modal-content .flex.justify-end:has([data-glass-host]) {
@@ -2511,11 +2506,7 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
     scrollbar-width: thin;
   }
 
-  .sg-side .sg-nav-label {
-    margin: 32px 12px 12px;
-    font-size: 11px;
-    color: var(--sg-text-muted);
-  }
+  .sg-side nav { margin-top: 24px; }
 
   .sg-side .sg-nav {
     padding-inline: 13px;
@@ -2598,8 +2589,10 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
 
   html[data-theme="liquid"] .sg-side nav {
     min-height: 0;
-    margin-inline: -10px;
-    padding: 10px;
+    flex: 1;
+    margin: 12px -10px 0;
+    padding: 10px 10px 40px;
+    overflow-x: hidden;
     overflow-y: auto;
   }
   html[data-theme="liquid"] .sg-side .sg-nav {
@@ -2645,7 +2638,7 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
     }
   }
   html[data-theme="liquid"] .sg-topbar { padding-top: 16px; }
-  html[data-theme="liquid"] .sg-page-title { font-weight: 700; font-size: 26px; }
+  html[data-theme="liquid"] .sg-page-title { font-weight: 630; font-size: 26px; }
   html[data-theme="liquid"] .sg-node-actions { gap: 10px; }
   html[data-theme="liquid"] .sg-home-host { grid-column: 1 / -1; }
   html[data-theme="liquid"] .sg-home-host > :last-child {
@@ -2883,3 +2876,12 @@ html[data-theme="liquid"] .sg-routing-actions { gap: 9px; }
 html[data-theme="liquid"] .sg-routing-order { border-radius: 50%; }
 html[data-theme="liquid"] [data-glass-popup] [role="option"][data-selected] { color: #004dc3; }
 html[data-theme="liquid"] [data-glass-popup] [role="option"][data-highlighted] { background: #2277ee20; }
+
+.sg-setting-description {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--sg-text-muted);
+}
+#settings-grid .sg-setting-copy { flex: 1 1 160px; min-width: 0; }

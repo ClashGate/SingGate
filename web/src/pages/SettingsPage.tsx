@@ -1,7 +1,7 @@
 import { Panel } from '../components/GlassPanel'
 import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
-import { Archive, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, RefreshCw, RotateCw } from 'lucide-react'
+import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, RefreshCw, RotateCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -32,11 +32,13 @@ function Switch({
   checked,
   label,
   busy,
+  disabled = false,
   onChange,
 }: {
   checked: boolean
   label: string
   busy?: boolean
+  disabled?: boolean
   onChange: (next: boolean) => void
 }) {
   const liquid = useLiquidTheme()
@@ -48,7 +50,7 @@ function Switch({
         label={label}
         size="md"
         color="#0868ec"
-        disabled={busy}
+        disabled={disabled || busy}
       />
     </div>
   ) : (
@@ -57,7 +59,7 @@ function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      disabled={busy}
+      disabled={disabled || busy}
       onClick={() => onChange(!checked)}
       className={`sg-switch shrink-0 ${checked ? 'is-on' : ''}`}
     >
@@ -183,6 +185,7 @@ export function SettingsPage({
         >
           <span className="min-w-0 block">
             <span className="block text-base font-bold tracking-tight">{liquid && <KeyRound aria-hidden className="sg-setting-icon" />}{t('修改面板密码')}</span>
+            {!liquid && <span className="sg-setting-description">{t('更改当前账号的登录密码')}</span>}
           </span>
           <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">
             {t('修改')}
@@ -191,10 +194,49 @@ export function SettingsPage({
         </button>
       </Panel>
 
+      <Panel id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
+        <div className="sg-setting-copy">
+          <h2 className="text-base font-bold tracking-tight">{liquid && <GitBranch aria-hidden className="sg-setting-icon" />}{t('更新通道')}</h2>
+          {!liquid && <span className="sg-setting-description">{t('测试版包含新功能，可能不稳定')}</span>}
+        </div>
+        {liquid ? (
+          <GlassTabs
+            aria-label={t('更新通道')}
+            value={channel}
+            onValueChange={(next) => {
+              if (next !== channel && !busyKey && !upgrading) onSwitchChannel(next)
+            }}
+            options={[
+              { value: 'stable', label: t('正式') },
+              { value: 'test', label: t('测试') },
+            ]}
+          />
+        ) : (
+          <div role="radiogroup" aria-label={t('更新通道')} className="sg-segmented">
+            {(['stable', 'test'] as const).map((next) => (
+              <button
+                key={next}
+                type="button"
+                role="radio"
+                aria-checked={channel === next}
+                disabled={!!busyKey || upgrading}
+                onClick={() => {
+                  if (next !== channel) onSwitchChannel(next)
+                }}
+                className={channel === next ? 'is-active' : ''}
+              >
+                {next === 'test' ? t('测试') : t('正式')}
+              </button>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <RotateCw aria-hidden className="sg-setting-icon" />}{t('自动更新')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('每周自动更新面板和 sing-box 内核')}</span>}
           </div>
           <Switch checked={autoUpdate} label={t('自动更新')} busy={autoBusy} onChange={onToggleAutoUpdate} />
         </div>
@@ -202,11 +244,12 @@ export function SettingsPage({
 
       <Panel id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Cpu aria-hidden className="sg-setting-icon" />}{t('内核版本')}
               {coreHasUpdate && coreSlot?.latest && <span className="sg-pill is-warn">{t('有新版本 {v}', { v: `v${coreSlot.latest}` })}</span>}
             </h2>
+            {!liquid && <span className="sg-setting-description">sing-box {state.core_version || '—'} · {t('更新时连接会短暂中断')}</span>}
           </div>
           <SgButton
             tone={coreHasUpdate ? 'primary' : 'secondary'}
@@ -223,8 +266,9 @@ export function SettingsPage({
 
       <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <Palette aria-hidden className="sg-setting-icon" />}{t('皮肤')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('外观偏好仅保存在当前浏览器')}</span>}
           </div>
           {liquid ? (
             <GlassTabs
@@ -258,11 +302,12 @@ export function SettingsPage({
 
       <Panel id="settings-custom-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
               <span className="sg-pill is-warn">{t('高级功能')}</span>
             </h2>
+            {!liquid && <span className="sg-setting-description">{t('直接编辑 sing-box 服务端配置')}</span>}
           </div>
           <Switch
             checked={customEnabled}
@@ -275,8 +320,9 @@ export function SettingsPage({
 
       <Panel id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <Cable aria-hidden className="sg-setting-icon" />}{t('MCP 接口')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('允许 AI 客户端通过 /mcp 管理面板')}</span>}
           </div>
           <div className="flex items-center gap-4">
             {mcpEnabled && <SgButton disabled={mcpBusy} onClick={() => setConfirmReset(true)}>{t('重置密钥')}</SgButton>}
@@ -321,47 +367,11 @@ export function SettingsPage({
         )}
       </Modal>
 
-      <Panel id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
-        <div className="min-w-0">
-          <h2 className="text-base font-bold tracking-tight">{liquid && <GitBranch aria-hidden className="sg-setting-icon" />}{t('更新通道')}</h2>
-        </div>
-        {liquid ? (
-          <GlassTabs
-            aria-label={t('更新通道')}
-            value={channel}
-            onValueChange={(next) => {
-              if (next !== channel && !busyKey && !upgrading) onSwitchChannel(next)
-            }}
-            options={[
-              { value: 'stable', label: t('正式') },
-              { value: 'test', label: t('测试') },
-            ]}
-          />
-        ) : (
-          <div role="radiogroup" aria-label={t('更新通道')} className="sg-segmented">
-            {(['stable', 'test'] as const).map((next) => (
-              <button
-                key={next}
-                type="button"
-                role="radio"
-                aria-checked={channel === next}
-                disabled={!!busyKey || upgrading}
-                onClick={() => {
-                  if (next !== channel) onSwitchChannel(next)
-                }}
-                className={channel === next ? 'is-active' : ''}
-              >
-                {next === 'test' ? t('测试') : t('正式')}
-              </button>
-            ))}
-          </div>
-        )}
-      </Panel>
-
       <Panel id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <Archive aria-hidden className="sg-setting-icon" />}{t('备份与恢复')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('导出或恢复配置，不含证书和集群身份')}</span>}
           </div>
           <div className="flex gap-2 shrink-0">
             <SgLinkButton href="/api/backup" download="singgate-backup.json.gz" tone="secondary" size="sm">
@@ -387,14 +397,24 @@ export function SettingsPage({
         </div>
       </Panel>
 
-      <Panel id="settings-about-card" className="sg-card lg:col-span-2 flex min-h-[80px]">
+      <Panel id="settings-telemetry-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center">
+        <div className="flex items-center justify-between gap-4">
+          <div className="sg-setting-copy">
+            <h2 className="text-base font-bold tracking-tight">{liquid && <ChartNoAxesColumn aria-hidden className="sg-setting-icon" />}{t('匿名统计')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('暂未开放，不收集数据')}</span>}
+          </div>
+          <Switch checked={false} label={t('匿名统计')} disabled onChange={() => {}} />
+        </div>
+      </Panel>
+
+      <Panel id="settings-about-card" className="sg-card flex min-h-[80px]">
         <button
           type="button"
           onClick={onOpenAbout}
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 flex items-center gap-3">
-            <img src="/brand/singgate.svg?record" alt="" className="w-9 h-9 shrink-0" />
+            <img src="/brand/singgate.svg?record2" alt="" className="w-9 h-9 shrink-0" />
             <span className="block text-base font-bold tracking-tight">{t('关于 SingGate')}</span>
           </span>
           <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">

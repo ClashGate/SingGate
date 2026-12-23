@@ -1,3 +1,4 @@
+import miSansLicense from '@luzixu/mi-sans/LICENSE.pdf?url'
 import { Panel } from '../components/GlassPanel'
 import { SgButton } from '../components/AdaptiveControls'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
@@ -83,7 +84,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
       <Panel className="sg-about-hero sg-card p-6 sm:p-8">
         <div className="flex items-center gap-4 sm:gap-5">
           <img
-            src="/brand/singgate.svg?record"
+            src="/brand/singgate.svg?record2"
             alt=""
             width="64"
             height="64"
@@ -173,6 +174,13 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               {t('建立在这些开源项目之上')}
             </p>
             <div className="mt-4 space-y-3">
+              <a className="sg-credit text-sm" href={miSansLicense} target="_blank" rel="noopener noreferrer">
+                <span className="sg-credit-mark">Aa</span>
+                <span>
+                  <span className="flex items-center gap-1.5 font-bold">MiSans VF <ExternalLink size={13} /></span>
+                  <span className="block text-xs mt-1">{t('面板字体')} · © Xiaomi Inc. · {t('许可协议')}</span>
+                </span>
+              </a>
               {CREDITS.map((credit) => (
                 <a key={credit.name} href={credit.url} target="_blank" rel="noopener noreferrer" className="sg-credit">
                   <span className="sg-credit-mark">{credit.mark}</span>
