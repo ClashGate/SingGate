@@ -12,7 +12,7 @@ func DefaultServerRouting(_ string) Routing {
 		{"🍎 Apple", "acl4ssr-apple"},
 		{"📲 Telegram", "acl4ssr-telegram"},
 		{"🌍 Streaming", "acl4ssr-proxy-media"},
-		{"🇨🇳 China Direct", "cn"},
+		{"🇨🇳 China", "cn"},
 	} {
 		policy.Groups = append(policy.Groups, RouteGroup{
 			Name: item.name, AllExits: true, Members: []string{"direct", serverReject}, RuleSets: []string{item.id},

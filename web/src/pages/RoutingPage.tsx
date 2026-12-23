@@ -52,11 +52,11 @@ function visibleSetIds(ids: string[] = []) {
 
 function clonePolicy(policy: Routing): Routing {
   return {
-    final: policy.final === 'direct' ? '' : policy.final ?? '',
+    final: policy.final === 'direct' ? '' : policy.final === 'singgate-reject' ? 'reject' : policy.final ?? '',
     groups: (policy.groups ?? []).map((group) => ({
       name: group.name,
       all_exits: group.all_exits,
-      members: [...(group.members ?? [])],
+      members: [...new Set((group.members ?? []).map((tag) => (tag === 'singgate-reject' ? 'reject' : tag)))],
       matches: [...(group.matches ?? [])],
       rule_sets: [...(group.rule_sets ?? [])],
     })),
@@ -331,7 +331,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
           <div className="sg-routing-list">
             {groups.map((group, index) => (
               <div
-                className={`sg-routing-row${dragIndex === index ? ' is-dragging' : ''}${overIndex === index && dragIndex !== null && dragIndex !== index ? ' is-drag-over' : ''}`}
+                className={`sg-routing-row${dragIndex === index ? ' is-dragging' : ''}${overIndex === index && dragIndex !== null && dragIndex !== index ? (dragIndex > index ? ' is-drag-over-top' : ' is-drag-over-bottom') : ''}`}
                 key={group.name}
                 draggable={!busy}
                 onDragStart={(event) => {
