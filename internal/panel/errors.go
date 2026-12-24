@@ -27,12 +27,16 @@ const (
 	CodeInvalidUUID        = "invalid_uuid"
 	CodeInvalidUsername    = "invalid_username"
 	CodeInvalidObfs        = "invalid_obfs"
+	CodeInvalidBBRProfile  = "invalid_bbr_profile"
+	CodeInvalidMasquerade  = "invalid_masquerade"
 	CodeInvalidFingerprint = "invalid_fingerprint"
 	CodeInboundNotFound    = "inbound_not_found"
 	CodeInboundAdded       = "inbound_added"
 	CodeInboundEdited      = "inbound_edited"
 	CodeInboundDeleted     = "inbound_deleted"
 	CodeInboundReset       = "inbound_reset"
+	CodeInboundsRefreshed  = "inbounds_refreshed"
+	CodeSchemaFailed       = "schema_failed"
 	CodeConfigApplied      = "config_applied"
 	CodeConfigCheckFailed  = "config_check_failed"
 	CodeCoreReloadFailed   = "core_reload_failed"
@@ -130,12 +134,16 @@ var AllMessageCodes = []string{
 	CodeInvalidUUID,
 	CodeInvalidUsername,
 	CodeInvalidObfs,
+	CodeInvalidBBRProfile,
+	CodeInvalidMasquerade,
 	CodeInvalidFingerprint,
 	CodeInboundNotFound,
 	CodeInboundAdded,
 	CodeInboundEdited,
 	CodeInboundDeleted,
 	CodeInboundReset,
+	CodeInboundsRefreshed,
+	CodeSchemaFailed,
 	CodeConfigApplied,
 	CodeConfigCheckFailed,
 	CodeCoreReloadFailed,

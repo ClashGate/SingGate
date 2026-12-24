@@ -292,6 +292,10 @@ type AddInboundInput struct {
 	ChangeObfs          bool
 	ObfsPassword        string
 	ChangeObfsPassword  bool
+	BBRProfile          string
+	ChangeBBRProfile    bool
+	Masquerade          string
+	ChangeMasquerade    bool
 	ClientFingerprint   string
 	ChangeFingerprint   bool
 }
@@ -447,19 +451,43 @@ func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
 		case "", "off":
 			inb.Obfs = ""
 			inb.ObfsPassword = ""
-		case "salamander":
-			inb.Obfs = "salamander"
+		case "salamander", "gecko":
+			inb.Obfs = obfs
+			inb.Masquerade = ""
 		default:
 			return Inbound{}, NewValidationError("invalid_obfs", nil)
 		}
 	}
-	if in.ChangeObfsPassword && inb.Kind == ProtoHysteria2 && inb.Obfs == "salamander" {
+	if in.ChangeObfsPassword && inb.Kind == ProtoHysteria2 && (inb.Obfs == "salamander" || inb.Obfs == "gecko") {
 		if in.ObfsPassword == "" {
 			inb.ObfsPassword = TokenURLSafe(16)
 		} else if !validInboundSecret(in.ObfsPassword) {
 			return Inbound{}, NewValidationError("invalid_credential", nil)
 		} else {
 			inb.ObfsPassword = in.ObfsPassword
+		}
+	}
+	if in.ChangeBBRProfile && inb.Kind == ProtoHysteria2 {
+		profile := strings.ToLower(strings.TrimSpace(in.BBRProfile))
+		switch profile {
+		case "", "default":
+			inb.BBRProfile = ""
+		case "conservative", "standard", "aggressive":
+			inb.BBRProfile = profile
+		default:
+			return Inbound{}, NewValidationError("invalid_bbr_profile", nil)
+		}
+	}
+	if in.ChangeMasquerade && inb.Kind == ProtoHysteria2 {
+		raw := strings.TrimSpace(in.Masquerade)
+		if raw == "" || inb.Obfs != "" {
+			inb.Masquerade = ""
+		} else {
+			u, err := url.Parse(raw)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || len(raw) > 256 || strings.ContainsAny(raw, " \t\r\n") {
+				return Inbound{}, NewValidationError("invalid_masquerade", nil)
+			}
+			inb.Masquerade = u.String()
 		}
 	}
 	if in.ChangeFingerprint && protocolUsesFingerprint(inb.Kind) {
@@ -588,6 +616,10 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		inb.WSPath = wsPath
 	}
 	if !creating {
+		if inb.Kind == ProtoHysteria2 && (inb.Obfs == "salamander" || inb.Obfs == "gecko") && inb.ObfsPassword == "" {
+			inb.ObfsPassword = TokenURLSafe(16)
+		}
+		inb.ClashCompatible = BoolPtr(EvaluateClashCompat(inb))
 		return inb, nil
 	}
 
@@ -597,7 +629,7 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		if inb.Password == "" {
 			inb.Password = TokenURLSafe(18)
 		}
-		if inb.Obfs == "salamander" && inb.ObfsPassword == "" {
+		if (inb.Obfs == "salamander" || inb.Obfs == "gecko") && inb.ObfsPassword == "" {
 			inb.ObfsPassword = TokenURLSafe(16)
 		}
 	case ProtoTUIC:
@@ -650,6 +682,7 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 			inb.Password = TokenURLSafe(18)
 		}
 	}
+	inb.ClashCompatible = BoolPtr(EvaluateClashCompat(inb))
 	return inb, nil
 }
 
@@ -869,10 +902,18 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 			},
 		}
 		if inb.Obfs != "" && inb.ObfsPassword != "" {
-			out["obfs"] = map[string]any{
+			obfsObj := map[string]any{
 				"type":     inb.Obfs,
 				"password": inb.ObfsPassword,
 			}
+			if inb.Obfs == "gecko" {
+				obfsObj["min_packet_size"] = 512
+				obfsObj["max_packet_size"] = 1200
+			}
+			out["obfs"] = obfsObj
+		}
+		if inb.BBRProfile != "" {
+			out["bbr_profile"] = inb.BBRProfile
 		}
 		return []map[string]any{out}
 

@@ -347,7 +347,7 @@ func (r *CertReloader) Invalidate() {
 
 var (
 	domainLabelRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	cfTokenRe     = regexp.MustCompile(`^[A-Za-z0-9._-]{20,128}$`)
+	cfTokenRe     = regexp.MustCompile(`^[A-Za-z0-9._-]{20,256}$`)
 	wsPathRe      = regexp.MustCompile(`^/[A-Za-z0-9._~/%-]{0,127}$`)
 )
 
@@ -432,7 +432,7 @@ func NormalizeWSPath(raw string) (string, bool) {
 	return p, true
 }
 
-// ValidateCFTokenFormat performs a syntactic check on a Cloudflare API Token.
+// ValidateCFTokenFormat performs a syntactic check on a Cloudflare API Token or Origin CA Key.
 func ValidateCFTokenFormat(token string) bool {
 	return cfTokenRe.MatchString(strings.TrimSpace(token))
 }
@@ -447,6 +447,11 @@ func CheckCloudflareToken(ctx context.Context, token, domain string) (string, st
 	base := strings.TrimPrefix(NormalizeHost(domain), "*.")
 	if base == "" || IsIP(base) {
 		return "cert_ip_no_dns", ""
+	}
+	if strings.HasPrefix(tok, "v1.0-") {
+		// Cloudflare Origin CA User Service Keys authenticate directly against
+		// the Origin CA endpoint rather than the Bearer /zones API.
+		return "", ""
 	}
 
 	labels := strings.Split(base, ".")

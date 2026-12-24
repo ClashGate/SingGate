@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# SingGate v0.39 one-click installer
+# SingGate v0.40 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.39/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.40/install.sh | bash
 #
 # Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.39"
+SG_VERSION="0.40"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
@@ -387,18 +387,28 @@ install_binaries() {
   install -d -m 750 -o root -g sing-box "$ROOT_DIR/certs"
   install -d -m 700 -o root -g root "$ROOT_DIR/client"
 
-  # 1. Install sing-box (>= 1.14.0)
+  # 1. Install sing-box (latest preview / stable >= 1.14.0)
   if [[ -n $SINGBOX_VERSION ]]; then
     ver="${SINGBOX_VERSION#v}"
   else
-    tag=$(curl -fsSIL --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' \
-      "https://github.com/SagerNet/sing-box/releases/latest" 2>/dev/null || true)
-    ver="${tag##*/tag/v}"
-    [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "$(L '无法获取 sing-box 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest sing-box version from GitHub')"
+    tag=$(curl -fsSL --connect-timeout 15 --max-time 30 \
+      -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/SagerNet/sing-box/releases?per_page=30" 2>/dev/null |
+      grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?"' |
+      sed -E 's/.*"v([^"]+)"/\1/; s/-/~/g' | sort -V | tail -n1 | sed 's/~/-/g' || true)
+    if [[ -n $tag ]]; then
+      ver="$tag"
+    else
+      tag=$(curl -fsSIL --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' \
+        "https://github.com/SagerNet/sing-box/releases/latest" 2>/dev/null || true)
+      ver="${tag##*/tag/v}"
+    fi
+    [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)\.[0-9]+)?$ ]] || die "$(L '无法获取 sing-box 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest sing-box version from GitHub')"
   fi
-  local major minor
-  major=$(cut -d. -f1 <<<"$ver")
-  minor=$(cut -d. -f2 <<<"$ver")
+  local ver_base major minor
+  ver_base="${ver%%-*}"
+  major=$(cut -d. -f1 <<<"$ver_base")
+  minor=$(cut -d. -f2 <<<"$ver_base")
   ((10#$major > 1 || (10#$major == 1 && 10#$minor >= SINGBOX_MIN_MINOR))) || die "$(L "需要 sing-box 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "sing-box 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
 
   local suffix sb_found sb_ok=0

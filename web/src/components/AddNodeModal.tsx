@@ -11,6 +11,8 @@ export interface AddNodePayload {
   name: string
   port: string
   tuic_cc: string
+  bbr_profile?: string
+  masquerade?: string
   sni: string
   ws_host: string
   ws_path: string
@@ -42,12 +44,14 @@ interface CredentialFields {
   innerPassword: string
   obfs: string
   obfsPassword: string
+  bbrProfile: string
+  masquerade: string
   fingerprint: string
 }
 
 function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; defaultName: string; description: string; legacy?: boolean }> {
   return [
-    { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2', description: t('QUIC / UDP，可选 Salamander 混淆') },
+    { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2', description: t('QUIC / UDP，可选 Salamander / Gecko 混淆、BBR 与 HTTP/3 伪装') },
     { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC', description: t('QUIC / UDP，原生转发 UDP，已关闭 0-RTT') },
     { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS', description: t('TCP / TLS，支持随机填充和客户端指纹') },
     { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy', description: t('使用本机证书，支持 HTTP/2 和 HTTP/3') },
@@ -63,14 +67,17 @@ function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label
 const FINGERPRINTS = ['chrome', 'safari', 'firefox', 'ios']
 
 function credentialFields(node?: InboundView): CredentialFields {
+  const obfs = node?.obfs === 'salamander' || node?.obfs === 'gecko' ? node.obfs : 'off'
   return {
     username: node?.username ?? '',
     primaryPassword: node?.['password'] ?? '',
     uuid: node?.uuid ?? '',
     psk: node?.psk ?? '',
     innerPassword: node?.['inner_password'] ?? '',
-    obfs: node?.obfs === 'salamander' ? 'salamander' : 'off',
+    obfs,
     obfsPassword: node?.['obfs_password'] ?? '',
+    bbrProfile: node?.bbr_profile ?? '',
+    masquerade: node?.masquerade ?? '',
     fingerprint: node?.client_fingerprint ?? '',
   }
 }
@@ -168,8 +175,11 @@ export function AddNodeModal({
     if (kind === 'snell') put('psk', credentials.psk)
     if (kind === 'shadowtls') put('inner_password', credentials.innerPassword)
     if (kind === 'hysteria2') {
-      put('obfs', credentials.obfs === 'salamander' ? 'salamander' : 'off', true)
-      if (credentials.obfs === 'salamander') put('obfs_password', credentials.obfsPassword)
+      const obfsValue = credentials.obfs === 'salamander' || credentials.obfs === 'gecko' ? credentials.obfs : 'off'
+      put('obfs', obfsValue, true)
+      if (obfsValue !== 'off') put('obfs_password', credentials.obfsPassword)
+      put('bbr_profile', credentials.bbrProfile, !!node)
+      put('masquerade', obfsValue === 'off' ? credentials.masquerade.trim() : '', !!node)
     }
     if (kind === 'anytls' || kind === 'shadowtls' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') {
       put('client_fingerprint', credentials.fingerprint)
@@ -180,7 +190,10 @@ export function AddNodeModal({
   const customOptions = !!((kind === 'shadowtls' && sni.trim()) ||
     (kind.startsWith('vmess-') && (wsHost.trim() || wsPath.trim())) ||
     (kind === 'tuic' && tuicCC !== 'bbr') ||
-    Object.entries(credentialPayload()).some(([key, value]) => key !== 'obfs' || value !== 'off'))
+    Object.entries(credentialPayload()).some(([key, value]) => {
+      if (key === 'obfs') return value !== 'off'
+      return !!value
+    }))
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -265,32 +278,61 @@ export function AddNodeModal({
           </p>
 
           {kind === 'hysteria2' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field
-                id="node-password"
-                label={t('密码')}
-                value={credentials.primaryPassword}
-                onChange={(value) => setCredential('primaryPassword', value)}
-                placeholder={t('留空自动生成')}
-              />
-              <SgSelect
-                id="hy2-obfs"
-                label={t('UDP 混淆')}
-                value={credentials.obfs}
-                onValueChange={(value) => setCredential('obfs', value)}
-                options={[
-                  { value: 'off', label: t('关闭') },
-                  { value: 'salamander', label: 'Salamander' },
-                ]}
-              />
-              {credentials.obfs === 'salamander' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field
-                  id="hy2-obfs-password"
-                  label={t('混淆密码')}
-                  value={credentials.obfsPassword}
-                  onChange={(value) => setCredential('obfsPassword', value)}
+                  id="node-password"
+                  label={t('密码')}
+                  value={credentials.primaryPassword}
+                  onChange={(value) => setCredential('primaryPassword', value)}
                   placeholder={t('留空自动生成')}
                 />
+                <SgSelect
+                  id="hy2-obfs"
+                  label={t('UDP 混淆')}
+                  value={credentials.obfs}
+                  onValueChange={(value) => setCredential('obfs', value)}
+                  options={[
+                    { value: 'off', label: t('关闭') },
+                    { value: 'salamander', label: 'Salamander' },
+                    { value: 'gecko', label: t('Gecko（仅 sing-box）') },
+                  ]}
+                />
+                {(credentials.obfs === 'salamander' || credentials.obfs === 'gecko') && (
+                  <Field
+                    id="hy2-obfs-password"
+                    label={t('混淆密码')}
+                    value={credentials.obfsPassword}
+                    onChange={(value) => setCredential('obfsPassword', value)}
+                    placeholder={t('留空自动生成')}
+                  />
+                )}
+                <SgSelect
+                  id="hy2-bbr"
+                  label={t('BBR 拥塞配置')}
+                  value={credentials.bbrProfile}
+                  onValueChange={(value) => setCredential('bbrProfile', value)}
+                  options={[
+                    { value: '', label: t('默认（standard）') },
+                    { value: 'conservative', label: t('保守（conservative）') },
+                    { value: 'standard', label: t('标准（standard）') },
+                    { value: 'aggressive', label: t('激进（aggressive）') },
+                  ]}
+                />
+                {credentials.obfs === 'off' && (
+                  <Field
+                    id="hy2-masquerade"
+                    label={t('HTTP/3 伪装地址（可选）')}
+                    value={credentials.masquerade}
+                    onChange={(value) => setCredential('masquerade', value)}
+                    placeholder="https://example.com"
+                  />
+                )}
+              </div>
+              {credentials.obfs === 'gecko' && (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-warn)' }}>
+                  {t('Gecko 混淆为 sing-box 专属特性，Clash 订阅会自动忽略此节点。')}
+                </p>
               )}
             </div>
           )}

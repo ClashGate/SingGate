@@ -1,6 +1,6 @@
 import { Panel } from '../components/GlassPanel'
 import { useMemo } from 'react'
-import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, InboundView } from '../lib/types'
@@ -14,6 +14,7 @@ interface NodesPageProps {
   onOpenAddModal: () => void
   onOpenEditModal: (item: InboundView) => void
   onDeleteInbound: (item: InboundView) => void
+  onRefreshInbounds: () => void
 }
 
 function nodeState(item: InboundView): 'live' | 'pending' | 'down' {
@@ -30,6 +31,7 @@ export function NodesPage({
   onOpenAddModal,
   onOpenEditModal,
   onDeleteInbound,
+  onRefreshInbounds,
 }: NodesPageProps) {
   const counts = useMemo(() => {
     const values = { live: 0, pending: 0, down: 0 }
@@ -43,6 +45,9 @@ export function NodesPage({
     return item.listening ? t('运行中') : t('未运行')
   }
 
+  const refreshing = busyKey === '/api/inbounds/refresh'
+  const importedNodes = state.imported_nodes ?? []
+
   return (
     <div id="nodes-panel" className="space-y-4">
       <Panel className="sg-card rounded-2xl p-5 sm:p-6">
@@ -54,33 +59,43 @@ export function NodesPage({
                 className={`sg-node-count is-live ${counts.live === 0 ? 'is-zero' : ''}`}
                 title={t('当前生效的节点数')}
               >
-                <span className="sg-node-dot" />
                 {t('运行中')} <bdi dir="ltr">{counts.live}</bdi>
               </span>
               {counts.pending > 0 && (
                 <span className="sg-node-count is-pending">
-                  <span className="sg-node-dot" />
                   {t('待应用')} <bdi dir="ltr">{counts.pending}</bdi>
                 </span>
               )}
               {counts.down > 0 && (
                 <span className="sg-node-count is-down">
-                  <span className="sg-node-dot" />
                   {t('未运行')} <bdi dir="ltr">{counts.down}</bdi>
                 </span>
               )}
             </div>
           </div>
 
-          <SgButton
-            id="add-node-btn"
-            icon={<Plus size={16} />}
-            tone="primary"
-            size="sm"
-            onClick={onOpenAddModal}
-          >
-            {t('添加节点')}
-          </SgButton>
+          <div className="flex items-center gap-2 flex-wrap">
+            <SgButton
+              id="refresh-nodes-btn"
+              tone="secondary"
+              size="sm"
+              disabled={!!busyKey}
+              icon={refreshing ? <Spinner size={14} /> : <RefreshCw size={14} />}
+              onClick={onRefreshInbounds}
+              title={t('刷新集群节点并重新检测 Clash 协议兼容性')}
+            >
+              {refreshing ? t('刷新中…') : t('刷新节点')}
+            </SgButton>
+            <SgButton
+              id="add-node-btn"
+              icon={<Plus size={16} />}
+              tone="primary"
+              size="sm"
+              onClick={onOpenAddModal}
+            >
+              {t('添加节点')}
+            </SgButton>
+          </div>
         </div>
 
         {state.inbounds.length === 0 ? (
@@ -94,6 +109,7 @@ export function NodesPage({
               const deleting = busyKey === `del-${item.key}`
               const linkKey = `node-link:${item.id}`
               const linkCopied = copiedKey === linkKey
+              const clashOk = item.clash_compatible !== false
               return (
                 <div
                   key={item.key}
@@ -116,6 +132,19 @@ export function NodesPage({
                       >
                         {item.kind_label}
                         <span className="sr-only">: {stateLabel(item)}</span>
+                      </span>
+                      <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
+                        sing-box
+                      </span>
+                      <span
+                        className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
+                        title={
+                          clashOk
+                            ? t('支持 Clash / Mihomo 客户端')
+                            : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                        }
+                      >
+                        Clash
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2 flex-wrap">
@@ -179,6 +208,61 @@ export function NodesPage({
           </div>
         )}
       </Panel>
+
+      {importedNodes.length > 0 && (
+        <Panel className="sg-card rounded-2xl p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">{t('来自集群的节点')}</h3>
+            <span className="sg-pill">{importedNodes.length}</span>
+          </div>
+          <div className="divide-y divide-[var(--sg-border)] border-t border-[var(--sg-border)]">
+            {importedNodes.map((item) => {
+              const linkKey = `imported-link:${item.origin}:${item.node_name}`
+              const linkCopied = copiedKey === linkKey
+              const clashOk = item.clash_compatible !== false
+              return (
+                <div
+                  key={`${item.origin}:${item.node_name}`}
+                  className="py-3.5 px-2.5 last:pb-0 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--sg-surface-hover)] transition"
+                >
+                  <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-slate-900 sg-wrap">{item.tag}</span>
+                      <span className="sg-node-proto is-live">{item.protocol}</span>
+                      <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
+                        sing-box
+                      </span>
+                      <span
+                        className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
+                        title={
+                          clashOk
+                            ? t('支持 Clash / Mihomo 客户端')
+                            : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                        }
+                      >
+                        Clash
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 break-all" dir="ltr">
+                      {item.origin}
+                    </div>
+                  </div>
+                  {item.share_uri && (
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
+                      onClick={() => onCopy(item.share_uri!, linkKey)}
+                      icon={linkCopied ? <Check size={14} /> : <Copy size={14} />}
+                    >
+                      {linkCopied ? t('已复制') : t('复制链接')}
+                    </SgButton>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </Panel>
+      )}
     </div>
   )
 }

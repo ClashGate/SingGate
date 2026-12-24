@@ -1,9 +1,11 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, EyeOff, Server } from 'lucide-react'
-import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
+import { SgButton, SgLinkButton, SgTabs } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState } from '../lib/types'
+
+export type SubscriptionFormat = 'singbox' | 'clash'
 
 interface HomePageProps {
   state: ClientState
@@ -11,7 +13,7 @@ interface HomePageProps {
   copiedKey: string
   t: (k: string, params?: Record<string, string | number>) => string
   onCopy: (text: string, key: string) => void
-  onOpenSubQr: () => void
+  onOpenSubQr: (format: SubscriptionFormat) => void
   onRotateSub: () => void
 }
 
@@ -34,6 +36,7 @@ export function HomePage({
   onOpenSubQr,
   onRotateSub,
 }: HomePageProps) {
+  const [subFormat, setSubFormat] = useState<SubscriptionFormat>('singbox')
   const [subRevealed, setSubRevealed] = useState(false)
   const [zbRevealed, setZbRevealed] = useState(false)
   const [secretRevealed, setSecretRevealed] = useState(false)
@@ -41,9 +44,16 @@ export function HomePage({
   const zbBoxRef = useRef<HTMLDivElement>(null)
   const secretBoxRef = useRef<HTMLElement>(null)
 
+  const activeSubURL =
+    subFormat === 'clash'
+      ? state.clash_sub_url || (state.sub_url ? state.sub_url.replace(/\/singbox\.json$/, '/clash.yaml') : '')
+      : state.sub_url
+  const activeBackupPath =
+    subFormat === 'clash' ? '/etc/singgate/client/clash.yaml' : '/etc/singgate/client/singbox.json'
+
   useEffect(() => {
     setSubRevealed(false)
-  }, [state.sub_url])
+  }, [activeSubURL, subFormat])
 
   useEffect(() => {
     setZbRevealed(false)
@@ -91,11 +101,21 @@ export function HomePage({
           ? 'IPv4'
           : ''
   const importName = state.settings.domain || 'SingGate'
-  const importURL =
-    state.sub_import_url ||
-    (state.sub_url
-      ? `sing-box://import-remote-profile?url=${encodeURIComponent(state.sub_url)}#${encodeURIComponent(importName)}`
-      : '')
+  const activeImportURL =
+    subFormat === 'clash'
+      ? state.clash_import_url ||
+        (activeSubURL
+          ? `clash://install-config?url=${encodeURIComponent(activeSubURL)}&name=${encodeURIComponent(importName)}`
+          : '')
+      : state.sub_import_url ||
+        (activeSubURL
+          ? `sing-box://import-remote-profile?url=${encodeURIComponent(activeSubURL)}#${encodeURIComponent(importName)}`
+          : '')
+
+  const clashUnsupportedCount =
+    state.inbounds.filter((item) => !item.pending_delete && item.clash_compatible === false).length +
+    (state.imported_nodes || []).filter((item) => item.clash_compatible === false).length
+  const copySubKey = subFormat === 'clash' ? 'sub-url-clash' : 'sub-url-singbox'
 
   return (
     <div className="sg-home">
@@ -110,49 +130,22 @@ export function HomePage({
               <h2 className="text-base font-bold">{t('订阅链接')}</h2>
               <span className="sg-pill is-live">{t('ACL4SSR 自动同步')}</span>
             </div>
-            {state.sub_url && (
-              <div className="sg-btn-row">
-                <SgButton
-                  tone="primary"
-                  size="sm"
-                  onClick={() => onCopy(state.sub_url, 'sub-url')}
-                  icon={copiedKey === 'sub-url' ? <Check size={13} /> : undefined}
-                >
-                  {copiedKey === 'sub-url' ? t('已复制') : t('复制链接')}
-                </SgButton>
-                <SgButton
-                  id="sub-qr-btn"
-                  tone="secondary"
-                  size="sm"
-                  onClick={onOpenSubQr}
-                >
-                  {t('二维码')}
-                </SgButton>
-                <SgButton
-                  tone="secondary"
-                  size="sm"
-                  disabled={state.custom_active || busyKey === '/api/reset-sub'}
-                  onClick={onRotateSub}
-                  icon={busyKey === '/api/reset-sub' ? <Spinner size={13} /> : undefined}
-                >
-                  {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
-                </SgButton>
-                <SgLinkButton
-                  href={state.sub_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  tone="secondary"
-                  size="sm"
-                >
-                  {t('查看配置')}
-                </SgLinkButton>
-              </div>
-            )}
+            <SgTabs
+              ariaLabel={t('客户端格式')}
+              value={subFormat}
+              onValueChange={(v) => setSubFormat(v as SubscriptionFormat)}
+              options={[
+                { value: 'singbox', label: 'sing-box' },
+                { value: 'clash', label: 'Clash' },
+              ]}
+            />
           </div>
 
-          <div>
-            <p className="sg-card-label mb-1.5">
-              {t('导入 sing-box 客户端（SFA / SFI / SFM 等）即可使用')}
+          <div className="space-y-2.5">
+            <p className="sg-card-label">
+              {subFormat === 'clash'
+                ? t('导入 Clash / Mihomo 客户端（Clash Verge / FlClash / Mihomo Party 等）即可使用')
+                : t('导入 sing-box 客户端（SFA / SFI / SFM 等）即可使用')}
             </p>
             <div
               id="sub-url"
@@ -178,27 +171,70 @@ export function HomePage({
                 dir="ltr"
                 className={`min-w-0 ${subRevealed ? 'break-all select-all' : 'truncate tracking-widest select-none'}`}
               >
-                {!state.sub_url
-                  ? '/etc/singgate/client/singbox.json'
+                {!activeSubURL
+                  ? activeBackupPath
                   : subRevealed
-                    ? state.sub_url
+                    ? activeSubURL
                     : '••••••••••••••••••••••••••••••••'}
               </span>
-              {state.sub_url && (
+              {activeSubURL && (
                 <span className="sg-secret-eye">{subRevealed ? <EyeOff size={14} /> : <Eye size={14} />}</span>
               )}
             </div>
-            {state.sub_url && <span className="sr-only">{importURL}</span>}
+            {activeSubURL && <span className="sr-only">{activeImportURL}</span>}
+            {activeSubURL && (
+              <div className="sg-btn-row">
+                <SgButton
+                  tone="primary"
+                  size="sm"
+                  onClick={() => onCopy(activeSubURL, copySubKey)}
+                  icon={copiedKey === copySubKey ? <Check size={13} /> : undefined}
+                >
+                  {copiedKey === copySubKey ? t('已复制') : t('复制链接')}
+                </SgButton>
+                <SgButton
+                  id="sub-qr-btn"
+                  tone="secondary"
+                  size="sm"
+                  onClick={() => onOpenSubQr(subFormat)}
+                >
+                  {t('二维码')}
+                </SgButton>
+                <SgLinkButton
+                  href={activeSubURL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tone="secondary"
+                  size="sm"
+                >
+                  {t('查看配置')}
+                </SgLinkButton>
+                <SgButton
+                  tone="secondary"
+                  size="sm"
+                  disabled={state.custom_active || busyKey === '/api/reset-sub'}
+                  onClick={onRotateSub}
+                  icon={busyKey === '/api/reset-sub' ? <Spinner size={13} /> : undefined}
+                >
+                  {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
+                </SgButton>
+              </div>
+            )}
+            {subFormat === 'clash' && clashUnsupportedCount > 0 && (
+              <p className="text-xs" style={{ color: 'var(--sg-warn)' }}>
+                {t('Clash 订阅会自动忽略 {n} 个不兼容节点（已在节点页标红）', { n: clashUnsupportedCount })}
+              </p>
+            )}
           </div>
 
           <div className="sg-card-label mt-auto pt-0.5 min-h-[28px] flex items-center gap-1.5 min-w-0">
             <span className="shrink-0">{t('本地客户端备份：')}</span>
             <code
               dir="ltr"
-              title="/etc/singgate/client/singbox.json"
+              title={activeBackupPath}
               className="sg-code min-w-0 truncate px-2.5 py-1 rounded-lg font-mono text-xs"
             >
-              /etc/singgate/client/singbox.json
+              {activeBackupPath}
             </code>
           </div>
         </Panel>

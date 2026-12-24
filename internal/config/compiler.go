@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/ClashGate/SingGate/internal/version"
 )
 
 const (
@@ -34,7 +36,7 @@ func ResolveListenAddr(settings Settings) string {
 	return "0.0.0.0"
 }
 
-// CompileServerConfig compiles State (using the supplied inbound list) into a sing-box 1.14 JSON config.
+// CompileServerConfig compiles State (using the supplied inbound list) into a sing-box 1.14+ JSON config.
 func CompileServerConfig(p Paths, settings Settings, inbounds []Inbound, sources ...Source) ([]byte, error) {
 	return CompileRoutedServer(p, settings, inbounds, sources, Routing{})
 }
@@ -65,7 +67,24 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		},
 	}
 
-	if settings.CertMode != CertModeManual {
+	if settings.CertMode == CertModeCFOrigin {
+		domains := acmeDomains(settings)
+		originProvider := map[string]any{
+			"type":               "cloudflare-origin-ca",
+			"tag":                ACMETag,
+			"domain":             domains,
+			"data_directory":     p.ACMEDir,
+			"request_type":       "origin-ecc",
+			"requested_validity": 5475,
+		}
+		tok := strings.TrimSpace(settings.CFToken)
+		if strings.HasPrefix(tok, "v1.0-") {
+			originProvider["origin_ca_key"] = tok
+		} else if tok != "" {
+			originProvider["api_token"] = tok
+		}
+		cfg["certificate_providers"] = []map[string]any{originProvider}
+	} else if settings.CertMode != CertModeManual {
 		domains := acmeDomains(settings)
 		acmeProvider := map[string]any{
 			"type":                "acme",
@@ -111,10 +130,20 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				"tls": tlsObj,
 			}
 			if inb.Obfs != "" && inb.ObfsPassword != "" {
-				entry["obfs"] = map[string]any{
+				obfsObj := map[string]any{
 					"type":     inb.Obfs,
 					"password": inb.ObfsPassword,
 				}
+				if inb.Obfs == "gecko" {
+					obfsObj["min_packet_size"] = 512
+					obfsObj["max_packet_size"] = 1200
+				}
+				entry["obfs"] = obfsObj
+			} else if inb.Masquerade != "" {
+				entry["masquerade"] = inb.Masquerade
+			}
+			if inb.BBRProfile != "" {
+				entry["bbr_profile"] = inb.BBRProfile
 			}
 			compiledInbounds = append(compiledInbounds, entry)
 
@@ -578,6 +607,10 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		map[string]any{"type": "direct", "tag": clientOutboundDirect},
 	)
 
+	resolveRule := map[string]any{"action": "resolve"}
+	if version.ReleaseChannel == "test" {
+		resolveRule["route_only"] = true
+	}
 	prefixRules := []map[string]any{
 		{"action": "sniff"},
 		{
@@ -589,7 +622,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 				{"port": 53},
 			},
 		},
-		{"action": "resolve"},
+		resolveRule,
 		{"clash_mode": "全局代理", "action": "route", "outbound": clientGroupGlobal},
 		{"clash_mode": "直接连接", "action": "route", "outbound": clientOutboundDirect},
 	}
@@ -654,6 +687,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 			},
 		},
 		"final":           "remote",
+		"optimistic":      true,
 		"reverse_mapping": true,
 	}
 	if len(dnsRules) > 0 {
@@ -680,6 +714,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		"experimental": map[string]any{
 			"cache_file": map[string]any{
 				"enabled":      true,
+				"store_dns":    true,
 				"store_fakeip": false,
 			},
 			"clash_api": map[string]any{
@@ -701,7 +736,6 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 				"address":      []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
 				"auto_route":   true,
 				"strict_route": true,
-				"stack":        "mixed",
 			},
 			{
 				"type":        "mixed",

@@ -38,19 +38,20 @@ func (s *Server) buildUpdatesView(coreVersion string) UpdatesView {
 	return UpdatesView{Channel: update.Channel(), Core: core, Panel: panel, Upgrading: update.UpgradeRunning(s.paths, time.Now())}
 }
 
-// POST /api/settings {auto_update?, mcp_enabled?, custom_server_enabled?}
+// POST /api/settings {auto_update?, mcp_enabled?, remote_control_enabled?, custom_server_enabled?, node_name?}
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
-		AutoUpdate          *bool   `json:"auto_update"`
-		MCPEnabled          *bool   `json:"mcp_enabled"`
-		CustomServerEnabled *bool   `json:"custom_server_enabled"`
-		NodeName            *string `json:"node_name"`
+		AutoUpdate           *bool   `json:"auto_update"`
+		MCPEnabled           *bool   `json:"mcp_enabled"`
+		RemoteControlEnabled *bool   `json:"remote_control_enabled"`
+		CustomServerEnabled  *bool   `json:"custom_server_enabled"`
+		NodeName             *string `json:"node_name"`
 	}
 	if status, code := s.decodeJSONBody(r, &body); status != 0 {
 		s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
 		return
 	}
-	if body.AutoUpdate == nil && body.MCPEnabled == nil && body.CustomServerEnabled == nil && body.NodeName == nil {
+	if body.AutoUpdate == nil && body.MCPEnabled == nil && body.RemoteControlEnabled == nil && body.CustomServerEnabled == nil && body.NodeName == nil {
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
@@ -69,6 +70,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		st.Settings.MCPEnabled = *body.MCPEnabled
 		if *body.MCPEnabled && st.Settings.MCPToken == "" {
 			st.Settings.MCPToken = config.TokenHex(32)
+		}
+	}
+	enablingRC := body.RemoteControlEnabled != nil && *body.RemoteControlEnabled && !st.Settings.RemoteControlEnabled
+	if body.RemoteControlEnabled != nil {
+		st.Settings.RemoteControlEnabled = *body.RemoteControlEnabled
+		if *body.RemoteControlEnabled && st.Settings.RemoteControlToken == "" {
+			st.Settings.RemoteControlToken = config.TokenHex(32)
 		}
 	}
 	if body.CustomServerEnabled != nil {
@@ -91,6 +99,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 	s.stateMu.Unlock()
 	if enablingMCP {
 		s.respondMCPCredentials(w, r, sess.CSRF, st.Settings.MCPToken)
+		return
+	}
+	if enablingRC {
+		s.respondRemoteControlCredentials(w, r, sess.CSRF, st.Settings.RemoteControlToken)
 		return
 	}
 	s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)

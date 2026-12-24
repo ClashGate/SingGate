@@ -1,7 +1,7 @@
 import { Panel } from '../components/GlassPanel'
 import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
-import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, RefreshCw, RotateCw } from 'lucide-react'
+import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, Radio, RefreshCw, RotateCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -88,6 +88,7 @@ export function SettingsPage({
   const testing = state.updates?.channel === 'test'
   const autoUpdate = !!state.settings.auto_update
   const mcpEnabled = !!state.settings.mcp_enabled
+  const rcEnabled = !!state.settings.remote_control_enabled
   const customEnabled = !!(state.custom_active || state.custom_server_enabled || state.settings.custom_server_enabled)
   const coreSlot = state.updates?.core
   const coreHasUpdate = !!coreSlot?.has_update && !upgrading
@@ -97,6 +98,10 @@ export function SettingsPage({
   const [confirmReset, setConfirmReset] = useState(false)
   const mcpURL = state.panel_url.replace(/\/$/, '') + '/mcp'
   const [mcpBusy, setMcpBusy] = useState(false)
+  const [rcToken, setRcToken] = useState('')
+  const [confirmRCReset, setConfirmRCReset] = useState(false)
+  const rcURL = state.panel_url.replace(/\/$/, '') + '/singbox-api'
+  const [rcBusy, setRcBusy] = useState(false)
   const [customBusy, setCustomBusy] = useState(false)
   const [restoreBusy, setRestoreBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -120,6 +125,28 @@ export function SettingsPage({
       onNotify(t('操作失败'), false)
     } finally {
       setMcpBusy(false)
+    }
+  }
+
+  async function changeRemoteControl(action: 'enable' | 'disable' | 'reset') {
+    if (rcBusy) return
+    setRcBusy(true)
+    try {
+      const res = action === 'reset'
+        ? await postApi('/api/remote-control/reset-token', {}, state.csrf)
+        : await postApi('/api/settings', { remote_control_enabled: action === 'enable' }, state.csrf)
+      if (res.state) onStateChange(res.state)
+      if (!res.ok) {
+        onNotify(t('操作失败'), false)
+        return
+      }
+      setConfirmRCReset(false)
+      setRcToken(res.remote_control_token ?? '')
+      if (!res.remote_control_token) onNotify(t('操作成功'), true)
+    } catch {
+      onNotify(t('操作失败'), false)
+    } finally {
+      setRcBusy(false)
     }
   }
 
@@ -374,6 +401,57 @@ export function SettingsPage({
             ))}
             <div className="flex justify-end">
               <SgButton size="md" tone="primary" onClick={() => setMcpToken('')}>{t('关闭')}</SgButton>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Panel id="settings-remote-control-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="sg-setting-copy">
+            <h2 className="text-base font-bold tracking-tight">{liquid && <Radio aria-hidden className="sg-setting-icon" />}{t('客户端远程控制')}</h2>
+            {!liquid && <span className="sg-setting-description">{t('允许官方 sing-box 客户端连接并远程控制内核')}</span>}
+          </div>
+          <div className="flex items-center gap-4">
+            {rcEnabled && <SgButton disabled={rcBusy} onClick={() => setConfirmRCReset(true)}>{t('重置密钥')}</SgButton>}
+            <Switch checked={rcEnabled} label={t('客户端远程控制')} busy={rcBusy} onChange={(next) => void changeRemoteControl(next ? 'enable' : 'disable')} />
+          </div>
+        </div>
+      </Panel>
+
+      <Modal open={rcEnabled && (confirmRCReset || !!rcToken)} title={confirmRCReset ? t('重置远程控制密钥？') : t('客户端远程控制连接信息')}
+        maxWidth={confirmRCReset ? 'max-w-md' : 'max-w-2xl'} closeLabel={t('关闭')}
+        onClose={() => {
+          setRcToken('')
+          setConfirmRCReset(false)
+        }}>
+        {confirmRCReset ? (
+          <>
+            <p className="text-sm">{t('重置后旧密钥立即失效，请在官方 sing-box 客户端更新密钥。')}</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <SgButton onClick={() => setConfirmRCReset(false)}>{t('取消')}</SgButton>
+              <SgButton tone="danger" disabled={rcBusy} onClick={() => void changeRemoteControl('reset')}>{t('重置密钥')}</SgButton>
+            </div>
+          </>
+        ) : rcToken && (
+          <div className="sg-mcp-credentials space-y-4">
+            <p className="text-sm text-[var(--sg-text-secondary)]">
+              {t('在官方 sing-box 客户端的远程控制设置中填入以下地址与密钥。密钥仅在此显示一次，请在关闭前妥善保存。')}
+            </p>
+            {[
+              [t('远程控制地址'), rcURL, t('复制地址'), t('已复制远程控制地址')],
+              [t('密钥'), rcToken, t('复制密钥'), t('已复制远程控制密钥')],
+            ].map(([label, value, copy, copied]) => (
+              <div key={label} className="sg-mcp-field">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold">{label}</span>
+                  <SgButton onClick={() => void copyText(value, copied)} icon={<Copy />}>{copy}</SgButton>
+                </div>
+                <code dir="ltr" className="block mt-2 select-all break-all text-sm leading-relaxed">{value}</code>
+              </div>
+            ))}
+            <div className="flex justify-end">
+              <SgButton size="md" tone="primary" onClick={() => setRcToken('')}>{t('关闭')}</SgButton>
             </div>
           </div>
         )}

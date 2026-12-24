@@ -1,9 +1,9 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
-import { FileUp, RotateCcw } from 'lucide-react'
+import { AlignLeft, Download, FileUp, RotateCcw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ApiResult, ClientState } from '../lib/types'
-import { SgButton } from '../components/AdaptiveControls'
+import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -19,6 +19,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [syntaxError, setSyntaxError] = useState('')
   const [reload, setReload] = useState(0)
   const [confirm, setConfirm] = useState<'apply' | 'restore' | null>(null)
   const dirty = !!view && text !== view.document
@@ -45,6 +46,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
     setText('')
     setConfirm(null)
     setError('')
+    setSyntaxError('')
     postApi('/api/custom', { action: 'read' }, state.csrf).then((res) => {
       if (!current) return
       if (res.custom) {
@@ -61,6 +63,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
     if (!view || !confirm || busy) return
     setBusy(true)
     setError('')
+    setSyntaxError('')
     try {
       const body = { action: confirm, revision: view.revision, document: confirm === 'apply' ? text : '' }
       const res = await postApi('/api/custom', body, state.csrf)
@@ -84,10 +87,22 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
       setText(contents)
       setConfirm(null)
       setError('')
+      setSyntaxError('')
     } catch {
       setError('custom_invalid')
     } finally {
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  function formatJSON() {
+    try {
+      const parsed = JSON.parse(text)
+      setText(JSON.stringify(parsed, null, 2) + '\n')
+      setSyntaxError('')
+      setError('')
+    } catch (err) {
+      setSyntaxError(err instanceof Error ? err.message : t('JSON 语法无效'))
     }
   }
 
@@ -146,6 +161,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
               setText(e.target.value)
               setConfirm(null)
               setError('')
+              setSyntaxError('')
             }}
           />
         ) : !error && (
@@ -155,7 +171,11 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           </div>
         )}
 
-        {error && <p role="alert" className="sg-callout is-danger text-xs font-medium">{tCode(error)}</p>}
+        {(error || syntaxError) && (
+          <p role="alert" className="sg-callout is-danger text-xs font-medium">
+            {syntaxError || tCode(error)}
+          </p>
+        )}
 
         {confirm ? (
           <div className="sg-callout is-warn flex flex-wrap items-center gap-3">
@@ -187,6 +207,24 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
             >
               {t('校验并应用自定义配置')}
             </SgButton>
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={!view || busy || !text.trim()}
+              onClick={formatJSON}
+              icon={<AlignLeft size={13} />}
+            >
+              {t('格式化 JSON')}
+            </SgButton>
+            <SgLinkButton
+              href="/api/custom/schema"
+              download="sing-box-schema.json"
+              tone="secondary"
+              size="sm"
+              icon={<Download size={13} />}
+            >
+              {t('下载 JSON Schema')}
+            </SgLinkButton>
             <input
               ref={fileRef}
               type="file"

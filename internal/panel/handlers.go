@@ -30,12 +30,15 @@ type ClientState struct {
 	PanelURL            string                 `json:"panel_url"`
 	SubURL              string                 `json:"sub_url"`
 	SubImportURL        string                 `json:"sub_import_url,omitempty"`
+	ClashSubURL         string                 `json:"clash_sub_url,omitempty"`
+	ClashImportURL      string                 `json:"clash_import_url,omitempty"`
 	Settings            PublicSettings         `json:"settings"`
 	Status              StatusView             `json:"status"`
 	Cert                config.CertInfo        `json:"cert"`
 	CertFailure         *config.CertFailure    `json:"cert_failure,omitempty"`
 	HostInfo            config.HostInfo        `json:"host_info"`
 	Inbounds            []InboundView          `json:"inbounds"`
+	ImportedNodes       []importedNodeView     `json:"imported_nodes,omitempty"`
 	AllOutboundsJSON    string                 `json:"all_outbounds_json"`
 	Sources             []sourceView           `json:"sources"`
 	PendingCount        int                    `json:"pending_count"`
@@ -48,17 +51,18 @@ type ClientState struct {
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
 type PublicSettings struct {
-	CertMode            config.CertMode `json:"cert_mode"`
-	Domain              string          `json:"domain"`
-	ServerIP            string          `json:"server_ip"`
-	TLSEnv              config.TLSEnv   `json:"tls_env"`
-	PanelPort           int             `json:"panel_port"`
-	HasCFToken          bool            `json:"has_cf_token"`
-	AutoUpdate          bool            `json:"auto_update"`
-	MCPEnabled          bool            `json:"mcp_enabled"`
-	NodeName            string          `json:"node_name,omitempty"`
-	NodeNameSet         bool            `json:"node_name_set,omitempty"`
-	CustomServerEnabled bool            `json:"custom_server_enabled"`
+	CertMode             config.CertMode `json:"cert_mode"`
+	Domain               string          `json:"domain"`
+	ServerIP             string          `json:"server_ip"`
+	TLSEnv               config.TLSEnv   `json:"tls_env"`
+	PanelPort            int             `json:"panel_port"`
+	HasCFToken           bool            `json:"has_cf_token"`
+	AutoUpdate           bool            `json:"auto_update"`
+	MCPEnabled           bool            `json:"mcp_enabled"`
+	RemoteControlEnabled bool            `json:"remote_control_enabled"`
+	NodeName             string          `json:"node_name,omitempty"`
+	NodeNameSet          bool            `json:"node_name_set,omitempty"`
+	CustomServerEnabled  bool            `json:"custom_server_enabled"`
 }
 
 // StatusView summarizes runtime status, live node counts, and persistent traffic counters.
@@ -94,7 +98,10 @@ type InboundView struct {
 	WSPath            string `json:"ws_path,omitempty"`
 	Obfs              string `json:"obfs,omitempty"`
 	ObfsPassword      string `json:"obfs_password,omitempty"`
+	BBRProfile        string `json:"bbr_profile,omitempty"`
+	Masquerade        string `json:"masquerade,omitempty"`
 	ClientFingerprint string `json:"client_fingerprint,omitempty"`
+	ClashCompatible   bool   `json:"clash_compatible"`
 	Listening         bool   `json:"listening"`
 	PendingReload     bool   `json:"pending_reload"`
 	PendingDelete     bool   `json:"pending_delete"`
@@ -185,7 +192,10 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			WSPath:            inb.WSPath,
 			Obfs:              inb.Obfs,
 			ObfsPassword:      inb.ObfsPassword,
+			BBRProfile:        inb.BBRProfile,
+			Masquerade:        inb.Masquerade,
 			ClientFingerprint: inb.ClientFingerprint,
+			ClashCompatible:   config.InboundClashCompatible(inb),
 			Listening:         isListening,
 			PendingReload:     isPending,
 			PendingDelete:     false,
@@ -212,6 +222,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			Kind:             string(gone.Kind),
 			KindLabel:        label,
 			Port:             gone.Port,
+			ClashCompatible:  config.InboundClashCompatible(gone),
 			Listening:        coreSt.ListeningPorts[gone.Port],
 			PendingReload:    true,
 			PendingDelete:    true,
@@ -251,18 +262,21 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		PanelURL:        config.PanelBaseURL(st.Settings),
 		SubURL:          config.SubscriptionURL(st.Settings, auth.SubToken),
 		SubImportURL:    config.SubscriptionImportURL(st.Settings, auth.SubToken),
+		ClashSubURL:     config.ClashSubscriptionURL(st.Settings, auth.SubToken),
+		ClashImportURL:  config.ClashSubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
-			CertMode:            st.Settings.CertMode,
-			Domain:              st.Settings.Domain,
-			ServerIP:            st.Settings.ServerIP,
-			TLSEnv:              st.Settings.TLSEnv,
-			PanelPort:           st.Settings.PanelPort,
-			HasCFToken:          st.Settings.CFToken != "",
-			AutoUpdate:          st.Settings.AutoUpdate,
-			MCPEnabled:          st.Settings.MCPEnabled,
-			NodeName:            func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
-			NodeNameSet:         func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
-			CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
+			CertMode:             st.Settings.CertMode,
+			Domain:               st.Settings.Domain,
+			ServerIP:             st.Settings.ServerIP,
+			TLSEnv:               st.Settings.TLSEnv,
+			PanelPort:            st.Settings.PanelPort,
+			HasCFToken:           st.Settings.CFToken != "",
+			AutoUpdate:           st.Settings.AutoUpdate,
+			MCPEnabled:           st.Settings.MCPEnabled,
+			RemoteControlEnabled: st.Settings.RemoteControlEnabled,
+			NodeName:             func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
+			NodeNameSet:          func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
+			CustomServerEnabled:  st.Settings.CustomServerEnabled || st.CustomActive(),
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,
@@ -280,6 +294,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		CertFailure:      certFailure,
 		HostInfo:         hostInfo,
 		Inbounds:         inboundViews,
+		ImportedNodes:    s.importedViews(),
 		AllOutboundsJSON: allOutboundsJSON,
 		Sources:          sourceViews(st.Sources),
 		PendingCount:     len(pendingItems),
@@ -323,8 +338,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	file := r.PathValue("file")
 
-	// v0.01 serves only singbox.json; anything else or wrong token -> 404.
-	if file != "singbox.json" || len(token) < 16 || len(token) > 128 {
+	if (file != "singbox.json" && file != "clash.yaml") || len(token) < 16 || len(token) > 128 {
 		http.NotFound(w, r)
 		return
 	}
@@ -340,6 +354,17 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Draft isolation: subscriptions ALWAYS compile from st.Live only.
+	if file == "clash.yaml" {
+		body, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Disposition", `inline; filename="clash.yaml"`)
+		w.Header().Set("profile-update-interval", "24")
+		s.writeBytes(w, r, http.StatusOK, "text/yaml; charset=utf-8", body, "no-store")
+		return
+	}
 	body, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -480,6 +505,8 @@ type inboundInput struct {
 	InnerPassword     *string `json:"inner_password"`
 	Obfs              *string `json:"obfs"`
 	ObfsPassword      *string `json:"obfs_password"`
+	BBRProfile        *string `json:"bbr_profile"`
+	Masquerade        *string `json:"masquerade"`
 	ClientFingerprint *string `json:"client_fingerprint"`
 	ReqID             string  `json:"req_id"`
 }
@@ -501,8 +528,46 @@ func (b inboundInput) settings() config.AddInboundInput {
 	set(b.InnerPassword, &input.InnerPassword, &input.ChangeInnerPassword)
 	set(b.Obfs, &input.Obfs, &input.ChangeObfs)
 	set(b.ObfsPassword, &input.ObfsPassword, &input.ChangeObfsPassword)
+	set(b.BBRProfile, &input.BBRProfile, &input.ChangeBBRProfile)
+	set(b.Masquerade, &input.Masquerade, &input.ChangeMasquerade)
 	set(b.ClientFingerprint, &input.ClientFingerprint, &input.ChangeFingerprint)
 	return input
+}
+
+// POST /api/inbounds/refresh: refresh cluster-imported nodes from peers and re-evaluate
+// Clash/Mihomo protocol compatibility for all local and imported nodes.
+func (s *Server) handleRefreshInbounds(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	// Refresh cluster-imported nodes outside stateMu (involves peer HTTP I/O).
+	s.refreshImportedNodes(r.Context())
+
+	s.stateMu.Lock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	for i := range st.Inbounds {
+		st.Inbounds[i].ClashCompatible = config.BoolPtr(config.EvaluateClashCompat(st.Inbounds[i]))
+	}
+	for i := range st.Live {
+		st.Live[i].ClashCompatible = config.BoolPtr(config.EvaluateClashCompat(st.Live[i]))
+	}
+	for i := range st.ImportedNodes {
+		st.ImportedNodes[i].ClashCompatible = config.BoolPtr(config.EvaluateImportedClashCompat(st.ImportedNodes[i]))
+	}
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	if raw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
+		s.saveClientCopy(raw)
+	}
+	s.saveClashCopy(st)
+	s.stateMu.Unlock()
+
+	s.respondMutation(w, r, true, CodeInboundsRefreshed, nil, "", sess.CSRF)
 }
 
 func (s *Server) handleAddInbound(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
@@ -803,6 +868,12 @@ func maskSecrets(raw string, settings config.Settings) string {
 	if settings.ClashAPISecret != "" {
 		out = strings.ReplaceAll(out, settings.ClashAPISecret, "***")
 	}
+	if settings.MCPToken != "" {
+		out = strings.ReplaceAll(out, settings.MCPToken, "***")
+	}
+	if settings.RemoteControlToken != "" {
+		out = strings.ReplaceAll(out, settings.RemoteControlToken, "***")
+	}
 	if len(out) > 1200 {
 		out = out[len(out)-1200:]
 	}
@@ -812,4 +883,11 @@ func maskSecrets(raw string, settings config.Settings) string {
 func (s *Server) saveClientCopy(raw []byte) {
 	_ = os.MkdirAll(s.paths.ClientDir, 0700)
 	_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), raw, 0600)
+}
+
+func (s *Server) saveClashCopy(st config.State) {
+	if raw, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...); err == nil {
+		_ = os.MkdirAll(s.paths.ClientDir, 0700)
+		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "clash.yaml"), raw, 0600)
+	}
 }

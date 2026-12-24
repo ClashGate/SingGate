@@ -1,12 +1,15 @@
 package panel
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
+	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
 	"github.com/ClashGate/SingGate/internal/update"
@@ -189,4 +192,16 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	default:
 		reject(CodeCustomInvalid)
 	}
+}
+
+func (s *Server) handleCustomSchema(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, s.paths.CoreBin, "schema").Output()
+	if err != nil || len(out) == 0 {
+		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeSchemaFailed})
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="sing-box-schema.json"`)
+	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", out, "no-store")
 }

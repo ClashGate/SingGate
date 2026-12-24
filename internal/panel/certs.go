@@ -110,7 +110,7 @@ func (s *Server) handleCertToken(w http.ResponseWriter, r *http.Request, _ strin
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
-	if st.Settings.CertMode != config.CertModeDNS {
+	if st.Settings.CertMode != config.CertModeDNS && st.Settings.CertMode != config.CertModeCFOrigin {
 		s.respondMutation(w, r, false, CodeCertNotDNSMode, nil, "", sess.CSRF)
 		return
 	}
@@ -195,7 +195,7 @@ func (s *Server) applyCFTokenOnly(tok string) (bool, string, string) {
 	return true, CodeCertCFTokenUpdated, ""
 }
 
-// handleCertMode switches certificate mode for the current host (ip / port / dns / manual).
+// handleCertMode switches certificate mode for the current host (ip / port / dns / cf-origin / manual).
 func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
 		Mode    string `json:"mode"`
@@ -211,7 +211,7 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 	}
 
 	mode := config.CertMode(strings.ToLower(strings.TrimSpace(body.Mode)))
-	if mode != config.CertModeIP && mode != config.CertModePort && mode != config.CertModeDNS && mode != config.CertModeManual {
+	if mode != config.CertModeIP && mode != config.CertModePort && mode != config.CertModeDNS && mode != config.CertModeCFOrigin && mode != config.CertModeManual {
 		s.respondMutation(w, r, false, CodeCertModeInvalid, nil, "", sess.CSRF)
 		return
 	}
@@ -227,8 +227,8 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 	}
 	cfToken := strings.TrimSpace(body.CFToken)
 
-	// Already DNS mode: if only the Cloudflare token changed, update without re-issuing!
-	if mode == config.CertModeDNS && st.Settings.CertMode == config.CertModeDNS {
+	// Already DNS / CF Origin CA mode: if only the Cloudflare token changed, update without re-issuing.
+	if (mode == config.CertModeDNS || mode == config.CertModeCFOrigin) && st.Settings.CertMode == mode {
 		if cfToken == "" || cfToken == st.Settings.CFToken {
 			s.respondMutation(w, r, false, CodeCertModeUnchanged, nil, "", sess.CSRF)
 			return
@@ -270,7 +270,7 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 			s.respondMutation(w, r, false, CodeCertWildcardNeedsDNS, nil, "", sess.CSRF)
 			return
 		}
-	case config.CertModeDNS:
+	case config.CertModeDNS, config.CertModeCFOrigin:
 		if config.IsIP(target) {
 			s.respondMutation(w, r, false, CodeCertIPNoDNS, nil, "", sess.CSRF)
 			return
@@ -406,7 +406,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 
 	candSettings := st.Settings
 	candSettings.CertMode = mode
-	if mode == config.CertModeDNS {
+	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		candSettings.CFToken = cfToken
 	}
 
@@ -469,7 +469,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		return
 	}
 	cur.Settings.CertMode = mode
-	if mode == config.CertModeDNS {
+	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		cur.Settings.CFToken = cfToken
 	}
 	if err := config.SaveState(s.paths, cur); err != nil {
@@ -513,7 +513,7 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 	}
 
 	mode := config.CertMode(strings.ToLower(strings.TrimSpace(body.Mode)))
-	if mode != config.CertModeIP && mode != config.CertModePort && mode != config.CertModeDNS && mode != config.CertModeManual {
+	if mode != config.CertModeIP && mode != config.CertModePort && mode != config.CertModeDNS && mode != config.CertModeCFOrigin && mode != config.CertModeManual {
 		s.respondMutation(w, r, false, CodeCertModeInvalid, nil, "", sess.CSRF)
 		return
 	}
@@ -546,7 +546,7 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 			s.respondMutation(w, r, false, CodeCertDomainInvalid, nil, "", sess.CSRF)
 			return
 		}
-	case config.CertModeDNS:
+	case config.CertModeDNS, config.CertModeCFOrigin:
 		if config.IsIP(target) {
 			s.respondMutation(w, r, false, CodeCertIPNoDNS, nil, "", sess.CSRF)
 			return
@@ -573,7 +573,7 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 	}
 
 	cfToken := strings.TrimSpace(body.CFToken)
-	if mode == config.CertModeDNS {
+	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		if cfToken == "" {
 			cfToken = st.Settings.CFToken
 		}
@@ -690,7 +690,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	if mode == config.CertModeIP {
 		candSettings.ServerIP = target
 	}
-	if mode == config.CertModeDNS {
+	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		candSettings.CFToken = cfToken
 	}
 
@@ -782,7 +782,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	if mode == config.CertModeIP {
 		cur.Settings.ServerIP = target
 	}
-	if mode == config.CertModeDNS {
+	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		cur.Settings.CFToken = cfToken
 	}
 	cur.Settings.ListenAddr = config.ResolveListenAddr(cur.Settings)
@@ -862,9 +862,9 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		return
 	}
 	if clientRaw, err := config.CompileRoutedClient(cur.Settings, cur.Live, cur.LiveClientRouting, cur.ImportedNodes...); err == nil {
-		_ = os.MkdirAll(s.paths.ClientDir, 0o700)
-		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), clientRaw, 0o600)
+		s.saveClientCopy(clientRaw)
 	}
+	s.saveClashCopy(cur)
 	if useCertsNew {
 		_ = os.RemoveAll(s.paths.CertsNewDir)
 	}

@@ -58,7 +58,7 @@ import { GlassLayer } from './components/liquid-glass/glass-layer'
 import { ThemeModeProvider, useLiquidTheme } from '@/lib/theme-context'
 import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
-import { HomePage } from './pages/HomePage'
+import { HomePage, type SubscriptionFormat } from './pages/HomePage'
 import { ClusterPage } from './pages/ClusterPage'
 import { CustomPage } from './pages/CustomPage'
 import { RoutingPage } from './pages/RoutingPage'
@@ -204,7 +204,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.35')
+  const [metaVersion, setMetaVersion] = useState('0.40')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -345,7 +345,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.35')
+        setMetaVersion(sess.version || '0.40')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -591,8 +591,8 @@ export function App() {
       open: true,
       title: channel === 'test' ? t('是否切换到测试版？') : t('是否切回正式版？'),
       message: channel === 'test'
-        ? t('将立即安装 SingGate 测试版和 sing-box 预发布版。服务会短暂中断，测试版本可能存在兼容性问题。')
-        : t('将立即安装 SingGate 和 sing-box 的最新正式版，版本号可能降低。服务会短暂中断。'),
+        ? t('将立即安装 SingGate 测试版面板，服务会短暂中断，测试版本可能存在不稳定。')
+        : t('将立即安装 SingGate 最新正式版面板，服务会短暂中断。'),
       confirmText: t('确认切换'),
       tone: 'warn',
       onConfirm: () => void startUpgrade(channel),
@@ -1016,6 +1016,12 @@ export function App() {
     ? state.sub_import_url ||
       `sing-box://import-remote-profile?url=${encodeURIComponent(state.sub_url)}#${encodeURIComponent(subImportName)}`
     : ''
+  const clashSubURL =
+    state.clash_sub_url || (state.sub_url ? state.sub_url.replace(/\/singbox\.json$/, '/clash.yaml') : '')
+  const clashImportURL = clashSubURL
+    ? state.clash_import_url ||
+      `clash://install-config?url=${encodeURIComponent(clashSubURL)}&name=${encodeURIComponent(subImportName)}`
+    : ''
 
   return (
     <ThemeModeProvider mode={theme}>
@@ -1366,12 +1372,15 @@ export function App() {
                   copiedKey={copiedKey}
                   t={t}
                   onCopy={handleCopy}
-                  onOpenSubQr={() =>
+                  onOpenSubQr={(format: SubscriptionFormat) =>
                     setQrModal({
                       open: true,
-                      title: t('订阅二维码'),
-                      caption: t('使用 sing-box 客户端扫码导入订阅'),
-                      value: subImportURL,
+                      title: format === 'clash' ? t('Clash 订阅二维码') : t('订阅二维码'),
+                      caption:
+                        format === 'clash'
+                          ? t('使用 Clash / Mihomo 客户端扫码导入订阅')
+                          : t('使用 sing-box 客户端扫码导入订阅'),
+                      value: format === 'clash' ? clashImportURL : subImportURL,
                     })
                   }
                   onRotateSub={handleRotateSub}
@@ -1404,6 +1413,7 @@ export function App() {
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onOpenEditModal={setEditNode}
                   onDeleteInbound={handleDeleteInbound}
+                  onRefreshInbounds={() => void runMutation('/api/inbounds/refresh', {}, '/api/inbounds/refresh')}
                 />
               )}
 

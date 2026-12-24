@@ -190,6 +190,77 @@ func (s *Server) handleDashboardProxy(w http.ResponseWriter, r *http.Request, _ 
 	proxy.ServeHTTP(w, r)
 }
 
+func (s *Server) handleSingBoxAPIGateway(w http.ResponseWriter, r *http.Request) {
+	if _, sess, ok := s.currentSession(w, r); ok {
+		s.handleSingBoxAPIProxy(w, r, "", sess)
+		return
+	}
+	st, err := config.LoadState(s.paths)
+	if err != nil || !st.Settings.RemoteControlEnabled || st.Settings.RemoteControlToken == "" {
+		s.writeJSON(w, r, http.StatusUnauthorized, map[string]any{"ok": false, "code": CodeUnauthorized})
+		return
+	}
+	authz := strings.TrimSpace(r.Header.Get("Authorization"))
+	token, hasBearer := strings.CutPrefix(authz, "Bearer ")
+	if !hasBearer {
+		token = r.URL.Query().Get("token")
+	}
+	if strings.TrimSpace(token) == "" || !config.ConstantTimeEqual(strings.TrimSpace(token), st.Settings.RemoteControlToken) {
+		s.writeJSON(w, r, http.StatusUnauthorized, map[string]any{"ok": false, "code": CodeUnauthorized})
+		return
+	}
+	if !dashboardServiceConfigured(s.paths, st.Settings) {
+		http.NotFound(w, r)
+		return
+	}
+	clearStreamDeadlines(w)
+	proxy, err := loopbackReverseProxy(st.Settings.SingBoxAPIPort, singBoxAPIBasePath)
+	if err != nil {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	origDirector := proxy.Director
+	proxy.Director = func(req *http.Request) {
+		origDirector(req)
+		req.Header.Set("Authorization", "Bearer "+st.Settings.ClashAPISecret)
+		q := req.URL.Query()
+		if q.Has("token") {
+			q.Set("token", st.Settings.ClashAPISecret)
+			req.URL.RawQuery = q.Encode()
+		}
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+func (s *Server) handleRemoteControlResetToken(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.stateMu.Lock()
+	st, err := config.LoadState(s.paths)
+	if err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	if !st.Settings.RemoteControlEnabled {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
+		return
+	}
+	st.Settings.RemoteControlToken = config.TokenHex(32)
+	if err := config.SaveState(s.paths, st); err != nil {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	s.stateMu.Unlock()
+	s.respondRemoteControlCredentials(w, r, sess.CSRF, st.Settings.RemoteControlToken)
+}
+
+func (s *Server) respondRemoteControlCredentials(w http.ResponseWriter, r *http.Request, csrf, token string) {
+	s.writeJSON(w, r, http.StatusOK, map[string]any{
+		"ok": true, "code": CodeSettingsSaved, "state": s.buildClientState(csrf), "remote_control_token": token,
+	})
+}
+
 func (s *Server) handleSingBoxAPIProxy(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	st, err := config.LoadState(s.paths)
 	if err != nil || !dashboardServiceConfigured(s.paths, st.Settings) {

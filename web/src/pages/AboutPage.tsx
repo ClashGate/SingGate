@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.40',
+    zh: '首页订阅卡片支持 sing-box 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 sing-box / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 sing-box 预览内核。',
+    en: 'Added dual sing-box and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, sing-box/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest sing-box preview core across both channels.',
+  },
+  {
     v: '0.38',
     zh: '重绘唱片标志配色（深曜石蓝盘面配品牌钴蓝圆心），优化默认主题视觉层级、顶栏对齐、首页全宽服务器信息条与分段控件；加固代理长连接、防火墙与安装脚本兼容性，支持触屏拖拽排序。',
     en: 'Redesigned the record logo in deep obsidian-indigo and cobalt blue, polished the default theme layout, toolbar alignment, full-width server info strip and segmented controls, and hardened API proxy streams, firewall checks, installer fallbacks and touch drag reordering.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.30',
     zh: '优化玻璃主题和手机导航。服务端分流支持搜索、直接选择首选出站和草稿冲突提示，修复新增规则会改变默认出站的问题。入站节点只保留复制链接，HTTPS 目标地址改为行内编辑。',
     en: 'Refined Glass and mobile navigation. Search server rules, pick a primary outbound and see draft conflicts. Adding a rule now preserves the default outbound. Inbound cards keep only Copy link, and HTTPS targets can be edited inline.',
-  },
-  {
-    v: '0.29',
-    zh: '重做玻璃皮肤，使用官方 WebGL2 液态玻璃控件；修复右上角语言切换；证书目标地址改为按需弹窗；移除服务端出站中误导性的本机节点复制入口，并加强订阅抓取与集群地址校验。',
-    en: 'Rebuilt the Glass skin with the official WebGL2 controls, fixed the header language menu, moved certificate target changes into an on-demand dialog, removed the misleading local-node copy section from Server outbounds, and hardened subscription and peer address validation.',
   },
 ]
 
@@ -93,7 +93,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight">SingGate</h2>
             <p className="text-sm mt-1" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('面向新手的一键 sing-box 代理服务端')}
+              {t('主打全量安全的 sing-box 代理与 VPN 网关面板')}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-3">
               <span dir="ltr" className="sg-about-pill is-main">v{state.version}</span>
@@ -196,7 +196,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                       {credit.name === 'sing-box'
                         ? t('SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')
                         : credit.name === 'sing-geosite'
-                          ? t('为订阅配置提供轻量的域名规则集')
+                          ? t('为订阅配置提供域名分流规则集')
                           : t('查看实时连接、流量和日志，切换已生效策略组的出站')}
                     </span>
                   </span>

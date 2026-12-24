@@ -170,6 +170,7 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 				row.Incompatible = false
 			}
 		}
+		row.ClashCompatible = config.EvaluateOutboundsClashCompat(row.Protocol, row.Outbounds)
 		if !row.valid() || strings.TrimSpace(n.Name) != n.Name {
 			return peerMessage{}, errIncompatible
 		}

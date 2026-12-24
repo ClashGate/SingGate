@@ -120,7 +120,7 @@ export function ClusterPage({
       }
       const cluster = response.cluster
       setView(cluster)
-      if (['add', 'remove', 'leave', 'leave-all', 'mesh-sync', 'sync-relay'].includes(action)) {
+      if (['add', 'remove', 'leave', 'leave-all', 'mesh-sync', 'sync-relay', 'import-node', 'unimport-node'].includes(action)) {
         void fetchState().then(ingest).catch(() => {})
       }
       setSnapshots(prev => {
@@ -725,6 +725,19 @@ export function ClusterPage({
                                     >
                                       {node.protocol}
                                     </span>
+                                    <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
+                                      sing-box
+                                    </span>
+                                    <span
+                                      className={`sg-compat-tag ${node.clash_compatible === false ? 'is-unsupported' : 'is-clash'}`}
+                                      title={
+                                        node.clash_compatible === false
+                                          ? t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                                          : t('支持 Clash / Mihomo 客户端')
+                                      }
+                                    >
+                                      Clash
+                                    </span>
                                     {node.incompatible && (
                                       <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>{t('不兼容')}</span>
                                     )}
@@ -902,6 +915,19 @@ export function ClusterPage({
                     }}
                   >
                     {item.protocol}
+                  </span>
+                  <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
+                    sing-box
+                  </span>
+                  <span
+                    className={`sg-compat-tag ${item.clash_compatible === false ? 'is-unsupported' : 'is-clash'}`}
+                    title={
+                      item.clash_compatible === false
+                        ? t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                        : t('支持 Clash / Mihomo 客户端')
+                    }
+                  >
+                    Clash
                   </span>
                   <span className="text-xs break-all" style={{ color: 'var(--sg-text-muted)' }}>{item.origin}</span>
                 </div>

@@ -194,6 +194,14 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 		PaddingScheme:     config.RandomAnyTLSPadding(),
 		ClientFingerprint: "chrome",
 	}
+	naive := config.Inbound{
+		ID:       "445566778899",
+		Kind:     config.ProtoNaive,
+		Name:     "Naive-Secure",
+		Port:     24446,
+		Username: "demo-user",
+		Password: "demo-naive-password-token",
+	}
 
 	st := config.State{
 		SchemaVersion: 1,
@@ -205,8 +213,8 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 			PanelPort: 18443,
 			Lang:      "zh",
 		},
-		Inbounds: []config.Inbound{hy2, tuic, anytls},
-		Live:     []config.Inbound{hy2, tuic},
+		Inbounds: []config.Inbound{hy2, tuic, naive, anytls},
+		Live:     []config.Inbound{hy2, tuic, naive},
 	}
 	st.Routing = config.DefaultServerRouting(st.Settings.Lang)
 	st.LiveRouting = st.Routing.Clone()

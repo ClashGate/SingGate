@@ -181,12 +181,20 @@ func TestDraftIsolationSubscriptionAndApply(t *testing.T) {
 		t.Fatalf("wrong sub token should return 404, got %d", rec.Code)
 	}
 
-	// Wrong sub filename -> 404
+	// Clash subscription returns 200 YAML
 	req = httptest.NewRequest(http.MethodGet, "/sub/"+subTok+"/clash.yaml", nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "proxies:") {
+		t.Fatalf("clash.yaml should return 200 YAML, got %d", rec.Code)
+	}
+
+	// Wrong sub filename -> 404
+	req = httptest.NewRequest(http.MethodGet, "/sub/"+subTok+"/unknown.txt", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("unsupported sub file in v0.01 should return 404, got %d", rec.Code)
+		t.Fatalf("unsupported sub file should return 404, got %d", rec.Code)
 	}
 
 	// Add a TUIC node (draft only)

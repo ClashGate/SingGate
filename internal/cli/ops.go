@@ -96,10 +96,13 @@ func cmdInfo(paths config.Paths, pr printer) error {
 			fmt.Printf("  [%s] %s\n", n.Name, config.BuildShareURI(n, st.Settings))
 		}
 	}
-	pr.printf("客户端配置备份：%s", filepath.Join(paths.ClientDir, "singbox.json"))
+	pr.printf("客户端配置备份：%s / %s", filepath.Join(paths.ClientDir, "singbox.json"), filepath.Join(paths.ClientDir, "clash.yaml"))
 	pr.printf("管理面板：%s（端口 %d，用户名 admin）", config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
 	if subURL := config.SubscriptionURL(st.Settings, auth.SubToken); subURL != "" {
-		pr.printf("订阅链接：%s", subURL)
+		pr.printf("sing-box 订阅链接：%s", subURL)
+	}
+	if clashURL := config.ClashSubscriptionURL(st.Settings, auth.SubToken); clashURL != "" {
+		pr.printf("Clash 订阅链接：%s", clashURL)
 	}
 	return nil
 }
@@ -121,6 +124,8 @@ func cmdSub(paths config.Paths, pr printer) error {
 	}
 	pr.printf("sing-box 订阅链接（链接即凭证，请勿外泄）：")
 	fmt.Printf("  %s\n", config.SubscriptionURL(st.Settings, auth.SubToken))
+	pr.printf("Clash 订阅链接（自动过滤 Clash 不支持的节点）：")
+	fmt.Printf("  %s\n", config.ClashSubscriptionURL(st.Settings, auth.SubToken))
 	return nil
 }
 
@@ -585,17 +590,21 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 	if cliRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), cliRaw, 0o600)
 	}
+	if clashRaw, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...); err == nil {
+		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "clash.yaml"), clashRaw, 0o600)
+	}
 
 	summary := map[string]any{
-		"panel_port": pPort,
-		"panel_url":  config.PanelBaseURL(settings),
-		"sub_url":    config.SubscriptionURL(settings, subTok),
-		"sub_token":  subTok,
-		"username":   "admin",
-		"password":   rawPass,
-		"node_name":  hy2.Name,
-		"node_port":  hy2.Port,
-		"fw_specs":   config.CollectFirewallSpecs(settings, st.Live),
+		"panel_port":    pPort,
+		"panel_url":     config.PanelBaseURL(settings),
+		"sub_url":       config.SubscriptionURL(settings, subTok),
+		"clash_sub_url": config.ClashSubscriptionURL(settings, subTok),
+		"sub_token":     subTok,
+		"username":      "admin",
+		"password":      rawPass,
+		"node_name":     hy2.Name,
+		"node_port":     hy2.Port,
+		"fw_specs":      config.CollectFirewallSpecs(settings, st.Live),
 	}
 	sumBytes, _ := json.MarshalIndent(summary, "", "  ")
 	if *outFile != "" {
@@ -956,6 +965,10 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if clientRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
 		_ = os.MkdirAll(paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "singbox.json"), clientRaw, 0o600)
+	}
+	if clashRaw, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...); err == nil {
+		_ = os.MkdirAll(paths.ClientDir, 0o700)
+		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "clash.yaml"), clashRaw, 0o600)
 	}
 	if useCertsNew {
 		_ = os.RemoveAll(paths.CertsNewDir)

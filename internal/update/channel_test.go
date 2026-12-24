@@ -56,6 +56,22 @@ func TestChannelSelection(t *testing.T) {
 	if Channel() != "test" || LoadCheck(p).Panel.Latest != "" {
 		t.Fatal("reused another channel's cache")
 	}
+
+	coreWithBeta := []githubRelease{
+		{TagName: "v1.14.11"},
+		{TagName: "v1.15.0-beta.9", Prerelease: true},
+		{TagName: "v1.15.0-beta.10", Prerelease: true},
+		{TagName: "v1.15.0-rc.1", Draft: true, Prerelease: true},
+	}
+	gotCore, err := selectLatestCoreRelease(coreWithBeta)
+	if err != nil || gotCore.Version() != "1.15.0-beta.10" {
+		t.Fatalf("selectLatestCoreRelease beta: got %q err=%v, want 1.15.0-beta.10", gotCore.Version(), err)
+	}
+	coreWithStable := append(coreWithBeta, githubRelease{TagName: "v1.15.0"})
+	gotCore, err = selectLatestCoreRelease(coreWithStable)
+	if err != nil || gotCore.Version() != "1.15.0" {
+		t.Fatalf("selectLatestCoreRelease stable over beta: got %q err=%v, want 1.15.0", gotCore.Version(), err)
+	}
 }
 
 func TestInstallPair(t *testing.T) {

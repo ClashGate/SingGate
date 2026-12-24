@@ -125,6 +125,7 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 	if len(plan.Client) > 0 {
 		s.saveClientCopy(plan.Client)
 	}
+	s.saveClashCopy(plan.State)
 	s.stateMu.Unlock()
 	s.modeMu.Unlock()
 	s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)

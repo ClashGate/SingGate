@@ -6,27 +6,27 @@
 
 <p align="center"><a href="README.md">中文</a> · <b>English</b></p>
 
-<p align="center">SingGate · a simple, safe proxy server on the sing-box core</p>
+<p align="center">SingGate · Security-first sing-box proxy and VPN gateway control panel</p>
 
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.39" src="https://img.shields.io/badge/source-v0.39-1d6fe0" />
+  <img alt="Source: v0.40" src="https://img.shields.io/badge/source-v0.40-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ## What it does
 
-- **One command to a working server**: deploy a sing-box (1.14+) proxy server and HTTPS web panel on a common Linux VPS; the installer prints a ready-to-use subscription URL.
-- **Four ways to get the HTTPS certificate**: powered by sing-box native ACME — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), or **manual certificate**. Certificate changes preserve nodes. Changing the server address replaces all nodes with one new default node and rotates the subscription link while preserving the panel password and port.
-- **Multiple protocols**: Hysteria2 (1 default node on fresh install), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5), added or rotated in a few clicks.
+- **One command to a security-first gateway**: deploy the latest sing-box core and HTTPS web panel on a Linux VPS with strict certificate verification, strong authentication, and ready-to-use client subscriptions.
+- **Five ways to get the HTTPS certificate**: powered by sing-box native certificate providers — **IP certificate** (default, no domain or Cloudflare needed, auto-renewed short-lived Let's Encrypt cert), **port mode** (HTTP-01 on port 80), **Cloudflare DNS** (no port 80 needed, supports wildcards), **Cloudflare Origin CA** (15-year ECC origin certificate for CDN setups), or **manual certificate**. Certificate changes preserve nodes; changing the server address replaces all nodes with one fresh default node and rotates subscriptions while keeping the panel password and port intact.
+- **Full-featured protocols**: Hysteria2 (with Salamander / Gecko obfuscation, BBR profiles, and HTTP/3 masquerade), TUIC, AnyTLS, NaiveProxy, Snell v6, ShadowTLS v3 (with internal loopback Shadowsocks `aes-256-gcm` detour), VMess + TLS + HTTPUpgrade (CDN-capable), classic Shadowsocks (`aes-256-gcm`), and Mixed (HTTP / SOCKS5). Local and cluster nodes display **sing-box / Clash** compatibility tags, with a one-click **Refresh nodes** action to sync cluster nodes and re-check compatibility.
 - **Draft -> Apply**: edits to nodes, outbounds and routing stay in draft until you click Apply, which runs `sing-box check` and reloads atomically so unapplied credentials never leak.
-- **Native subscription**: serves a sing-box 1.14+ `singbox.json` subscription with an ACL4SSR-style profile. Common `.srs` files are bundled in SingGate and served from stable local URLs instead of external GitHub links. The QR code opens iOS sing-box with the profile name and URL already filled in.
-- **Server routing** — New installations and Restore routing defaults provide six groups that start on direct. Use Dashboard to select block or an available exit. Enter one public HTTPS .srs URL per line. Saving the draft downloads the files for local use after apply. Client subscriptions retain the fixed ACL4SSR template.
-- **Server outbounds**: import common share links, sing-box JSON and HTTPS subscriptions, then copy each imported node as a standard share link. Importable local nodes can also be copied from the Server outbounds page for use on another server. NaiveProxy uses the community-compatible `naive+https://` format.
-- **Multi-member cluster** — Enter another SingGate or ClashGate panel’s HTTPS address and password under **Add an existing panel**. Both panels gain server exits and quick sign-in. Set the local panel name, import compatible nodes, or sync configuration within the same project.
-- **Low maintenance**: check for updates and upgrade in one click, update the sing-box core from the panel, turn on weekly auto-updates, export/restore portable **backups**, toggle the opt-in **MCP API**, and open the official **sing-box-dashboard** runtime dashboard from Home.
-- **Clean single binary**: Go + React embedded binary with Light / Dark themes and Chinese / English localization.
+- **Dual client subscriptions (sing-box + Clash)**: switch directly on Home between **sing-box** (`singbox.json` with native TUN stack, optimistic DNS cache, and locally hosted `.srs` rule sets) and **Clash / Mihomo** (single-file ACL4SSR `clash.yaml` that automatically filters out Clash-incompatible nodes such as NaiveProxy and Hysteria2 Gecko), complete with QR codes for one-tap import.
+- **Server routing**: new installations and Restore routing defaults provide six groups starting on direct, with drag-and-drop ordering and live outbound switching in Dashboard. Enter one public HTTPS `.srs` URL per line; saving downloads them locally for core use after apply.
+- **Server outbounds**: import common share links, sing-box JSON and HTTPS subscriptions, then copy each imported node as a standard share link. NaiveProxy uses the community-compatible `naive+https://` format.
+- **Multi-member cluster**: enter another SingGate or ClashGate panel's HTTPS address and password under **Add an existing panel** for bidirectional encrypted peering, quick sign-in, server exits, compatible node imports (with sing-box / Clash badges), and same-project config sync.
+- **Maintenance & remote control**: one-click panel and sing-box updates, optional weekly auto-updates, **official sing-box client remote control** (`/singbox-api` with dedicated Bearer key), portable **backup & restore**, opt-in **MCP API**, custom server editor (with JSON formatting and `sing-box schema` download), and the official **sing-box-dashboard** from Home.
+- **Single binary, bilingual, three themes**: Go + React embedded binary with Light / Dark / Liquid Glass themes and Chinese / English localization.
 
 ## Install
 
@@ -62,13 +62,13 @@ Run `singgate` for the interactive menu, or use a subcommand:
 
 ### Update and maintenance
 
-New installations use stable releases. Confirm a switch in **Settings → Update channel** to update and briefly restart both components. Test builds pair a published prerelease from `test` with an official sing-box prerelease. Returning to stable allows downgrades. If the new core rejects the current configuration, the switch stops.
+New installations use stable panel releases. Both stable and test channels use the latest sing-box preview core so all capabilities stay consistent. Confirming a channel switch in **Settings → Update channel** updates and briefly restarts the panel.
 
-Starting with 0.33, stable and test builds share a numeric version sequence. Older updaters cannot discover numeric test releases. Use a verified test archive for the first migration.
+Starting with 0.33, stable and test builds share a numeric version sequence.
 
 | Command | Description |
 | --- | --- |
-| `singgate switch-channel test` / `singgate switch-channel stable` | Switch both components immediately |
+| `singgate switch-channel test` / `singgate switch-channel stable` | Switch panel channel immediately |
 | `singgate update` | Update sing-box core and SingGate panel |
 | `singgate lang [zh\|en]` | Switch CLI language |
 | `singgate help` | List all subcommands |
@@ -87,9 +87,9 @@ Everything is under `/etc/singgate/`:
 - `bin/singgate`: single panel + CLI binary (symlinked to `/usr/local/bin/singgate`)
 - `config.json`: compiled server configuration
 - `state.json` / `panel.json` / `cluster.json`: panel state, auth and cluster trust records
-- `acme/`: HTTPS certificates managed by sing-box ACME
+- `acme/`: HTTPS certificates managed by sing-box ACME / Origin CA
 - `certs/`: `fullchain.pem` and `privkey.pem` for manual certificate mode
-- `client/`: local `singbox.json` client backup
+- `client/`: local `singbox.json` and `clash.yaml` client backups
 
 ## Acknowledgements
 

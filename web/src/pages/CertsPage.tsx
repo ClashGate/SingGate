@@ -26,7 +26,7 @@ interface CertsPageProps {
   onUnauthorized: () => void
 }
 
-const MODES: CertMode[] = ['ip', 'port', 'dns', 'manual']
+const MODES: CertMode[] = ['ip', 'port', 'dns', 'cf-origin', 'manual']
 
 // Use the same canonical host in the review step and the mutation.
 function certificateHost(raw: string): string {
@@ -53,7 +53,7 @@ function certificateHost(raw: string): string {
 function supportsHost(mode: CertMode, host: string, isIP: boolean) {
   if (mode === 'manual') return true
   if (isIP) return mode === 'ip'
-  return mode === 'dns' || (mode === 'port' && !host.startsWith('*.'))
+  return mode === 'dns' || mode === 'cf-origin' || (mode === 'port' && !host.startsWith('*.'))
 }
 
 export function CertsPage({
@@ -174,6 +174,7 @@ export function CertsPage({
     if (mode === 'ip') return t('IP 证书')
     if (mode === 'port') return t('端口模式')
     if (mode === 'dns') return t('Cloudflare DNS')
+    if (mode === 'cf-origin') return t('Cloudflare Origin CA')
     return t('手动证书')
   }
 
@@ -182,9 +183,11 @@ export function CertsPage({
       ? t('IP 证书')
       : settings.cert_mode === 'dns'
         ? t('Cloudflare DNS（DNS-01）')
-        : settings.cert_mode === 'manual'
-          ? t('手动证书')
-          : t('端口模式（HTTP-01）')
+        : settings.cert_mode === 'cf-origin'
+          ? t('Cloudflare Origin CA（15 年）')
+          : settings.cert_mode === 'manual'
+            ? t('手动证书')
+            : t('端口模式（HTTP-01）')
 
   const domainDisplay = currentTarget
     ? `https://${currentTarget.includes(':') && !currentTarget.startsWith('[') ? `[${currentTarget}]` : currentTarget}`
@@ -200,12 +203,13 @@ export function CertsPage({
     ? MODES.filter(mode => supportsHost(mode, hostTarget, targetIsIP))
     : MODES
   const selectedMode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0]
+  const usesCFToken = selectedMode === 'dns' || selectedMode === 'cf-origin'
   const needsAddress = !supportsHost(selectedMode, currentTarget, currentHostIsIP)
   const changingHost = rawDomain !== '' || needsAddress
   const pendingBlocksChange = state.pending_count > 0
-  const isTokenOnlyUpdate = !changingHost && settings.cert_mode === 'dns' && selectedMode === 'dns' &&
+  const isTokenOnlyUpdate = !changingHost && usesCFToken && selectedMode === settings.cert_mode &&
     cfTokenDirty && cfToken.trim() !== ''
-  const requiresToken = selectedMode === 'dns' && !settings.has_cf_token && !cfToken.trim()
+  const requiresToken = usesCFToken && !settings.has_cf_token && !cfToken.trim()
   const canSubmit = !taskRunning && !busy && !requiresToken && (changingHost
     ? !!hostTarget && !sameHost && !pendingBlocksChange
     : isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual')
@@ -227,13 +231,13 @@ export function CertsPage({
             {
               mode: selectedMode,
               domain: hostTarget,
-              cf_token: selectedMode === 'dns' ? cfToken.trim() : '',
+              cf_token: usesCFToken ? cfToken.trim() : '',
             },
             csrf
           )
         : await postApi(
             '/api/cert/mode',
-            { mode: selectedMode, cf_token: selectedMode === 'dns' ? cfToken.trim() : '' },
+            { mode: selectedMode, cf_token: usesCFToken ? cfToken.trim() : '' },
             csrf
           )
       if (res.ok && res.running) {
@@ -454,14 +458,14 @@ export function CertsPage({
             )}
           </div>
 
-          {selectedMode === 'dns' && (
+          {usesCFToken && (
             <div className="space-y-1.5">
               <label
                 htmlFor="cert-cf-token"
                 className="block text-xs font-medium"
                 style={{ color: 'var(--sg-text-secondary)' }}
               >
-                {t('Cloudflare API Token')}
+                {selectedMode === 'cf-origin' ? t('Cloudflare Origin CA Key / API Token') : t('Cloudflare API Token')}
               </label>
               <div dir="ltr">
                 <SgInput
@@ -476,7 +480,9 @@ export function CertsPage({
                   placeholder={
                     settings.has_cf_token
                       ? t('留空复用已保存的 Token')
-                      : t('输入具有 Zone DNS Edit 权限的 API Token')
+                      : selectedMode === 'cf-origin'
+                        ? t('输入 v1.0-... Origin CA Key 或 API Token')
+                        : t('输入具有 Zone DNS Edit 权限的 API Token')
                   }
                   className="w-full"
                   inputClassName="font-mono"
@@ -492,9 +498,9 @@ export function CertsPage({
                   }
                 />
               </div>
-              {settings.cert_mode === 'dns' && !changingHost && (
+              {(settings.cert_mode === 'dns' || settings.cert_mode === 'cf-origin') && selectedMode === settings.cert_mode && !changingHost && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                  {t('仅修改 Cloudflare API Token 不会重新签发证书，仅更新后续自动续期所用凭证。')}
+                  {t('仅修改 Cloudflare 凭证不会重新签发证书，仅更新后续自动续期所用凭证。')}
                 </p>
               )}
             </div>
@@ -527,7 +533,7 @@ export function CertsPage({
             >
               {busy || taskRunning ? t('处理中…')
                 : changingHost ? t('核对换址信息')
-                : isTokenOnlyUpdate ? t('更新 Cloudflare API Token')
+                : isTokenOnlyUpdate ? t('更新 Cloudflare 凭证')
                 : selectedMode === 'manual'
                   ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
                   : t('切换模式并签发证书')}
@@ -543,7 +549,9 @@ export function CertsPage({
                 ? 'cert-ip-guide-card'
                 : selectedMode === 'port'
                   ? 'cert-port-guide-card'
-                  : 'cf-token-guide-card'
+                  : selectedMode === 'cf-origin'
+                    ? 'cert-cf-origin-guide-card'
+                    : 'cf-token-guide-card'
           }
           className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 lg:min-h-[235px]"
         >
@@ -554,7 +562,9 @@ export function CertsPage({
                 ? t('IP 证书需要准备什么')
                 : selectedMode === 'port'
                   ? t('端口模式需要准备什么')
-                  : t('如何获取 Cloudflare API Token')}
+                  : selectedMode === 'cf-origin'
+                    ? t('如何使用 Cloudflare Origin CA 证书')
+                    : t('如何获取 Cloudflare API Token')}
           </h3>
 
           {selectedMode === 'manual' && (
@@ -615,6 +625,38 @@ export function CertsPage({
                 }}
               >
                 {t('无需开放 80 端口；面板与订阅使用非标端口，DNS 记录仍需设为灰云（DNS only）。')}
+              </div>
+            </>
+          )}
+
+          {selectedMode === 'cf-origin' && (
+            <>
+              <ol className="sg-cert-steps">
+                <li>
+                  {t('打开 Cloudflare Dashboard → My Profile →')}{' '}
+                  <a
+                    href="https://dash.cloudflare.com/profile/api-tokens"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 font-mono break-all"
+                    style={{ color: 'var(--sg-accent)' }}
+                  >
+                    API Tokens
+                  </a>
+                  {t('，复制 Origin CA Key（以 v1.0- 开头）或创建具备 Origin CA 权限的 API Token。')}
+                </li>
+                <li>{t('确保域名 {domain} 已托管在 Cloudflare 并开启代理（橙云）以启用 Full (Strict) TLS。', { domain: domainGuideTarget })}</li>
+                <li>{t('sing-box 将自动签发 15 年期 ECC 源站证书并自动维护，无需开放 80 端口。')}</li>
+              </ol>
+              <div
+                className="rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"
+                style={{
+                  background: 'var(--sg-warn-bg)',
+                  borderColor: 'var(--sg-warn-border)',
+                  color: 'var(--sg-warn)',
+                }}
+              >
+                {t('Origin CA 证书仅受 Cloudflare 边缘节点信任，适合 CDN 中转场景；直连客户端请使用端口模式或 Cloudflare DNS 模式。')}
               </div>
             </>
           )}

@@ -1,4 +1,4 @@
-export type CertMode = 'ip' | 'port' | 'dns' | 'manual'
+export type CertMode = 'ip' | 'port' | 'dns' | 'cf-origin' | 'manual'
 export type ProtocolKind =
   | 'hysteria2'
   | 'tuic'
@@ -23,6 +23,7 @@ export interface PublicSettings {
   has_cf_token?: boolean
   auto_update?: boolean
   mcp_enabled?: boolean
+  remote_control_enabled?: boolean
   node_name?: string
   node_name_set?: boolean
   custom_server_enabled?: boolean
@@ -94,6 +95,8 @@ export interface InboundView {
   kind_label: string
   port: number
   congestion_control?: string
+  bbr_profile?: string
+  masquerade?: string
   username?: string
   password?: string
   uuid?: string
@@ -105,6 +108,7 @@ export interface InboundView {
   obfs?: string
   obfs_password?: string
   client_fingerprint?: string
+  clash_compatible: boolean
   listening: boolean
   pending_reload: boolean
   pending_delete: boolean
@@ -149,12 +153,15 @@ export interface ClientState {
   panel_url: string
   sub_url: string
   sub_import_url?: string
+  clash_sub_url?: string
+  clash_import_url?: string
   settings: PublicSettings
   status: StatusView
   cert: CertInfo
   cert_failure?: CertFailure | null
   host_info: HostInfo
   inbounds: InboundView[]
+  imported_nodes?: ClusterImportedNode[]
   all_outbounds_json: string
   pending_count: number
   pending_items: PendingItem[]
@@ -200,6 +207,7 @@ export interface SessionResponse {
 
 export interface ClusterNodeSummary {
   incompatible?: boolean
+  clash_compatible?: boolean
   name: string
   protocol: string
   status: 'listening' | 'not-listening' | 'unknown'
@@ -212,6 +220,7 @@ export interface ClusterImportedNode {
   node_name: string
   tag: string
   protocol: string
+  clash_compatible?: boolean
   share_uri?: string
 }
 
@@ -243,6 +252,7 @@ export interface ClusterView {
 
 export interface ApiResult {
   mcp_token?: string
+  remote_control_token?: string
   cluster?: ClusterView
   port_changes?: string[]
   invitation?: string

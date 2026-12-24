@@ -141,6 +141,7 @@ func (s *Server) commitAppliedStateWith(st config.State, clientRaw []byte, rollb
 		return rollback(err)
 	}
 	s.saveClientCopy(clientRaw)
+	s.saveClashCopy(st)
 	return nil
 }
 

@@ -230,6 +230,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/cluster/deploy-task", s.requireAuth(false, s.handleClusterDeployTask))
 	s.mux.HandleFunc("POST /api/peer/{action}", s.handlePeer)
 	s.mux.HandleFunc("POST /api/custom", s.requireAuth(true, s.handleCustom))
+	s.mux.HandleFunc("GET /api/custom/schema", s.requireAuth(false, s.handleCustomSchema))
 	s.mux.HandleFunc("GET /config/server.json", s.requireAuth(false, s.handleServerConfig))
 	s.mux.HandleFunc("POST /api/logout", s.requireAuth(true, s.handleLogout))
 	s.mux.HandleFunc("POST /api/convert", s.requireAuth(true, s.handleExits))
@@ -237,6 +238,7 @@ func (s *Server) registerRoutes() {
 		s.mux.HandleFunc(path, s.requireManaged(s.handleExits))
 	}
 	s.mux.HandleFunc("POST /api/inbounds", s.requireManaged(s.handleAddInbound))
+	s.mux.HandleFunc("POST /api/inbounds/refresh", s.requireAuth(true, s.handleRefreshInbounds))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/edit", s.requireManaged(s.handleEditInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/delete", s.requireManaged(s.handleDeleteInbound))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/reset", s.requireManaged(s.handleResetInbound))
@@ -255,6 +257,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/backup/restore", s.requireAuth(true, s.handleBackupRestore))
 	s.mux.HandleFunc("POST /api/mcp/reset-token", s.requireAuth(true, s.handleMCPResetToken))
 	s.mux.HandleFunc("POST /mcp", s.handleMCP)
+	s.mux.HandleFunc("POST /api/remote-control/reset-token", s.requireAuth(true, s.handleRemoteControlResetToken))
 	s.mux.HandleFunc("POST /api/check-update", s.requireAuth(true, s.handleCheckUpdate))
 	s.mux.HandleFunc("POST /api/upgrade", s.requireAuth(true, s.handleUpgrade))
 	s.mux.HandleFunc("GET /api/upgrade-status", s.requireAuth(false, s.handleUpgradeStatus))
@@ -267,7 +270,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /dashboard/", s.requireAuth(false, s.handleDashboardProxy))
 	s.mux.HandleFunc("GET /dashboard-launch", s.requireAuth(false, s.handleDashboardLaunch))
 	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		s.mux.HandleFunc(m+" /singbox-api/", s.requireAuth(false, s.handleSingBoxAPIProxy))
+		s.mux.HandleFunc(m+" /singbox-api/", s.handleSingBoxAPIGateway)
 	}
 	s.mux.HandleFunc("GET /", s.handleStaticOrSPA)
 }

@@ -61,6 +61,10 @@ func CloneInbounds(src []Inbound) []Inbound {
 		if len(inb.PaddingScheme) > 0 {
 			cp.PaddingScheme = append([]string(nil), inb.PaddingScheme...)
 		}
+		if inb.ClashCompatible != nil {
+			v := *inb.ClashCompatible
+			cp.ClashCompatible = &v
+		}
 		out[i] = cp
 	}
 	return out
@@ -189,6 +193,8 @@ func InboundEqual(a, b Inbound) bool {
 		a.CongestionControl == b.CongestionControl &&
 		a.Obfs == b.Obfs &&
 		a.ObfsPassword == b.ObfsPassword &&
+		a.BBRProfile == b.BBRProfile &&
+		a.Masquerade == b.Masquerade &&
 		a.ClientFingerprint == b.ClientFingerprint &&
 		reflect.DeepEqual(a.PaddingScheme, b.PaddingScheme)
 }

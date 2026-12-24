@@ -4,10 +4,11 @@ package config
 type CertMode string
 
 const (
-	CertModeIP     CertMode = "ip"
-	CertModePort   CertMode = "port"
-	CertModeDNS    CertMode = "dns"
-	CertModeManual CertMode = "manual"
+	CertModeIP       CertMode = "ip"
+	CertModePort     CertMode = "port"
+	CertModeDNS      CertMode = "dns"
+	CertModeCFOrigin CertMode = "cf-origin"
+	CertModeManual   CertMode = "manual"
 )
 
 // TLSEnv controls which ACME CA endpoint sing-box contacts.
@@ -55,6 +56,9 @@ type Settings struct {
 	// MCP JSON-RPC API (v0.15, off by default).
 	MCPEnabled bool   `json:"mcp_enabled,omitempty"`
 	MCPToken   string `json:"mcp_token,omitempty"`
+	// Official sing-box graphical client Remote Control over /singbox-api (v0.39, off by default).
+	RemoteControlEnabled bool   `json:"remote_control_enabled,omitempty"`
+	RemoteControlToken   string `json:"remote_control_token,omitempty"`
 	// NodeName is the friendly name shown to other panels in a cluster.
 	NodeName string `json:"node_name,omitempty"`
 	// CustomServerEnabled gates the advanced custom server editor (off by default).
@@ -79,8 +83,11 @@ type Inbound struct {
 	CongestionControl string       `json:"congestion_control,omitempty"`
 	Obfs              string       `json:"obfs,omitempty"`
 	ObfsPassword      string       `json:"obfs_password,omitempty"`
+	BBRProfile        string       `json:"bbr_profile,omitempty"`
+	Masquerade        string       `json:"masquerade,omitempty"`
 	PaddingScheme     []string     `json:"padding_scheme,omitempty"`
 	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
+	ClashCompatible   *bool        `json:"clash_compatible,omitempty"`
 }
 
 // ClusterInbound describes this machine's shared AnyTLS cluster relay inbound (stored in cluster.json).
@@ -109,13 +116,14 @@ type ClusterCompile struct {
 
 // ImportedNode stores a cluster member's live node imported into this server's client subscription.
 type ImportedNode struct {
-	NodeKey   string           `json:"node_key,omitempty"`
-	Origin    string           `json:"origin"`
-	NodeName  string           `json:"node_name"`
-	Tag       string           `json:"tag"`
-	Protocol  ProtocolKind     `json:"protocol"`
-	ShareURI  string           `json:"share_uri,omitempty"`
-	Outbounds []map[string]any `json:"outbounds"`
+	NodeKey         string           `json:"node_key,omitempty"`
+	Origin          string           `json:"origin"`
+	NodeName        string           `json:"node_name"`
+	Tag             string           `json:"tag"`
+	Protocol        ProtocolKind     `json:"protocol"`
+	ShareURI        string           `json:"share_uri,omitempty"`
+	Outbounds       []map[string]any `json:"outbounds"`
+	ClashCompatible *bool            `json:"clash_compatible,omitempty"`
 }
 
 // State is the authoritative state stored in state.json.

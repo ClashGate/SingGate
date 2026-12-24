@@ -26,6 +26,7 @@ func ValidChannel(channel string) bool { return channel == "stable" || channel =
 var (
 	panelTestTag = regexp.MustCompile(`^v[0-9]+\.[0-9]{2}$`)
 	coreTestTag  = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$`)
+	coreAnyTag   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$`)
 )
 
 func compareRelease(a, b string) int {
@@ -49,6 +50,17 @@ func compareRelease(a, b string) int {
 }
 
 func FetchChannelRelease(slug, channel string) (Release, error) {
+	if slug == CoreRepo {
+		// Both main (stable) and test channels use the newest sing-box core
+		// release (including preview prereleases) so one core baseline is maintained.
+		var list []githubRelease
+		if err := getReleases(slug, "?per_page=30", &list); err == nil {
+			if rel, err := selectLatestCoreRelease(list); err == nil {
+				return rel, nil
+			}
+		}
+		return FetchLatestRelease(slug)
+	}
 	if channel == "stable" {
 		return FetchLatestRelease(slug)
 	}
@@ -60,6 +72,22 @@ func FetchChannelRelease(slug, channel string) (Release, error) {
 		return Release{}, err
 	}
 	return selectTestRelease(slug, list)
+}
+
+func selectLatestCoreRelease(list []githubRelease) (Release, error) {
+	var best githubRelease
+	for _, r := range list {
+		if r.Draft || !coreAnyTag.MatchString(r.TagName) {
+			continue
+		}
+		if best.TagName == "" || compareRelease(r.TagName, best.TagName) > 0 {
+			best = r
+		}
+	}
+	if best.TagName == "" {
+		return Release{}, fmt.Errorf("%s: no published release", CoreRepo)
+	}
+	return best.release(CoreRepo)
 }
 
 func selectTestRelease(slug string, list []githubRelease) (Release, error) {

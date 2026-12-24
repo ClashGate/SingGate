@@ -47,21 +47,23 @@ func upgradeToken(sender, receiver string) string {
 }
 
 type nodeSummary struct {
-	Key          string              `json:"key,omitempty"`
-	Incompatible bool                `json:"incompatible,omitempty"`
-	Name         string              `json:"name"`
-	Protocol     config.ProtocolKind `json:"protocol"`
-	Status       string              `json:"status"`
-	ShareURI     string              `json:"share_uri,omitempty"`
-	Outbounds    []map[string]any    `json:"outbounds,omitempty"`
+	Key             string              `json:"key,omitempty"`
+	Incompatible    bool                `json:"incompatible,omitempty"`
+	Name            string              `json:"name"`
+	Protocol        config.ProtocolKind `json:"protocol"`
+	Status          string              `json:"status"`
+	ShareURI        string              `json:"share_uri,omitempty"`
+	Outbounds       []map[string]any    `json:"outbounds,omitempty"`
+	ClashCompatible bool                `json:"clash_compatible"`
 }
 
 type importedNodeView struct {
-	Origin   string              `json:"origin"`
-	NodeName string              `json:"node_name"`
-	Tag      string              `json:"tag"`
-	Protocol config.ProtocolKind `json:"protocol"`
-	ShareURI string              `json:"share_uri,omitempty"`
+	Origin          string              `json:"origin"`
+	NodeName        string              `json:"node_name"`
+	Tag             string              `json:"tag"`
+	Protocol        config.ProtocolKind `json:"protocol"`
+	ShareURI        string              `json:"share_uri,omitempty"`
+	ClashCompatible bool                `json:"clash_compatible"`
 }
 
 func (n nodeSummary) valid() bool {
@@ -126,12 +128,13 @@ func (s *Server) localInventory(token string) (peerMessage, error) {
 	list := make([]nodeSummary, 0, len(st.Live))
 	for _, node := range st.Live {
 		summary := nodeSummary{
-			Key:       node.ID,
-			Name:      node.Name,
-			Protocol:  node.Kind,
-			Status:    "unknown",
-			ShareURI:  config.BuildShareURI(node, st.Settings),
-			Outbounds: config.BuildClientOutbounds(node, st.Settings),
+			Key:             node.ID,
+			Name:            node.Name,
+			Protocol:        node.Kind,
+			Status:          "unknown",
+			ShareURI:        config.BuildShareURI(node, st.Settings),
+			Outbounds:       config.BuildClientOutbounds(node, st.Settings),
+			ClashCompatible: config.InboundClashCompatible(node),
 		}
 		if status.Active == "active" && status.ListeningPorts[node.Port] {
 			summary.Status = "listening"
@@ -219,7 +222,12 @@ func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord, add
 	if reply.Nodes == nil {
 		return peerMessage{}, errIncompatible
 	}
-	if err := s.reconcileImportedNodes(target, *reply.Nodes, add); err != nil {
+	list := *reply.Nodes
+	for i := range list {
+		list[i].ClashCompatible = config.EvaluateOutboundsClashCompat(list[i].Protocol, list[i].Outbounds)
+	}
+	reply.Nodes = &list
+	if err := s.reconcileImportedNodes(target, list, add); err != nil {
 		return peerMessage{}, err
 	}
 	return reply, nil
@@ -289,6 +297,11 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 				entry.ShareURI, entry.Outbounds = node.ShareURI, node.Outbounds
 				changed = true
 			}
+			compat := config.EvaluateImportedClashCompat(entry)
+			if entry.ClashCompatible == nil || *entry.ClashCompatible != compat {
+				entry.ClashCompatible = config.BoolPtr(compat)
+				changed = true
+			}
 		}
 		kept = append(kept, entry)
 	}
@@ -314,7 +327,17 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 		if used[tag] || used[tag+"-1"] {
 			tag += "-" + digestKey(target.Origin + "\n" + add)[:10]
 		}
-		kept = append(kept, config.ImportedNode{Origin: target.Origin, NodeKey: n.Key, NodeName: add, Tag: tag, Protocol: n.Protocol, ShareURI: n.ShareURI, Outbounds: n.Outbounds})
+		imp := config.ImportedNode{
+			Origin:    target.Origin,
+			NodeKey:   n.Key,
+			NodeName:  add,
+			Tag:       tag,
+			Protocol:  n.Protocol,
+			ShareURI:  n.ShareURI,
+			Outbounds: n.Outbounds,
+		}
+		imp.ClashCompatible = config.BoolPtr(config.EvaluateImportedClashCompat(imp))
+		kept = append(kept, imp)
 		changed = true
 	}
 	if !changed {
@@ -390,11 +413,12 @@ func (s *Server) importedViews() []importedNodeView {
 	out := make([]importedNodeView, 0, len(st.ImportedNodes))
 	for _, n := range st.ImportedNodes {
 		out = append(out, importedNodeView{
-			Origin:   n.Origin,
-			NodeName: n.NodeName,
-			Tag:      n.Tag,
-			Protocol: n.Protocol,
-			ShareURI: n.ShareURI,
+			Origin:          n.Origin,
+			NodeName:        n.NodeName,
+			Tag:             n.Tag,
+			Protocol:        n.Protocol,
+			ShareURI:        n.ShareURI,
+			ClashCompatible: config.ImportedClashCompatible(n),
 		})
 	}
 	return out
@@ -438,6 +462,7 @@ func (s *Server) saveImports(st config.State, validate bool) error {
 		return err
 	}
 	s.saveClientCopy(raw)
+	s.saveClashCopy(st)
 	return nil
 }
 
