@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.45',
+    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）从设置页移至「集群」页，让设置页更精简、多机互联功能集中统一管理。',
+    en: 'Moved Tailscale networking (Exit Node, Tailscale SSH, and self-hosted DERP relay) from Settings to the Cluster page to keep Settings uncluttered and group multi-host mesh controls together.',
+  },
+  {
     v: '0.44',
     zh: '统一正式版与测试版同版本号发包流程（测试版使用 -test / -test.N 预发布标签，稳定后同步至 main 发同版本号正式包）；添加/编辑节点弹窗默认展开「连接与协议参数」，并为 Cloudflared 的 Cloudflare Tunnel Token 增加获取指引按钮。',
     en: 'Aligned stable and test releases to share base version numbers (-test / -test.N prerelease tags on test, promoted unchanged to main as vX.YY); expanded “Connection & protocol options” by default in the node modal and added an inline guide button for obtaining a Cloudflare Tunnel token.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.34',
     zh: '换上旋转唱片标志，重做桌面液态玻璃主题，通知移至右上角。开启 MCP 或重置密钥时，可在弹窗中分别复制地址和密钥。服务端分流按优先级展示规则。',
     en: 'A spinning record logo, refreshed desktop Glass theme and top-right notifications. Copy the MCP address and key separately when enabling MCP or resetting the key. Server routing rules appear in priority order.',
-  },
-  {
-    v: '0.33',
-    zh: '服务端分流精简为六组默认规则，支持导入远程 SRS 并从本地加载。优化待生效明细与滚动条。正式版和测试版共用递增版号。',
-    en: 'Six default server routing groups, local copies of external SRS files, refined pending changes and scrollbars, and one version sequence for both channels.',
   },
 ]
 

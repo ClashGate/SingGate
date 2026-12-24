@@ -6,9 +6,14 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.44 on main and test (2026-12-24)
+## 0. Source 0.45 on test (`main` stays at 0.44) (2026-12-24)
 
-Both `main` and `test` advance together to **v0.44** (intentionally skipping `0.43` to unify both branches cleanly onto the new ClashGate-style release channel workflow). What ships in **v0.44**:
+Following the new ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** advances to **v0.45** (ready for `v0.45-test.1` prerelease) while **`main`** remains on **v0.44** (`d0ae6c0`) until `0.45` is verified stable and promoted unchanged to `main`. What ships in **v0.45** on `test`:
+- **Moved Tailscale networking to the Cluster page (`web/src/pages/ClusterPage.tsx`, `web/src/pages/SettingsPage.tsx`):** Relocated the **「Tailscale 组网」** card and configuration modal (Exit Node / Tailscale SSH / subnet routes / self-hosted DERP relay) from Settings to the bottom of the Cluster page so Settings stays uncluttered and all multi-host mesh/interconnect controls live together.
+
+### Historical 0.44 on main and test (2026-12-24)
+
+Both `main` and `test` advanced together to **v0.44** (`d0ae6c0`, intentionally skipping `0.43` to unify both branches cleanly onto the new ClashGate-style release channel workflow). What shipped in **v0.44**:
 - **ClashGate-style same-version `test` → `main` release workflow (Decision 60):** `internal/update/channel.go`, `internal/update/update.go`, `scripts/package.sh`, `install.sh`, `web/src/pages/AboutPage.tsx`, and `.github/workflows/release.yml` now support `vX.YY-test` / `vX.YY-test.N` prereleases on `test` (visible only to test-channel panels) and promoting the exact same unchanged source to `main` as `vX.YY` `Latest`.
 - **Node modal UX polish (`web/src/components/AddNodeModal.tsx`, `web/src/lib/i18n.ts`):**
   - **「连接与协议参数」** is now expanded by default in both Add and Edit node modals (still collapsible via summary).
@@ -531,12 +536,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.41 | Published v0.41 test prerelease metadata build based on v0.40 source | 1179426 |
 | 0.42 | Batch 2 sing-box 1.14/1.15 protocols (`masque`, `http` H2/H3 + CONNECT-UDP, `ikev2`, `sstp`, `wireguard`, `openvpn`, `cloudflared`) & Tailscale (`Exit Node` / `SSH` / self-hosted `DERP`), plus sing-box per-node traffic fix, refined Certs switching, Outbounds naming, 16-char MCP/RC keys + centered copy buttons, coupled core upgrades, and trimmed subscription card copy | `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `internal/panel/tailscale.go`, `web/src/components/AddNodeModal.tsx`, `web/src/pages/SettingsPage.tsx`, `CertsPage.tsx`, `ExitsPage.tsx`, `HomePage.tsx` |
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
+| 0.45 | Move Tailscale networking (`Exit Node` / `SSH` / self-hosted `DERP`) card and modal from Settings to the Cluster page | `web/src/pages/ClusterPage.tsx`, `web/src/pages/SettingsPage.tsx` |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.45 (test source) | Moved Tailscale networking (Exit Node / Tailscale SSH / subnet routes / self-hosted DERP) card and modal from Settings to the Cluster page so Settings stays compact and multi-host interconnect controls live together. |
 | 0.44 (main & test source) | Unified `main` and `test` onto ClashGate-style same-version releases (`vX.YY-test` / `vX.YY-test.N` prereleases on `test` visible only to test channel, promoted unchanged to `main` as `vX.YY` Latest; `0.43` skipped); expanded「连接与协议参数」by default in Add/Edit Node modal; added a「如何获取 Token？」toggle button with step-by-step Cloudflare Zero Trust instructions beside Cloudflare Tunnel Token. |
 | 0.42 (main & test source) | Added 7 sing-box 1.14/1.15 server protocols (MASQUE HTTP/3 VPN, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2 single-port NAT-T, SSTP, WireGuard server with auto X25519 keys + PSK, OpenVPN server TLS mode with auto pinned P-256 cert, Cloudflared portless tunnel inbound) with client `endpoints` splitting in `singbox.json` and Clash support for `http`/`wireguard`; added Tailscale networking (`POST /api/tailscale`, Exit Node, Tailscale SSH, subnet routes, and self-hosted DERP/STUN service) in Settings; carried all `b02779a` fixes (per-node traffic `metadata.type` parsing + 2s poll, Certs `切换模式域名` / `校验切换信息` universal confirm + auto public IP, Server Outbounds `出站节点` + auto/optional names, 16-char MCP/RC keys with centered copy buttons, coupled panel/core upgrades, and trimmed Home subscription card copy). |
 | 0.41 (test prerelease) | Published GitHub Pre-release `v0.41` (`1179426`) metadata build from v0.40 source. |

@@ -4,7 +4,48 @@ import { useEffect, useState } from 'react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgLinkButton, SgSelect, SgTabs } from '../components/AdaptiveControls'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
+import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
+import { useLiquidTheme } from '@/lib/theme-context'
+
+function TailscaleSwitch({
+  checked,
+  label,
+  disabled = false,
+  onChange,
+}: {
+  checked: boolean
+  label: string
+  disabled?: boolean
+  onChange: (next: boolean) => void
+}) {
+  const liquid = useLiquidTheme()
+  return liquid ? (
+    <div className="sg-settings-switch inline-flex shrink-0" title={label}>
+      <GlassSwitch
+        checked={checked}
+        onChange={onChange}
+        label={label}
+        size="md"
+        color="#0868ec"
+        disabled={disabled}
+      />
+    </div>
+  ) : (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`sg-switch shrink-0 ${checked ? 'is-on' : ''}`}
+    >
+      <span />
+    </button>
+  )
+}
 
 type Action =
   | 'grant-inventory'
@@ -65,6 +106,69 @@ export function ClusterPage({
   const [nameTouched, setNameTouched] = useState(false)
   const [nodeNameInput, setNodeNameInput] = useState(savedNodeName)
   const [nameBusy, setNameBusy] = useState(false)
+  const tsCfg = state.settings.tailscale
+  const [tsOpen, setTsOpen] = useState(false)
+  const [tsBusy, setTsBusy] = useState(false)
+  const [tsEnabled, setTsEnabled] = useState(false)
+  const [tsAuthKey, setTsAuthKey] = useState('')
+  const [tsControlURL, setTsControlURL] = useState('')
+  const [tsHostname, setTsHostname] = useState('')
+  const [tsExitNode, setTsExitNode] = useState(true)
+  const [tsRoutes, setTsRoutes] = useState('')
+  const [tsSSH, setTsSSH] = useState(false)
+  const [tsDERPEnabled, setTsDERPEnabled] = useState(false)
+  const [tsDERPPort, setTsDERPPort] = useState('')
+  const [tsDERPSTUN, setTsDERPSTUN] = useState('3478')
+
+  function openTailscaleModal() {
+    setTsEnabled(!!tsCfg?.enabled)
+    setTsAuthKey('')
+    setTsControlURL(tsCfg?.control_url ?? '')
+    setTsHostname(tsCfg?.hostname ?? '')
+    setTsExitNode(tsCfg ? !!tsCfg.advertise_exit_node : true)
+    setTsRoutes((tsCfg?.advertise_routes ?? []).join(', '))
+    setTsSSH(!!tsCfg?.ssh_server)
+    setTsDERPEnabled(!!tsCfg?.derp_enabled)
+    setTsDERPPort(tsCfg?.derp_port ? String(tsCfg.derp_port) : '')
+    setTsDERPSTUN(tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 0) : '3478')
+    setTsOpen(true)
+  }
+
+  async function saveTailscale() {
+    if (tsBusy) return
+    setTsBusy(true)
+    try {
+      const payload: Record<string, unknown> = {
+        enabled: tsEnabled,
+        control_url: tsControlURL.trim(),
+        hostname: tsHostname.trim(),
+        advertise_exit_node: tsExitNode,
+        advertise_routes: tsRoutes
+          .split(/[\s,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        ssh_server: tsSSH,
+        derp_enabled: tsDERPEnabled,
+        derp_port: tsDERPPort.trim() ? Number(tsDERPPort.trim()) || 0 : 0,
+        derp_stun_port: tsDERPSTUN.trim() ? Number(tsDERPSTUN.trim()) || 0 : 0,
+      }
+      if (tsAuthKey.trim() !== '') {
+        payload.auth_key = tsAuthKey.trim()
+      }
+      const res = await postApi('/api/tailscale', payload, csrf, 45000)
+      if (res.state) ingest(res.state)
+      if (!res.ok) {
+        onNotify(res.code ? tCode(res.code) : t('操作失败'), false)
+        return
+      }
+      setTsOpen(false)
+      onNotify(t('Tailscale 配置已生效'), true)
+    } catch {
+      onNotify(t('操作失败'), false)
+    } finally {
+      setTsBusy(false)
+    }
+  }
 
   useEffect(() => {
     setNodeNameInput(savedNodeName)
@@ -294,6 +398,7 @@ export function ClusterPage({
   const waitingCount = members.filter(member => member.status === 'paired').length + (view?.pending_mesh ?? 0)
 
   return (
+    <>
     <fieldset disabled={busy} className="space-y-4 min-w-0">
       {notice && (
         <div
@@ -1004,6 +1109,212 @@ export function ClusterPage({
           </form>
         </Panel>
       </div>
+
+      <Panel id="cluster-tailscale-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
+              {t('Tailscale 组网')}
+              {tsCfg?.enabled && <span className="sg-pill is-live">{t('已启用')}</span>}
+              {tsCfg?.derp_enabled && <span className="sg-pill">DERP</span>}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+              {t('配置 Exit Node 出口节点、Tailscale SSH 与自建 DERP 中继')}
+            </p>
+          </div>
+          <SgButton
+            tone="secondary"
+            size="sm"
+            disabled={tsBusy || state.custom_active}
+            onClick={openTailscaleModal}
+            className="shrink-0"
+          >
+            {t('配置')}
+          </SgButton>
+        </div>
+      </Panel>
     </fieldset>
+
+    <Modal
+      open={tsOpen}
+      title={t('Tailscale 组网配置')}
+      maxWidth="max-w-xl"
+      closeLabel={t('关闭')}
+      onClose={() => {
+        if (!tsBusy) setTsOpen(false)
+      }}
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold">{t('启用 Tailscale 节点')}</div>
+            <p className="text-xs text-[var(--sg-text-secondary)]">{t('由 sing-box 内置运行，可作为 Exit Node 或启用 Tailscale SSH')}</p>
+          </div>
+          <TailscaleSwitch checked={tsEnabled} label={t('启用 Tailscale 节点')} onChange={setTsEnabled} />
+        </div>
+
+        {tsEnabled && (
+          <div className="space-y-3 pt-1">
+            <div>
+              <label htmlFor="ts-auth-key" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                {t('Tailscale Auth Key')}
+              </label>
+              <SgInput
+                id="ts-auth-key"
+                dir="ltr"
+                type="text"
+                value={tsAuthKey}
+                onChange={(e) => setTsAuthKey(e.target.value)}
+                placeholder={tsCfg?.has_auth_key ? t('已保存（留空保持不变）') : 'tskey-auth-...'}
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full"
+                inputClassName="font-mono"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ts-hostname" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('节点主机名（可选）')}
+                </label>
+                <SgInput
+                  id="ts-hostname"
+                  dir="ltr"
+                  type="text"
+                  value={tsHostname}
+                  onChange={(e) => setTsHostname(e.target.value)}
+                  placeholder={t('留空使用默认主机名')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label htmlFor="ts-control-url" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('控制服务器地址（可选）')}
+                </label>
+                <SgInput
+                  id="ts-control-url"
+                  dir="ltr"
+                  type="text"
+                  value={tsControlURL}
+                  onChange={(e) => setTsControlURL(e.target.value)}
+                  placeholder={t('留空使用官方 Tailscale（支持 Headscale）')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full"
+                  inputClassName="font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[var(--sg-border)] text-sm cursor-pointer">
+                <span className="font-medium">{t('出口节点（Exit Node）')}</span>
+                <input
+                  type="checkbox"
+                  checked={tsExitNode}
+                  onChange={(e) => setTsExitNode(e.target.checked)}
+                  className="accent-[var(--sg-accent)]"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[var(--sg-border)] text-sm cursor-pointer">
+                <span className="font-medium">{t('Tailscale SSH')}</span>
+                <input
+                  type="checkbox"
+                  checked={tsSSH}
+                  onChange={(e) => setTsSSH(e.target.checked)}
+                  className="accent-[var(--sg-accent)]"
+                />
+              </label>
+            </div>
+
+            <div>
+              <label htmlFor="ts-routes" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                {t('广播子网路由（可选）')}
+              </label>
+              <SgInput
+                id="ts-routes"
+                dir="ltr"
+                type="text"
+                value={tsRoutes}
+                onChange={(e) => setTsRoutes(e.target.value)}
+                placeholder="10.0.0.0/24, 192.168.1.0/24"
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full"
+                inputClassName="font-mono"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="border-t border-[var(--sg-border)] pt-4 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold">{t('自建 DERP 中继服务')}</div>
+              <p className="text-xs text-[var(--sg-text-secondary)]">{t('复用本机 HTTPS 证书，启用 Tailscale 时自动校验同网设备')}</p>
+            </div>
+            <TailscaleSwitch checked={tsDERPEnabled} label={t('自建 DERP 中继服务')} onChange={setTsDERPEnabled} />
+          </div>
+
+          {tsDERPEnabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ts-derp-port" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('DERP HTTPS 端口')}
+                </label>
+                <SgInput
+                  id="ts-derp-port"
+                  dir="ltr"
+                  type="text"
+                  value={tsDERPPort}
+                  onChange={(e) => setTsDERPPort(e.target.value)}
+                  placeholder={t('留空随机端口')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full"
+                  inputClassName="font-mono"
+                />
+              </div>
+              <div>
+                <label htmlFor="ts-stun-port" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('STUN UDP 端口')}
+                </label>
+                <SgInput
+                  id="ts-stun-port"
+                  dir="ltr"
+                  type="text"
+                  value={tsDERPSTUN}
+                  onChange={(e) => setTsDERPSTUN(e.target.value)}
+                  placeholder={t('默认 3478，填 0 关闭')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full"
+                  inputClassName="font-mono"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <SgButton tone="secondary" size="md" disabled={tsBusy} onClick={() => setTsOpen(false)}>
+            {t('取消')}
+          </SgButton>
+          <SgButton
+            tone="primary"
+            size="md"
+            disabled={tsBusy}
+            icon={tsBusy ? <Spinner size={14} /> : undefined}
+            onClick={() => void saveTailscale()}
+          >
+            {tsBusy ? t('保存中…') : t('保存并应用')}
+          </SgButton>
+        </div>
+      </div>
+    </Modal>
+    </>
   )
 }
