@@ -3,7 +3,6 @@ import { useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   Copy,
   Plus,
   RefreshCw,
@@ -21,18 +20,18 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   tCode?: (code: string, params?: Record<string, string | number>) => string
   ingest: (next: ClientState) => void
+  onNotify?: (message: string, ok: boolean) => void
   onCopy?: (text: string, key: string) => void
   copiedKey?: string
 }
 
 type Source = ClientState['sources'][number]
 
-export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props) {
+export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey }: Props) {
   const [manualRaw, setManualRaw] = useState('')
   const [remoteName, setRemoteName] = useState('')
   const [remoteUrl, setRemoteUrl] = useState('')
   const [busyKey, setBusyKey] = useState('')
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const manualFileRef = useRef<HTMLInputElement>(null)
 
@@ -49,7 +48,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
     event.preventDefault()
     if (!manualRaw.trim()) return
     setBusyKey('add-manual')
-    setMessage('')
     setError('')
     try {
       const result = await postApi('/api/outbounds', { raw: manualRaw }, state.csrf)
@@ -59,7 +57,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
       }
       ingest(result.state)
       setManualRaw('')
-      setMessage(t('已更新出站草稿'))
+      onNotify?.(t('已更新出站草稿'), true)
     } catch {
       setError(t('请求失败，请刷新页面后重试'))
     } finally {
@@ -71,7 +69,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
     event.preventDefault()
     if (!remoteUrl.trim()) return
     setBusyKey('add-remote')
-    setMessage('')
     setError('')
     try {
       const result = await postApi('/api/outbounds', { name: remoteName.trim(), url: remoteUrl.trim() }, state.csrf)
@@ -82,7 +79,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
       ingest(result.state)
       setRemoteName('')
       setRemoteUrl('')
-      setMessage(t('已更新出站草稿'))
+      onNotify?.(t('已更新出站草稿'), true)
     } catch {
       setError(t('请求失败，请刷新页面后重试'))
     } finally {
@@ -92,7 +89,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
   async function sourceAction(source: Source, action: 'refresh' | 'delete') {
     setBusyKey(`${action}-${source.id}`)
-    setMessage('')
     setError('')
     try {
       const result = await postApi(
@@ -105,7 +101,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
         return
       }
       ingest(result.state)
-      setMessage(t('已更新出站草稿'))
+      onNotify?.(t('已更新出站草稿'), true)
     } catch {
       setError(t('请求失败，请刷新页面后重试'))
     } finally {
@@ -116,7 +112,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
   async function loadFile(file: File | undefined) {
     if (!file) return
     setError('')
-    setMessage('')
     if (file.size > 524288) {
       setError(fail)
       return
@@ -211,20 +206,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
   return (
     <div className="space-y-4">
-      {message && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
-          style={{
-            background: 'var(--sg-live-bg)',
-            borderColor: 'var(--sg-live-border)',
-            color: 'var(--sg-live)',
-          }}
-        >
-          <CheckCircle2 size={15} />
-          {message}
-        </div>
-      )}
       {error && (
         <div
           role="alert"
@@ -273,7 +254,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               {t('暂无手动出站，在下方粘贴分享链接或 sing-box JSON 即可添加')}
             </div>
           ) : (
-            <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+            <div className="divide-y divide-[var(--sg-border)] border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
               {manualSources.map((source) => <SourceRow key={source.id} source={source} />)}
             </div>
           )}
@@ -362,7 +343,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               {t('暂无外部订阅源，在下方粘贴 HTTP/HTTPS 订阅链接即可导入')}
             </div>
           ) : (
-            <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+            <div className="divide-y divide-[var(--sg-border)] border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
               {remoteSources.map((source) => <SourceRow key={source.id} source={source} />)}
             </div>
           )}

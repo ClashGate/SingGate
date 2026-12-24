@@ -265,14 +265,24 @@ export function AddNodeModal({
     <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="sg-node-form space-y-4">
         {node ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3"
+            style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface-muted)' }}
+          >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-semibold text-sm text-slate-900 truncate">{node.name}</span>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border border-slate-200 bg-white text-slate-600">
+              <span className="font-semibold text-sm truncate" style={{ color: 'var(--sg-text)' }}>{node.name}</span>
+              <span
+                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                style={{
+                  borderColor: 'var(--sg-border)',
+                  background: 'var(--sg-surface)',
+                  color: 'var(--sg-text-secondary)',
+                }}
+              >
                 {node.kind_label}
               </span>
             </div>
-            <span className="text-xs tabular-nums text-slate-500">
+            <span className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
               {node.kind === 'cloudflared' ? t('Cloudflare 隧道') : `${t('端口')} ${port.trim() || node.port}`}
             </span>
           </div>

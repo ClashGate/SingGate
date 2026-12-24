@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@layer base {
+  *, ::before, ::after {
+    border-color: var(--sg-border);
+  }
+}
+
 @theme {
   --font-sans: "MiSans VF", system-ui, sans-serif;
   --font-weight-normal: 330;

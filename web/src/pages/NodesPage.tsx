@@ -111,7 +111,7 @@ export function NodesPage({
       <Panel className="sg-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('入站节点')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{t('入站节点')}</h2>
             <div className="sg-node-sum">
               <span
                 className={`sg-node-count is-live ${counts.live === 0 ? 'is-zero' : ''}`}
@@ -157,7 +157,14 @@ export function NodesPage({
         </div>
 
         {state.inbounds.length === 0 ? (
-          <div className="py-8 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 text-center text-sm text-slate-500">
+          <div
+            className="py-8 px-4 rounded-2xl border border-dashed text-center text-sm"
+            style={{
+              borderColor: 'var(--sg-border)',
+              background: 'var(--sg-surface-muted)',
+              color: 'var(--sg-text-muted)',
+            }}
+          >
             {t('暂无入站节点，点击右上角「添加节点」创建第一个代理入口。')}
           </div>
         ) : (
@@ -172,15 +179,17 @@ export function NodesPage({
                 <div
                   key={item.key}
                   className={`py-4 px-2.5 transition flex flex-wrap items-center justify-between gap-3 ${
-                    item.pending_delete ? 'bg-slate-50/70' : 'hover:bg-[var(--sg-surface-hover)]'
+                    item.pending_delete ? '' : 'hover:bg-[var(--sg-surface-hover)]'
                   }`}
+                  style={item.pending_delete ? { background: 'var(--sg-surface-muted)' } : undefined}
                 >
                   <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
                         className={`font-bold text-sm sg-wrap ${
-                          item.pending_delete ? 'text-slate-400 line-through' : 'text-slate-900'
+                          item.pending_delete ? 'line-through' : ''
                         }`}
+                        style={{ color: item.pending_delete ? 'var(--sg-text-muted)' : 'var(--sg-text)' }}
                       >
                         {item.name}
                       </span>
@@ -205,7 +214,10 @@ export function NodesPage({
                         Clash
                       </span>
                     </div>
-                    <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2 flex-wrap">
+                    <div
+                      className="text-xs tabular-nums flex items-center gap-2 flex-wrap"
+                      style={{ color: 'var(--sg-text-muted)' }}
+                    >
                       <span>
                         {item.kind === 'cloudflared' || item.port <= 0 ? (
                           t('Cloudflare 隧道')
@@ -217,7 +229,7 @@ export function NodesPage({
                       </span>
                       {!item.pending_delete && (
                         <>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span style={{ color: 'var(--sg-border-strong)' }} aria-hidden="true">·</span>
                           <span>
                             {t('流量')}{' '}
                             <bdi dir="ltr" className="font-mono">
@@ -230,7 +242,7 @@ export function NodesPage({
                   </div>
 
                   {item.pending_delete ? (
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
                       {t('点顶部「应用配置」后删除')}
                     </div>
                   ) : (
@@ -277,7 +289,7 @@ export function NodesPage({
         <Panel id="cluster-nodes-section" className="sg-card rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-              <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('集群成员节点')}</h2>
+              <h2 className="text-base font-bold tracking-tight">{t('集群成员节点')}</h2>
               {importedNodes.length > 0 && (
                 <span className="sg-pill">
                   {t('已添加 {n}', { n: importedNodes.length })}
@@ -299,6 +311,17 @@ export function NodesPage({
             <div className="py-6 text-center text-sm inline-flex items-center justify-center gap-2 w-full" style={{ color: 'var(--sg-text-muted)' }}>
               <Spinner size={14} />
               <span>{t('正在获取集群成员节点…')}</span>
+            </div>
+          ) : clusterMembers.length === 0 ? (
+            <div
+              className="py-6 px-4 rounded-2xl border border-dashed text-center text-xs"
+              style={{
+                borderColor: 'var(--sg-border)',
+                background: 'var(--sg-surface-muted)',
+                color: 'var(--sg-text-muted)',
+              }}
+            >
+              {t('暂无法获取节点')}
             </div>
           ) : (
             <div className="space-y-3">

@@ -4,6 +4,7 @@ import { AlignLeft, Download, FileUp, RotateCcw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ApiResult, ClientState } from '../lib/types'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -21,7 +22,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
   const [error, setError] = useState('')
   const [syntaxError, setSyntaxError] = useState('')
   const [reload, setReload] = useState(0)
-  const [confirm, setConfirm] = useState<'apply' | 'restore' | null>(null)
+  const [confirm, setConfirm] = useState<'apply' | 'restore' | 'reload' | null>(null)
   const dirty = !!view && text !== view.document
   const mode = dirty ? view.active : !!state.custom_active
   useEffect(() => {
@@ -177,78 +178,115 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           </p>
         )}
 
-        {confirm ? (
-          <div className="sg-callout is-warn flex flex-wrap items-center gap-3">
-            <p className="text-sm flex-1 min-w-[220px]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <SgButton
+            tone="primary"
+            size="sm"
+            disabled={!view || busy || state.pending_count > 0 || !text.trim()}
+            onClick={() => setConfirm('apply')}
+          >
+            {t('校验并应用自定义配置')}
+          </SgButton>
+          <SgButton
+            tone="secondary"
+            size="sm"
+            disabled={!view || busy || !text.trim()}
+            onClick={formatJSON}
+            icon={<AlignLeft size={13} />}
+          >
+            {t('格式化 JSON')}
+          </SgButton>
+          <SgLinkButton
+            href="/api/custom/schema"
+            download="sing-box-schema.json"
+            tone="secondary"
+            size="sm"
+            icon={<Download size={13} />}
+          >
+            {t('下载 JSON Schema')}
+          </SgLinkButton>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,.txt"
+            className="hidden"
+            onChange={(e) => void loadFile(e.target.files?.[0])}
+          />
+          <SgButton
+            tone="secondary"
+            size="sm"
+            disabled={busy || !view}
+            onClick={() => fileRef.current?.click()}
+            icon={<FileUp size={13} />}
+          >
+            {t('从本地文件载入')}
+          </SgButton>
+          <SgButton
+            tone="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              if (dirty) setConfirm('reload')
+              else setReload(n => n + 1)
+            }}
+          >
+            {t('重新载入线上配置')}
+          </SgButton>
+        </div>
+      </Panel>
+
+      <Modal
+        open={!!confirm}
+        title={
+          confirm === 'restore'
+            ? t('恢复默认服务端模板')
+            : confirm === 'reload'
+              ? t('重新载入线上配置')
+              : t('校验并应用自定义配置')
+        }
+        maxWidth="max-w-sm"
+        closeLabel={t('关闭')}
+        onClose={() => { if (!busy) setConfirm(null) }}
+      >
+        {confirm && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
               {confirm === 'restore'
                 ? t('恢复默认服务端模板会重载内核并中断现有连接。确认继续？')
-                : t('自定义配置会在确认后重载内核，现有连接将短暂中断。')}
+                : confirm === 'reload'
+                  ? t('放弃未保存的修改？')
+                  : t('自定义配置会在确认后重载内核，现有连接将短暂中断。')}
             </p>
-            <SgButton
-              tone="primary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void commit()}
-              icon={busy ? <Spinner size={13} /> : undefined}
-            >
-              {busy ? t('应用中…') : confirm === 'restore' ? t('确认恢复默认配置') : t('确认应用自定义配置')}
-            </SgButton>
-            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setConfirm(null)}>
-              {t('取消')}
-            </SgButton>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <SgButton
-              tone="primary"
-              size="sm"
-              disabled={!view || busy || state.pending_count > 0 || !text.trim()}
-              onClick={() => setConfirm('apply')}
-            >
-              {t('校验并应用自定义配置')}
-            </SgButton>
-            <SgButton
-              tone="secondary"
-              size="sm"
-              disabled={!view || busy || !text.trim()}
-              onClick={formatJSON}
-              icon={<AlignLeft size={13} />}
-            >
-              {t('格式化 JSON')}
-            </SgButton>
-            <SgLinkButton
-              href="/api/custom/schema"
-              download="sing-box-schema.json"
-              tone="secondary"
-              size="sm"
-              icon={<Download size={13} />}
-            >
-              {t('下载 JSON Schema')}
-            </SgLinkButton>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,.txt"
-              className="hidden"
-              onChange={(e) => void loadFile(e.target.files?.[0])}
-            />
-            <SgButton
-              tone="secondary"
-              size="sm"
-              disabled={busy || !view}
-              onClick={() => fileRef.current?.click()}
-              icon={<FileUp size={13} />}
-            >
-              {t('从本地文件载入')}
-            </SgButton>
-            <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => {
-              if (!dirty || window.confirm(t('放弃未保存的修改？'))) setReload(n => n + 1)
-            }}>
-              {t('重新载入线上配置')}
-            </SgButton>
+            <div className="flex justify-end gap-2 pt-1">
+              <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setConfirm(null)}>
+                {t('取消')}
+              </SgButton>
+              <SgButton
+                tone={confirm === 'apply' ? 'primary' : 'danger'}
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (confirm === 'reload') {
+                    setConfirm(null)
+                    setReload(n => n + 1)
+                  } else {
+                    void commit()
+                  }
+                }}
+                icon={busy ? <Spinner size={13} /> : undefined}
+              >
+                {busy
+                  ? t('应用中…')
+                  : confirm === 'restore'
+                    ? t('确认恢复默认配置')
+                    : confirm === 'reload'
+                      ? t('确认操作')
+                      : t('确认应用自定义配置')}
+              </SgButton>
+            </div>
           </div>
         )}
-      </Panel>
+      </Modal>
     </div>
   )
 }

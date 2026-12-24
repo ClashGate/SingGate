@@ -317,7 +317,6 @@ export function SettingsPage({
           <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
-              <span className="sg-pill is-warn">{t('高级功能')}</span>
             </h2>
             {!liquid && <span className="sg-setting-description">{t('直接编辑 sing-box 服务端配置')}</span>}
           </div>

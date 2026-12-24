@@ -302,7 +302,7 @@ export function App() {
 
   const tabLockedMessage = useCallback(
     (tab: TabKey): string => {
-      if (tab === 'advanced' && !customServerEnabled) return t('高级功能请到设置页开启')
+      if (tab === 'advanced' && !customServerEnabled) return t('请先到设置页开启自定义服务端')
       if (state?.custom_active && (tab === 'routing' || tab === 'outbounds' || tab === 'nodes' || tab === 'certs')) {
         return t('已启用自定义服务端配置，请自行修改相关配置')
       }
@@ -1314,6 +1314,7 @@ export function App() {
                   tCode={tCode}
                   state={state}
                   ingest={ingestState}
+                  onNotify={showToast}
                   onCopy={handleCopy}
                   copiedKey={copiedKey}
                 />

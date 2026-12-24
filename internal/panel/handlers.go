@@ -260,14 +260,16 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		certFailure = config.LoadCertFailure(s.paths)
 	}
 
-	cc := s.clusterCompileOptions()
 	s.cluster.Lock()
 	peerStore, peerStoreErr := s.readPeerStoreLocked()
 	s.cluster.Unlock()
 	clusterMemberCount := 0
+	var cc config.ClusterCompile
 	if peerStoreErr == nil {
 		clusterMemberCount = len(peerStore.Members)
+		cc = peerStore.compileOptions()
 	}
+	cc.Imported = st.ImportedNodes
 
 	return ClientState{
 		CustomActive:        st.CustomActive(),

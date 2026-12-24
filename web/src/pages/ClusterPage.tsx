@@ -80,7 +80,6 @@ export function ClusterPage({
   const [view, setView] = useState<ClusterView>()
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
-  const [syncPassword, setSyncPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -181,14 +180,13 @@ export function ClusterPage({
     setBusy(true)
     if (action === 'add') setAdding(true)
     setConfirm(undefined)
-    setSyncPassword('')
     setFailed(false)
     setError('')
     try {
       const response = await postApi('/api/cluster', {
         action,
         origin: target,
-        password: action === 'add' ? code : action === 'sync-config' ? syncPassword : undefined,
+        password: action === 'add' ? code : undefined,
         node_name: extra?.node_name,
       }, csrf, action === 'add' || action === 'mesh-sync' ? 125000 : 65000)
       if (!response.ok || !response.cluster) {
@@ -565,18 +563,15 @@ export function ClusterPage({
               {(members.length > 0 || waitingCount > 0) && (
                 <div className="sg-node-sum">
                   <span className={`sg-node-count is-live ${onlineCount ? '' : 'is-zero'}`}>
-                    <span className="sg-node-dot" />
                     {t('正常')} <bdi dir="ltr">{onlineCount}</bdi>
                   </span>
                   {unreachableCount > 0 && (
                     <span className="sg-node-count is-warn">
-                      <span className="sg-node-dot" />
                       {t('异常')} <bdi dir="ltr">{unreachableCount}</bdi>
                     </span>
                   )}
                   {waitingCount > 0 && (
                     <span className="sg-node-count is-wait">
-                      <span className="sg-node-dot" />
                       {t('等待互联')} <bdi dir="ltr">{waitingCount}</bdi>
                     </span>
                   )}
@@ -611,12 +606,12 @@ export function ClusterPage({
         )}
 
         {members.length > 0 && (
-          <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
+          <div className="divide-y divide-[var(--sg-border)] border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
             {members.map(member => {
               const status = member.status
               const healthy = status !== 'unreachable'
               return (
-                <div key={member.origin} className="p-4 space-y-3">
+                <div key={member.origin} className="p-4 space-y-3 hover:bg-[var(--sg-surface-hover)] transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1013,7 +1008,7 @@ export function ClusterPage({
       }
       maxWidth="max-w-sm"
       closeLabel={t('关闭')}
-      onClose={() => { setConfirm(undefined); setSyncPassword('') }}
+      onClose={() => setConfirm(undefined)}
     >
       {confirm && (
         <div className="space-y-4">
@@ -1033,7 +1028,7 @@ export function ClusterPage({
             <SgButton
               tone="secondary"
               size="sm"
-              onClick={() => { setConfirm(undefined); setSyncPassword('') }}
+              onClick={() => setConfirm(undefined)}
             >
               {t('取消')}
             </SgButton>

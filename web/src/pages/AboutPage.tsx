@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.45',
-    zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时加载集群成员节点卡片；优化集群成员卡片、弹窗二次确认与全局 Toast 通知，清理状态圆点与冗余提示；移除侧边栏版本号、将「Tailscale 组网」移至集群页、统一液态玻璃控件与代码绘制壁纸并降低渲染开销。',
-    en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS mesh relays (keeping native same-product meshes) while NodesPage “Add node” now adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; streamlined cluster member cards, centered confirmation modals, global toast notices, and dot/banner cleanup; removed the sidebar version footer, moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
+    zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时显示成员节点卡片；修复默认主题下全局分割线变黑问题并统一语义配色、弹窗二次确认与全局 Toast 通知，移除「高级功能」标签、侧边栏版本号及冗余状态圆点；将「Tailscale 组网」移至集群页，统一液态玻璃控件与代码绘制壁纸并优化渲染开销。',
+    en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS relays (keeping native same-product meshes) while NodesPage “Add node” adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; fixed Tailwind v4 black divider borders globally in default theme, unified semantic theme tokens, centered confirmation modals, and toast notices, removed the “Advanced” badge, sidebar version footer, and redundant dots; moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
   },
   {
     v: '0.44',
