@@ -10,6 +10,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 Following the new ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** advances to **v0.45** (ready for `v0.45-test.1` prerelease) while **`main`** remains on **v0.44** (`d0ae6c0`) until `0.45` is verified stable and promoted unchanged to `main`. What ships in **v0.45** on `test`:
 - **Moved Tailscale networking to the Cluster page (`web/src/pages/ClusterPage.tsx`, `web/src/pages/SettingsPage.tsx`):** Relocated the **「Tailscale 组网」** card and configuration modal (Exit Node / Tailscale SSH / subnet routes / self-hosted DERP relay) from Settings to the bottom of the Cluster page so Settings stays uncluttered and all multi-host mesh/interconnect controls live together.
+- **Fixed last-row vertical alignment on Nodes page (`web/src/pages/NodesPage.tsx`):** Removed `last:pb-0` from inbound and cluster-imported node rows so the final row keeps symmetrical `py-4` / `py-3.5` padding and vertically centered text/buttons.
 
 ### Historical 0.44 on main and test (2026-12-24)
 

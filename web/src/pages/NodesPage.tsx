@@ -113,7 +113,7 @@ export function NodesPage({
               return (
                 <div
                   key={item.key}
-                  className={`py-4 px-2.5 last:pb-0 transition flex flex-wrap items-center justify-between gap-3 ${
+                  className={`py-4 px-2.5 transition flex flex-wrap items-center justify-between gap-3 ${
                     item.pending_delete ? 'bg-slate-50/70' : 'hover:bg-[var(--sg-surface-hover)]'
                   }`}
                 >
@@ -229,7 +229,7 @@ export function NodesPage({
               return (
                 <div
                   key={`${item.origin}:${item.node_name}`}
-                  className="py-3.5 px-2.5 last:pb-0 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--sg-surface-hover)] transition"
+                  className="py-3.5 px-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--sg-surface-hover)] transition"
                 >
                   <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
                     <div className="flex items-center gap-2 flex-wrap">

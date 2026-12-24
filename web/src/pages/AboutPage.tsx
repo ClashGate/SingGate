@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.45',
-    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）从设置页移至「集群」页，让设置页更精简、多机互联功能集中统一管理。',
-    en: 'Moved Tailscale networking (Exit Node, Tailscale SSH, and self-hosted DERP relay) from Settings to the Cluster page to keep Settings uncluttered and group multi-host mesh controls together.',
+    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）从设置页移至「集群」页，让设置页更精简、多机互联功能集中统一管理；修复入站节点与集群节点列表最后一项因缺少底部内边距导致文字和按钮贴底不居中的问题。',
+    en: 'Moved Tailscale networking (Exit Node, Tailscale SSH, and self-hosted DERP relay) from Settings to the Cluster page to keep Settings uncluttered and group multi-host mesh controls together; fixed vertical alignment on the last inbound and cluster node row.',
   },
   {
     v: '0.44',
