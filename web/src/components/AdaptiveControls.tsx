@@ -10,7 +10,6 @@ import {
   GlassTabs,
   type GlassButtonSize,
 } from '@/components/liquid-glass'
-import { GlassInput, type GlassInputSize } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useLiquidTheme } from '@/lib/theme-context'
 
@@ -60,11 +59,13 @@ export function SgButton({
 }: SgButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid) {
+  // Keep WebGL refraction on prominent md/lg controls; render repeated sm row/card
+  // buttons as lightweight CSS translucent glass to cut active WebGL lenses by >50%.
+  if (!liquid || size === 'sm') {
     return (
       <button
         type={type}
-        className={`${legacyTone[tone]} ${legacySize(size)} ${className}`}
+        className={`${legacyTone[tone]} ${legacySize(size)} ${liquid && !children && icon ? 'sg-icon-only' : ''} ${className}`}
         {...(rest as ButtonHTMLAttributes<HTMLButtonElement>)}
       >
         {icon && iconPosition === 'start' ? icon : null}
@@ -109,9 +110,9 @@ export function SgLinkButton({
 }: SgLinkButtonProps) {
   const liquid = useLiquidTheme()
 
-  if (!liquid) {
+  if (!liquid || size === 'sm') {
     return (
-      <a className={`${legacyTone[tone]} ${legacySize(size)} ${className}`} {...rest}>
+      <a className={`${legacyTone[tone]} ${legacySize(size)} ${liquid && !children && icon ? 'sg-icon-only' : ''} ${className}`} {...rest}>
         {icon && iconPosition === 'start' ? icon : null}
         {children}
         {icon && iconPosition === 'end' ? icon : null}
@@ -139,8 +140,8 @@ export function SgLinkButton({
 
 interface SgInputProps
   extends Omit<
-    ComponentProps<typeof GlassInput>,
-    'size' | 'className' | 'inputClassName' | 'clearable' | 'clearLabel' | 'start' | 'end' | 'value'
+    InputHTMLAttributes<HTMLInputElement>,
+    'size' | 'className' | 'value'
   > {
   size?: ControlSize
   className?: string
@@ -162,58 +163,40 @@ export function SgInput({
   end,
   ...rest
 }: SgInputProps) {
-  const liquid = useLiquidTheme()
   const inputRef = useRef<HTMLInputElement>(null)
   const hasEnd = !!end || clearable
 
-  if (!liquid) {
-    const legacyHeight = size === 'sm' ? 'h-8 px-3 text-xs' : size === 'lg' ? 'h-12 px-4 text-base' : 'h-10 px-3.5 text-sm'
-    const clear = () => {
-      const input = inputRef.current
-      if (!input) return
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      input.focus()
-    }
-    const input = (
-      <input
-        ref={inputRef}
-        className={`sg-input w-full ${legacyHeight} ${start ? 'pl-9' : ''} ${hasEnd ? 'pr-10' : ''} ${inputClassName}`}
-        {...(rest as InputHTMLAttributes<HTMLInputElement>)}
-      />
-    )
-    if (!start && !hasEnd) return <div className={className}>{input}</div>
-    return (
-      <div className={`relative ${className}`}>
-        {start && <span className="sg-input-adornment left-3">{start}</span>}
-        {input}
-        {hasEnd && (
-          <span className="sg-input-adornment right-1.5">
-            {end}
-            {clearable && (
-              <button type="button" className="sg-input-clear" aria-label={clearLabel} title={clearLabel} onClick={clear}>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-          </span>
-        )}
-      </div>
-    )
+  const fieldHeight = size === 'sm' ? 'h-8 px-3 text-xs' : size === 'lg' ? 'h-12 px-4 text-base' : 'h-10 px-3.5 text-sm'
+  const clear = () => {
+    const input = inputRef.current
+    if (!input) return
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.focus()
   }
-
-  return (
-    <GlassInput
-      tint={0.48}
-      blur={0}
-      size={size as GlassInputSize}
-      className={`sg-field-input ${className}`}
-      inputClassName={inputClassName}
-      clearable={clearable}
-      clearLabel={clearLabel}
-      start={start}
-      end={end}
+  const input = (
+    <input
+      ref={inputRef}
+      className={`sg-input w-full ${fieldHeight} ${start ? 'pl-9' : ''} ${hasEnd ? 'pr-10' : ''} ${inputClassName}`}
       {...rest}
     />
+  )
+  if (!start && !hasEnd) return <div className={className}>{input}</div>
+  return (
+    <div className={`relative ${className}`}>
+      {start && <span className="sg-input-adornment left-3">{start}</span>}
+      {input}
+      {hasEnd && (
+        <span className="sg-input-adornment right-1.5">
+          {end}
+          {clearable && (
+            <button type="button" className="sg-input-clear" aria-label={clearLabel} title={clearLabel} onClick={clear}>
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+        </span>
+      )}
+    </div>
   )
 }
 
