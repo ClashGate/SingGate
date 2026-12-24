@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.45',
-    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）移至「集群」页右列并优化卡片宽度；添加/编辑节点弹窗移除「连接与协议参数」折叠收起逻辑直接平铺展示；Cloudflare Tunnel Token 与 Tailscale Auth Key 统一采用「输入框 + 右侧如何获取按钮」弹窗指引；修复节点列表最后一项贴底对齐问题。',
-    en: 'Moved Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP) into the Cluster page right column; removed collapse toggling on “Connection & protocol options” so node fields are always displayed directly; unified side-by-side input + “How to get” modal guides for Cloudflare Tunnel Token and Tailscale Auth Key; fixed last-row vertical alignment on the Nodes page.',
+    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）移至「集群」页右列并优化卡片宽度；添加/编辑节点弹窗移除「连接与协议参数」折叠收起逻辑直接平铺展示；Cloudflare Tunnel Token 与 Tailscale Auth Key 统一采用「输入框 + 右侧如何获取按钮」弹窗指引；修复节点列表最后一项贴底对齐及液态玻璃主题长页面滚动时顶栏显示异常。',
+    en: 'Moved Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP) into the Cluster page right column; removed collapse toggling on “Connection & protocol options” so node fields are always displayed directly; unified side-by-side input + “How to get” modal guides for Cloudflare Tunnel Token and Tailscale Auth Key; fixed last-row vertical alignment on Nodes and Liquid Glass topbar scroll artifacts.',
   },
   {
     v: '0.44',

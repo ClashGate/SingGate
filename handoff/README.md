@@ -12,6 +12,7 @@ Following the new ClashGate-style `test` → `main` release workflow (Decision 6
 - **Moved Tailscale networking to the Cluster page right column (`web/src/pages/ClusterPage.tsx`, `web/src/pages/SettingsPage.tsx`):** Relocated **「Tailscale 组网」** (Exit Node / Tailscale SSH / subnet routes / self-hosted DERP relay) from Settings into the Cluster page right column directly beneath「本机名称」(matching half-width grid cards instead of 100% full width).
 - **Always-visible node parameters & stacked guide modals (`web/src/components/AddNodeModal.tsx`, `web/src/pages/ClusterPage.tsx`, `web/src/lib/i18n.ts`):** Removed the collapse/expand toggle on「连接与协议参数」so protocol fields are always shown directly in the node modal; placed a matching right-side secondary `SgButton` (**「如何获取」**) beside shortened inputs for both **Cloudflare Tunnel Token** and **Tailscale Auth Key**, opening dedicated stacked `Modal` guides with step-by-step instructions.
 - **Fixed last-row vertical alignment on Nodes page (`web/src/pages/NodesPage.tsx`):** Removed `last:pb-0` from inbound and cluster-imported node rows so the final row keeps symmetrical `py-4` / `py-3.5` padding and vertically centered text/buttons.
+- **Fixed Liquid Glass topbar scroll artifact (`web/src/index.css`):** Changed `html[data-theme="liquid"] .sg-top` to `position: static` and removed the `animation-timeline: scroll(root)` `#e6f5fff2` background animation so long pages like About scroll cleanly without hard-edged top bars or transparent-header overlap.
 
 ### Historical 0.44 on main and test (2026-12-24)
 

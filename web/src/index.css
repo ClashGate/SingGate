@@ -2200,6 +2200,7 @@ html[data-theme="liquid"] :is(.sg-card, .sg-rail-cell, .sg-side, .sg-pending) {
 }
 
 html[data-theme="liquid"] .sg-top {
+  position: static;
   border: none;
   background: transparent;
   box-shadow: none;
@@ -2754,17 +2755,6 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
     border-radius: inherit;
     background: #ffffff9c;
     pointer-events: none;
-  }
-  html[data-theme="liquid"] .sg-top { position: sticky; }
-  @supports (animation-timeline: scroll()) {
-    html[data-theme="liquid"] .sg-top {
-      animation: sg-toolbar linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 64px;
-    }
-    @keyframes sg-toolbar {
-      to { background-color: #e6f5fff2; box-shadow: 0 4px 30px #19356318; }
-    }
   }
   html[data-theme="liquid"] .sg-topbar { padding-top: 16px; }
   html[data-theme="liquid"] .sg-page-title { font-weight: 630; font-size: 26px; }
