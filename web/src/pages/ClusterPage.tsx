@@ -1,6 +1,7 @@
 import { Panel } from '../components/GlassPanel'
 import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
+import { CircleHelp } from 'lucide-react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClusterMemberView, ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgLinkButton, SgSelect, SgTabs } from '../components/AdaptiveControls'
@@ -119,6 +120,7 @@ export function ClusterPage({
   const [tsDERPEnabled, setTsDERPEnabled] = useState(false)
   const [tsDERPPort, setTsDERPPort] = useState('')
   const [tsDERPSTUN, setTsDERPSTUN] = useState('3478')
+  const [showTsKeyGuide, setShowTsKeyGuide] = useState(false)
 
   function openTailscaleModal() {
     setTsEnabled(!!tsCfg?.enabled)
@@ -131,6 +133,7 @@ export function ClusterPage({
     setTsDERPEnabled(!!tsCfg?.derp_enabled)
     setTsDERPPort(tsCfg?.derp_port ? String(tsCfg.derp_port) : '')
     setTsDERPSTUN(tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 0) : '3478')
+    setShowTsKeyGuide(false)
     setTsOpen(true)
   }
 
@@ -1055,84 +1058,86 @@ export function ClusterPage({
           </div>
         </Panel>
       )}
-        <Panel
-          className="sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-2 lg:row-start-2"
-          data-cg-card="node-name"
-        >
-          <div>
-            <h2 className="text-base font-bold tracking-tight">{t('本机名称')}</h2>
-            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('其他面板添加本机后会显示这个名称；成员下次检查连接时同步更新。')}
-            </p>
-          </div>
-          <form
-            className="space-y-2"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault()
-              void saveNodeName()
-            }}
+        <div className="space-y-5 min-w-0 lg:col-start-2 lg:row-start-2">
+          <Panel
+            className="sg-card p-5 sm:p-6 space-y-4 min-w-0"
+            data-cg-card="node-name"
           >
-            <div className="flex items-stretch gap-2" data-cg-row="node-name">
-              <SgInput
-                id="node-name"
-                name="node_name"
-                dir="auto"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={t('本机名称')}
-                aria-invalid={showNameError ? 'true' : undefined}
-                aria-describedby={showNameError ? 'node-name-help' : undefined}
-                className="min-w-0 flex-1"
-                value={nodeNameInput}
-                onChange={(event) => {
-                  setNameTouched(true)
-                  setNodeNameInput(event.target.value)
-                }}
-              />
+            <div>
+              <h2 className="text-base font-bold tracking-tight">{t('本机名称')}</h2>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('其他面板添加本机后会显示这个名称；成员下次检查连接时同步更新。')}
+              </p>
+            </div>
+            <form
+              className="space-y-2"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault()
+                void saveNodeName()
+              }}
+            >
+              <div className="flex items-stretch gap-2" data-cg-row="node-name">
+                <SgInput
+                  id="node-name"
+                  name="node_name"
+                  dir="auto"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={t('本机名称')}
+                  aria-invalid={showNameError ? 'true' : undefined}
+                  aria-describedby={showNameError ? 'node-name-help' : undefined}
+                  className="min-w-0 flex-1"
+                  value={nodeNameInput}
+                  onChange={(event) => {
+                    setNameTouched(true)
+                    setNodeNameInput(event.target.value)
+                  }}
+                />
+                <SgButton
+                  type="submit"
+                  tone="primary"
+                  size="md"
+                  disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
+                  className="min-w-[5.5rem] shrink-0"
+                  icon={nameBusy ? <Spinner size={13} /> : undefined}
+                >
+                  {nameBusy ? t('保存中…') : t('保存')}
+                </SgButton>
+              </div>
+              {showNameError && (
+                <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
+                  {nodeNameError}
+                </div>
+              )}
+            </form>
+          </Panel>
+
+          <Panel id="cluster-tailscale-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
+                  {t('Tailscale 组网')}
+                  {tsCfg?.enabled && <span className="sg-pill is-live">{t('已启用')}</span>}
+                  {tsCfg?.derp_enabled && <span className="sg-pill">DERP</span>}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                  {t('配置 Exit Node 出口节点、Tailscale SSH 与自建 DERP 中继')}
+                </p>
+              </div>
               <SgButton
-                type="submit"
-                tone="primary"
-                size="md"
-                disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
-                className="min-w-[5.5rem] shrink-0"
-                icon={nameBusy ? <Spinner size={13} /> : undefined}
+                tone="secondary"
+                size="sm"
+                disabled={tsBusy || state.custom_active}
+                onClick={openTailscaleModal}
+                className="shrink-0"
               >
-                {nameBusy ? t('保存中…') : t('保存')}
+                {t('配置')}
               </SgButton>
             </div>
-            {showNameError && (
-              <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
-                {nodeNameError}
-              </div>
-            )}
-          </form>
-        </Panel>
-      </div>
-
-      <Panel id="cluster-tailscale-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
-              {t('Tailscale 组网')}
-              {tsCfg?.enabled && <span className="sg-pill is-live">{t('已启用')}</span>}
-              {tsCfg?.derp_enabled && <span className="sg-pill">DERP</span>}
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('配置 Exit Node 出口节点、Tailscale SSH 与自建 DERP 中继')}
-            </p>
-          </div>
-          <SgButton
-            tone="secondary"
-            size="sm"
-            disabled={tsBusy || state.custom_active}
-            onClick={openTailscaleModal}
-            className="shrink-0"
-          >
-            {t('配置')}
-          </SgButton>
+          </Panel>
         </div>
-      </Panel>
+      </div>
     </fieldset>
 
     <Modal
@@ -1159,18 +1164,51 @@ export function ClusterPage({
               <label htmlFor="ts-auth-key" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
                 {t('Tailscale Auth Key')}
               </label>
-              <SgInput
-                id="ts-auth-key"
-                dir="ltr"
-                type="text"
-                value={tsAuthKey}
-                onChange={(e) => setTsAuthKey(e.target.value)}
-                placeholder={tsCfg?.has_auth_key ? t('已保存（留空保持不变）') : 'tskey-auth-...'}
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full"
-                inputClassName="font-mono"
-              />
+              <div className="flex items-stretch gap-2">
+                <SgInput
+                  id="ts-auth-key"
+                  dir="ltr"
+                  type="text"
+                  value={tsAuthKey}
+                  onChange={(e) => setTsAuthKey(e.target.value)}
+                  placeholder={tsCfg?.has_auth_key ? t('已保存（留空保持不变）') : 'tskey-auth-...'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-w-0 flex-1"
+                  inputClassName="font-mono"
+                />
+                <SgButton
+                  type="button"
+                  tone="secondary"
+                  size="md"
+                  icon={<CircleHelp size={14} />}
+                  className="shrink-0 whitespace-nowrap"
+                  aria-expanded={showTsKeyGuide}
+                  onClick={() => setShowTsKeyGuide((prev) => !prev)}
+                >
+                  {t('如何获取')}
+                </SgButton>
+              </div>
+              {showTsKeyGuide && (
+                <div
+                  className="mt-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed space-y-1.5"
+                  style={{
+                    borderColor: 'var(--sg-border)',
+                    backgroundColor: 'var(--sg-surface-muted)',
+                    color: 'var(--sg-text-secondary)',
+                  }}
+                >
+                  <p className="font-semibold" style={{ color: 'var(--sg-text)' }}>
+                    {t('获取 Tailscale Auth Key 步骤')}
+                  </p>
+                  <ol className="list-decimal pl-4 space-y-1">
+                    <li>{t('登录 Tailscale 后台（login.tailscale.com），进入「Settings → Keys（密钥）」。')}</li>
+                    <li>{t('在 Auth keys 区域点击「Generate auth key」，按需勾选 Reusable（可复用）或设置有效期后生成。')}</li>
+                    <li>{t('复制 tskey-auth-... 开头的密钥粘贴到上方；若使用自建 Headscale，请在下方填写控制服务器地址并粘贴对应的 Pre-Auth Key。')}</li>
+                    <li>{t('若启用了 Exit Node 或广播子网路由，设备首次上线后需在 Tailscale 后台对应机器的「Edit route settings」中批准放行。')}</li>
+                  </ol>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

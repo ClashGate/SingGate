@@ -313,24 +313,31 @@ export function AddNodeModal({
           )}
         </div>
 
-        <details
-          open={optionsOpen}
-          onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
-          className="group sg-node-options"
-        >
-          <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <div className="sg-node-options">
+          <button
+            type="button"
+            aria-expanded={optionsOpen}
+            onClick={() => setOptionsOpen((prev) => !prev)}
+            className="w-full flex cursor-pointer items-center gap-2 py-3 text-sm font-semibold text-left hover:text-[var(--sg-accent-text)] transition-colors"
+          >
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             {t('连接与协议参数')}
-            {!node && kind !== 'cloudflared' && <span className="text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{customOptions ? t('已自定义') : t('凭证自动生成')}</span>}
-            <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
-          </summary>
-          {kind !== 'cloudflared' && (
-            <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-              {node
-                ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
-                : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
-            </p>
-          )}
+            {!optionsOpen && !node && kind !== 'cloudflared' && (
+              <span className="text-xs font-normal text-[var(--sg-text-secondary)]">
+                {customOptions ? t('已自定义') : t('凭证自动生成')}
+              </span>
+            )}
+            <ChevronDown size={16} className={`ml-auto shrink-0 transition-transform ${optionsOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {optionsOpen && (
+            <div className="pb-4">
+              {kind !== 'cloudflared' && (
+                <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
+                  {node
+                    ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
+                    : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+                </p>
+              )}
 
           {kind === 'hysteria2' && (
             <div className="space-y-3">
@@ -466,40 +473,42 @@ export function AddNodeModal({
           {kind === 'cloudflared' && (
             <div className="space-y-3">
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label htmlFor="cf-tunnel-token" className="text-xs font-medium" style={{ color: 'var(--sg-text-secondary)' }}>
-                    {t('Cloudflare Tunnel Token')}
-                  </label>
-                  <button
+                <label htmlFor="cf-tunnel-token" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+                  {t('Cloudflare Tunnel Token')}
+                </label>
+                <div className="flex items-stretch gap-2">
+                  <SgInput
+                    id="cf-tunnel-token"
+                    dir="ltr"
+                    type="text"
+                    value={credentials.tunnelToken}
+                    onChange={(event) => setCredential('tunnelToken', event.target.value)}
+                    placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    clearable={false}
+                    className="min-w-0 flex-1"
+                    inputClassName="font-mono"
+                  />
+                  <SgButton
                     type="button"
-                    onClick={() => setShowTunnelGuide((prev) => !prev)}
+                    tone="secondary"
+                    size="md"
+                    icon={<CircleHelp size={14} />}
+                    className="shrink-0 whitespace-nowrap"
                     aria-expanded={showTunnelGuide}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sg-accent-text)] hover:underline cursor-pointer"
+                    onClick={() => setShowTunnelGuide((prev) => !prev)}
                   >
-                    <CircleHelp size={13} />
-                    <span>{t('如何获取 Token？')}</span>
-                  </button>
+                    {t('如何获取')}
+                  </SgButton>
                 </div>
-                <SgInput
-                  id="cf-tunnel-token"
-                  dir="ltr"
-                  type="text"
-                  value={credentials.tunnelToken}
-                  onChange={(event) => setCredential('tunnelToken', event.target.value)}
-                  placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  clearable={false}
-                  className="w-full"
-                  inputClassName="font-mono"
-                />
                 {showTunnelGuide && (
                   <div
-                    className="mt-2 rounded-xl border p-3 text-xs leading-relaxed space-y-1.5"
+                    className="mt-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed space-y-1.5"
                     style={{
                       borderColor: 'var(--sg-border)',
-                      backgroundColor: 'var(--sg-surface-2, rgba(148,163,184,0.08))',
+                      backgroundColor: 'var(--sg-surface-muted)',
                       color: 'var(--sg-text-secondary)',
                     }}
                   >
@@ -590,7 +599,9 @@ export function AddNodeModal({
               <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
-        </details>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center justify-end gap-2.5 pt-1">
           <SgButton tone="secondary" size="md" onClick={handleClose}>
