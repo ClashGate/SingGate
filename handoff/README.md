@@ -6,7 +6,20 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.37 on test (2026-12-23)
+## 0. Source 0.38 on test (2026-12-24)
+
+The v0.38 test candidate builds on v0.37 (`70ec04b`) with feature commit `ca70244`:
+- **Record logo palette (`web/public/brand/singgate.svg`, `?record3`):** Replaced the cyan/blue/lilac + yellow disc with a deep obsidian-indigo vinyl disc, subtle concentric grooves, balanced ice-white sheen arcs, and a cobalt-blue center label with a light spindle hole and crisp bevel rim that reads clearly across default, dark, Liquid Glass, and login backgrounds. Harmonized floating note accents in `.sg-record`.
+- **Default theme UI polish (`web/src/index.css`, `NodesPage.tsx`):** Refined light-mode architectural hierarchy (pure white sidebar against cool alabaster canvas, crisp card elevation, custom `<select>` chevron, recessed segmented-control tray with elevated active pill, pixel-aligned 38px desktop toolbar buttons including language picker, circular borderless mobile header logo, full-width horizontal Server Info stat tiles on desktop without regressing Liquid Glass's transparent vertical-divider layout, and clean disabled vs busy switch cursors).
+- **Stability & compatibility fixes:**
+  - `internal/panel/dashboard.go`: Dedicated `Proxy: nil` loopback transport so system `HTTP_PROXY`/`HTTPS_PROXY` env vars cannot break `/dashboard/`, `/singbox-api/`, or `/clash-api/`; cleared both read and write deadlines on streaming Clash API and sing-box API proxies.
+  - `internal/panel/server.go`: Explicit `.pdf` and `.webp` MIME types in `serveEmbeddedFile` for minimal Linux hosts without `/etc/mime.types`.
+  - `internal/config/system.go` & `internal/config/cert.go`: Bounded timeouts on `ufw`, `firewall-cmd`, `systemctl`, and `journalctl` commands; fixed per-line UFW rule matching; filtered CGNAT/non-public interface IPs in `GetHostInfo` via `IsPublicIP`.
+  - `install.sh`: Support sing-box `2.x+` in major/minor check, fall back through `-musl` and `-glibc` tarballs on older glibc hosts, and use `mktemp` for Cloudflare verification responses.
+  - Frontend: Added `AbortController` timeouts to all GET API helpers (`api.ts`) and backup restore (`SettingsPage.tsx`), iOS Safari `setSelectionRange` fallback in `clipboard.ts`, `max-w-lg` Glass modal width (`Modal.tsx`), `--sg-warn-btn` contrast (`ConfirmDialog.tsx`), text-selection preservation on revealed dashboard URL/secret (`HomePage.tsx`), and touch pointer drag reordering on routing rule handles (`RoutingPage.tsx`).
+- Verified `npm run check-i18n`, `npm run build`, full `go test ./...` (including previously failing `TestGuardVersionConsistency` and `TestGuardAboutChangelog` now synced to `v0.38`), `go vet ./...`, and headless Chrome desktop visual checks across default, dark, and Liquid Glass themes.
+
+### Historical 0.37 preparation (2026-12-23)
 
 The v0.37 candidate includes 40bb9ce, which reapplies d35669a on top of v0.36 (a315dfd), preserving 5b8da44 and 57ba753. This supersedes the earlier top-centre placement on authenticated desktop pages. Keep notifications below the toolbar actions, aligned with the right edge of the cards even on wide displays. All tabs reserve 54px above the first row so a normal one-line confirmation fits without moving content. Keep login notifications separate.
 Verified the production web build, translation parity and Go preview build. In local Chromium, toggling Auto Update on Settings showed a saved notification aligned with the toolbar and card edge in default and glass at 1440px and dark at 1920px.
@@ -444,15 +457,17 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.35 | Local MiSans, new Glass wallpaper, brighter record, settings layout, notification placement and scrollbar fixes | `web/src/pages/SettingsPage.tsx`, `web/src/components/LiquidBackdrop.tsx`, `web/src/index.css` |
 | 0.36 | Package the latest test branch routing, certificate, MCP, backup and outbound fixes | 5b8da44, 57ba753 |
 | 0.37 | Restore desktop notification alignment and first-row spacing | 40bb9ce |
+| 0.38 | Redesign record logo palette, polish default theme UI, and harden proxy/firewall/installer/frontend stability & compatibility | ca70244 |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
-| 0.36 (test source) | Release preparation for the latest pushed fixes; see section 0. |
+| 0.38 (test source) | Redesigned obsidian-indigo & cobalt vinyl logo (`?record3`), polished default theme layout/controls/topbar alignment/full-width server info strip, and hardened API proxy streams, firewall checks, installer fallbacks, fetch timeouts and touch drag reordering. |
 | 0.37 (test source) | Includes right-aligned notifications below the toolbar and consistent first-row card spacing. |
+| 0.36 (test source) | Release preparation for the latest pushed fixes; see section 0. |
+| 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
 | 0.34 | Rotating record and notes, clear Glass controls and cards, upper-right notifications, MCP details on enable and reset, priority-ordered server rules. |
 | 0.33 | Six server groups, imported local SRS files, Dashboard switching, Glass pending details and numeric channel builds. |
 | 0.32 | Illustrated desktop login and new music box logo, refined Glass navigation, certificate guidance and node editing. |

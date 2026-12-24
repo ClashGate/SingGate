@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.38',
+    zh: '重绘唱片标志配色（深曜石蓝盘面配品牌钴蓝圆心），优化默认主题视觉层级、顶栏对齐、首页全宽服务器信息条与分段控件；加固代理长连接、防火墙与安装脚本兼容性，支持触屏拖拽排序。',
+    en: 'Redesigned the record logo in deep obsidian-indigo and cobalt blue, polished the default theme layout, toolbar alignment, full-width server info strip and segmented controls, and hardened API proxy streams, firewall checks, installer fallbacks and touch drag reordering.',
+  },
+  {
     v: '0.35',
     zh: '内置 MiSans 字体，调亮唱片标志，更换玻璃主题壁纸。设置页重新布局，通知移至顶部居中，修复侧栏和确认框多余的滚动条。',
     en: 'Bundled MiSans, a brighter record logo and new Glass wallpaper. Reorganized Settings, centered notifications at the top and removed unnecessary scrollbars from the sidebar and confirmation dialogs.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.29',
     zh: '重做玻璃皮肤，使用官方 WebGL2 液态玻璃控件；修复右上角语言切换；证书目标地址改为按需弹窗；移除服务端出站中误导性的本机节点复制入口，并加强订阅抓取与集群地址校验。',
     en: 'Rebuilt the Glass skin with the official WebGL2 controls, fixed the header language menu, moved certificate target changes into an on-demand dialog, removed the misleading local-node copy section from Server outbounds, and hardened subscription and peer address validation.',
-  },
-  {
-    v: '0.28',
-    zh: '彻底移除液态玻璃，恢复简洁的默认/深色界面；服务端分流改为规则列表与独立编辑弹窗，支持规则集搜索、默认出站和未保存保护；修复面板访问控制、证书回滚及更新错误处理。',
-    en: 'Removed Liquid Glass and restored the compact default/dark UI. Rebuilt server routing with a rule list and editing dialog, searchable rule sets, explicit default outbounds and unsaved-change protection. Hardened panel access, certificate rollback and update error handling.',
   },
 ]
 
