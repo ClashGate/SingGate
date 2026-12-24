@@ -6,9 +6,17 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.42 on main and test (2026-12-24)
+## 0. Source 0.44 on main and test (2026-12-24)
 
-Both `main` and `test` advance together to **v0.42** (superseding the `v0.41` test metadata prerelease `1179426` and incorporating the `b02779a` polish fixes). What ships in **v0.42**:
+Both `main` and `test` advance together to **v0.44** (intentionally skipping `0.43` to unify both branches cleanly onto the new ClashGate-style release channel workflow). What ships in **v0.44**:
+- **ClashGate-style same-version `test` → `main` release workflow (Decision 60):** `internal/update/channel.go`, `internal/update/update.go`, `scripts/package.sh`, `install.sh`, `web/src/pages/AboutPage.tsx`, and `.github/workflows/release.yml` now support `vX.YY-test` / `vX.YY-test.N` prereleases on `test` (visible only to test-channel panels) and promoting the exact same unchanged source to `main` as `vX.YY` `Latest`.
+- **Node modal UX polish (`web/src/components/AddNodeModal.tsx`, `web/src/lib/i18n.ts`):**
+  - **「连接与协议参数」** is now expanded by default in both Add and Edit node modals (still collapsible via summary).
+  - Added a **「如何获取 Token？」** help toggle button beside **Cloudflare Tunnel Token** for `cloudflared` nodes, revealing clear step-by-step Cloudflare Zero Trust instructions.
+
+### Historical 0.42 on main and test (2026-12-24)
+
+Both `main` and `test` advanced together to **v0.42** (`f8f7534`, superseding the `v0.41` test metadata prerelease `1179426` and incorporating the `b02779a` polish fixes). What shipped in **v0.42**:
 - **Batch 2 sing-box 1.14/1.15 server protocols (7 protocols, `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `web/src/components/AddNodeModal.tsx`, `NodesPage.tsx`):**
   - **MASQUE (`masque`):** HTTP/3 CONNECT-IP VPN (`masque-server` / `masque-client` endpoints with `/24` IPv4 + `/64` IPv6 auto-allocated subnet via `AllocateVPNSubnetIdx`, TCP+UDP, Clash-incompatible).
   - **HTTPS Proxy H2/H3 + CONNECT-UDP (`http`):** TLS-backed `http` inbound/outbound with HTTP/2 & HTTP/3 ALPN and CONNECT-UDP support (TCP+UDP, **Clash-compatible** `type: http`, `https://` share URI).
@@ -26,7 +34,6 @@ Both `main` and `test` advance together to **v0.42** (superseding the `v0.41` te
   - **Refined HTTPS certificate card (`web/src/pages/CertsPage.tsx`):** title **「切换模式域名」**, unified submit **「校验切换信息」**, universal pre-flight confirmation modal, non-locking 5-mode dropdown, and automatic public IP resolution when address is blank in `IP 证书` mode.
   - **Streamlined Server Outbounds (`web/src/pages/ExitsPage.tsx`, `internal/panel/exits.go`):** renamed left card to **「出站节点」**, auto-derived manual source names from node tags, and made remote subscription source name optional (auto-derived from URL hostname).
   - **MCP & Remote Control modals, coupled core upgrades, and cleaner subscription card (`SettingsPage.tsx`, `HomePage.tsx`, `App.tsx`, `internal/panel/mcp.go`, `dashboard.go`, `updates.go`):** vertically centered copy buttons in `.sg-mcp-field`, shortened MCP & Remote Control tokens to 16 hex chars (`TokenHex(8)`), removed standalone `内核版本` card/triggers (sing-box upgrades alongside panel releases), and removed verbose client-import / Clash-filtered-node hints from the Home subscription link card. (Official sing-box clients store Remote Control servers in app-local DB and reject unknown JSON keys in `singbox.json`, so the Remote Control key cannot be written into client config JSON.)
-- **Post-v0.42 release-channel alignment on `test` (Decision 60):** Switched from shared-sequence numeric tags across both branches to ClashGate-style same-version channel releases (`vX.YY-test` / `vX.YY-test.N` prereleases on `test`, synced unchanged to `main` for stable `vX.YY` `Latest`). Updated `internal/update/channel.go`, `internal/update/update.go`, `scripts/package.sh`, `install.sh`, `web/src/pages/AboutPage.tsx`, and `.github/workflows/release.yml`. See `### Manual release workflow` and Decision 60 below.
 
 ### Historical 0.41 test prerelease (2026-12-24)
 
@@ -523,12 +530,14 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.40 | Unified latest sing-box preview core on main & test, dual sing-box/Clash ACL4SSR subscription, compatibility badges + Refresh Nodes, Hysteria2 Gecko/BBR/Masquerade, Cloudflare Origin CA, Official Client Remote Control, native TUN/optimistic DNS/`route_only`, and Custom JSON Schema | `internal/config/clash.go`, `internal/panel/dashboard.go`, `internal/panel/certs.go`, `internal/update/channel.go`, `web/src/pages/HomePage.tsx`, `NodesPage.tsx`, `SettingsPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx` |
 | 0.41 | Published v0.41 test prerelease metadata build based on v0.40 source | 1179426 |
 | 0.42 | Batch 2 sing-box 1.14/1.15 protocols (`masque`, `http` H2/H3 + CONNECT-UDP, `ikev2`, `sstp`, `wireguard`, `openvpn`, `cloudflared`) & Tailscale (`Exit Node` / `SSH` / self-hosted `DERP`), plus sing-box per-node traffic fix, refined Certs switching, Outbounds naming, 16-char MCP/RC keys + centered copy buttons, coupled core upgrades, and trimmed subscription card copy | `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `internal/panel/tailscale.go`, `web/src/components/AddNodeModal.tsx`, `web/src/pages/SettingsPage.tsx`, `CertsPage.tsx`, `ExitsPage.tsx`, `HomePage.tsx` |
+| 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.44 (main & test source) | Unified `main` and `test` onto ClashGate-style same-version releases (`vX.YY-test` / `vX.YY-test.N` prereleases on `test` visible only to test channel, promoted unchanged to `main` as `vX.YY` Latest; `0.43` skipped); expanded「连接与协议参数」by default in Add/Edit Node modal; added a「如何获取 Token？」toggle button with step-by-step Cloudflare Zero Trust instructions beside Cloudflare Tunnel Token. |
 | 0.42 (main & test source) | Added 7 sing-box 1.14/1.15 server protocols (MASQUE HTTP/3 VPN, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2 single-port NAT-T, SSTP, WireGuard server with auto X25519 keys + PSK, OpenVPN server TLS mode with auto pinned P-256 cert, Cloudflared portless tunnel inbound) with client `endpoints` splitting in `singbox.json` and Clash support for `http`/`wireguard`; added Tailscale networking (`POST /api/tailscale`, Exit Node, Tailscale SSH, subnet routes, and self-hosted DERP/STUN service) in Settings; carried all `b02779a` fixes (per-node traffic `metadata.type` parsing + 2s poll, Certs `切换模式域名` / `校验切换信息` universal confirm + auto public IP, Server Outbounds `出站节点` + auto/optional names, 16-char MCP/RC keys with centered copy buttons, coupled panel/core upgrades, and trimmed Home subscription card copy). |
 | 0.41 (test prerelease) | Published GitHub Pre-release `v0.41` (`1179426`) metadata build from v0.40 source. |
 | 0.40 (main & test source) | Unified both `main` and `test` onto the newest sing-box preview core; updated positioning to security-first gateway; added single-file ACL4SSR Clash subscription (`/sub/{token}/clash.yaml`) with auto-filtering and redesigned Home subscription switcher; added `sing-box`/`Clash` badges on local and cluster nodes, Refresh Nodes action (`POST /api/inbounds/refresh`), and removed redundant leading dots on Nodes page; added Hysteria2 Gecko/BBR/Masquerade, native client TUN stack + optimistic DNS + test-only `route_only`, Official Client Remote Control (`/singbox-api` Bearer key), Cloudflare Origin CA 15-year cert mode, and Custom JSON Schema download (`GET /api/custom/schema`). |

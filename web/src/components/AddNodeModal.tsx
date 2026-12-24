@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, CircleHelp, SlidersHorizontal } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
@@ -158,6 +158,8 @@ export function AddNodeModal({
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
   const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node))
+  const [optionsOpen, setOptionsOpen] = useState(true)
+  const [showTunnelGuide, setShowTunnelGuide] = useState(false)
   const reqIdRef = useRef('')
 
   const choices = protocols(t)
@@ -311,7 +313,11 @@ export function AddNodeModal({
           )}
         </div>
 
-        <details open={!!node || kind === 'cloudflared'} className="group sg-node-options">
+        <details
+          open={optionsOpen}
+          onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
+          className="group sg-node-options"
+        >
           <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             {t('连接与协议参数')}
@@ -459,13 +465,56 @@ export function AddNodeModal({
 
           {kind === 'cloudflared' && (
             <div className="space-y-3">
-              <Field
-                id="cf-tunnel-token"
-                label={t('Cloudflare Tunnel Token')}
-                value={credentials.tunnelToken}
-                onChange={(value) => setCredential('tunnelToken', value)}
-                placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
-              />
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label htmlFor="cf-tunnel-token" className="text-xs font-medium" style={{ color: 'var(--sg-text-secondary)' }}>
+                    {t('Cloudflare Tunnel Token')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowTunnelGuide((prev) => !prev)}
+                    aria-expanded={showTunnelGuide}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sg-accent-text)] hover:underline cursor-pointer"
+                  >
+                    <CircleHelp size={13} />
+                    <span>{t('如何获取 Token？')}</span>
+                  </button>
+                </div>
+                <SgInput
+                  id="cf-tunnel-token"
+                  dir="ltr"
+                  type="text"
+                  value={credentials.tunnelToken}
+                  onChange={(event) => setCredential('tunnelToken', event.target.value)}
+                  placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  clearable={false}
+                  className="w-full"
+                  inputClassName="font-mono"
+                />
+                {showTunnelGuide && (
+                  <div
+                    className="mt-2 rounded-xl border p-3 text-xs leading-relaxed space-y-1.5"
+                    style={{
+                      borderColor: 'var(--sg-border)',
+                      backgroundColor: 'var(--sg-surface-2, rgba(148,163,184,0.08))',
+                      color: 'var(--sg-text-secondary)',
+                    }}
+                  >
+                    <p className="font-semibold" style={{ color: 'var(--sg-text)' }}>
+                      {t('获取 Cloudflare Tunnel Token 步骤')}
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1">
+                      <li>{t('登录 Cloudflare Zero Trust 控制台（one.dash.cloudflare.com），进入「网络 → Tunnels（隧道）」。')}</li>
+                      <li>{t('点击「创建隧道（Create a tunnel）」，类型选择 Cloudflared，输入名称并保存。')}</li>
+                      <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到上方输入框即可。')}</li>
+                      <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，sing-box 会直接使用此 Token 建立隧道连接。')}</li>
+                    </ol>
+                  </div>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <SgSelect
                   id="cf-tunnel-proto"
