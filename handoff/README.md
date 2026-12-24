@@ -6,11 +6,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.43 on test (2026-12-24)
-
-Companion prerelease of the v0.42 feature baseline (`f8f7534`), with only release metadata changes and the normal test-channel build flag. The owner requires every main release to have a companion test release; publishing test alone must not change main or stable Latest. The CI requires unique shared sequential numeric tags, so publish v0.42 from main and v0.43 from test. Do not move published tags.
-
-### Historical 0.42 feature baseline (2026-12-24)
+## 0. Source 0.42 on main and test (2026-12-24)
 
 Both `main` and `test` advance together to **v0.42** (superseding the `v0.41` test metadata prerelease `1179426` and incorporating the `b02779a` polish fixes). What ships in **v0.42**:
 - **Batch 2 sing-box 1.14/1.15 server protocols (7 protocols, `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `web/src/components/AddNodeModal.tsx`, `NodesPage.tsx`):**
@@ -515,7 +511,6 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.39 | Promote the latest verified test source to the stable release channel | 08edf188 |
 | 0.40 | Unified latest sing-box preview core on main & test, dual sing-box/Clash ACL4SSR subscription, compatibility badges + Refresh Nodes, Hysteria2 Gecko/BBR/Masquerade, Cloudflare Origin CA, Official Client Remote Control, native TUN/optimistic DNS/`route_only`, and Custom JSON Schema | `internal/config/clash.go`, `internal/panel/dashboard.go`, `internal/panel/certs.go`, `internal/update/channel.go`, `web/src/pages/HomePage.tsx`, `NodesPage.tsx`, `SettingsPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx` |
 | 0.41 | Published v0.41 test prerelease metadata build based on v0.40 source | 1179426 |
-| 0.43 | Companion test-channel release of v0.42 features | Release metadata |
 | 0.42 | Batch 2 sing-box 1.14/1.15 protocols (`masque`, `http` H2/H3 + CONNECT-UDP, `ikev2`, `sstp`, `wireguard`, `openvpn`, `cloudflared`) & Tailscale (`Exit Node` / `SSH` / self-hosted `DERP`), plus sing-box per-node traffic fix, refined Certs switching, Outbounds naming, 16-char MCP/RC keys + centered copy buttons, coupled core upgrades, and trimmed subscription card copy | `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `internal/panel/tailscale.go`, `web/src/components/AddNodeModal.tsx`, `web/src/pages/SettingsPage.tsx`, `CertsPage.tsx`, `ExitsPage.tsx`, `HomePage.tsx` |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
@@ -523,7 +518,6 @@ Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
-| 0.43 (test source) | Companion test release of the v0.42 feature baseline. |
 | 0.42 (main & test source) | Added 7 sing-box 1.14/1.15 server protocols (MASQUE HTTP/3 VPN, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2 single-port NAT-T, SSTP, WireGuard server with auto X25519 keys + PSK, OpenVPN server TLS mode with auto pinned P-256 cert, Cloudflared portless tunnel inbound) with client `endpoints` splitting in `singbox.json` and Clash support for `http`/`wireguard`; added Tailscale networking (`POST /api/tailscale`, Exit Node, Tailscale SSH, subnet routes, and self-hosted DERP/STUN service) in Settings; carried all `b02779a` fixes (per-node traffic `metadata.type` parsing + 2s poll, Certs `切换模式域名` / `校验切换信息` universal confirm + auto public IP, Server Outbounds `出站节点` + auto/optional names, 16-char MCP/RC keys with centered copy buttons, coupled panel/core upgrades, and trimmed Home subscription card copy). |
 | 0.41 (test prerelease) | Published GitHub Pre-release `v0.41` (`1179426`) metadata build from v0.40 source. |
 | 0.40 (main & test source) | Unified both `main` and `test` onto the newest sing-box preview core; updated positioning to security-first gateway; added single-file ACL4SSR Clash subscription (`/sub/{token}/clash.yaml`) with auto-filtering and redesigned Home subscription switcher; added `sing-box`/`Clash` badges on local and cluster nodes, Refresh Nodes action (`POST /api/inbounds/refresh`), and removed redundant leading dots on Nodes page; added Hysteria2 Gecko/BBR/Masquerade, native client TUN stack + optimistic DNS + test-only `route_only`, Official Client Remote Control (`/singbox-api` Bearer key), Cloudflare Origin CA 15-year cert mode, and Custom JSON Schema download (`GET /api/custom/schema`). |
