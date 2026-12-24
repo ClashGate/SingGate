@@ -294,7 +294,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // StartTrafficPoller runs a background Clash API traffic poller until ctx is cancelled.
 func (s *Server) StartTrafficPoller(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(10 * time.Second)
+		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
@@ -303,7 +303,7 @@ func (s *Server) StartTrafficPoller(ctx context.Context) {
 			case <-ticker.C:
 				st, err := config.LoadState(s.paths)
 				if err == nil {
-					s.traffic.Poll(st.Settings)
+					s.traffic.PollWithSaveInterval(st.Settings, 10*time.Second)
 				}
 			}
 		}

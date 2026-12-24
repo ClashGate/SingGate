@@ -194,25 +194,70 @@ export function CertsPage({
     : '—'
   const statusText = isMissing ? t('未检测到证书') : isExpiring ? t('即将过期') : t('有效')
 
-  const publicIP = settings.server_ip || state.host_info?.ipv4 || state.host_info?.ipv6 || ''
-  const rawDomain = newDomain.trim()
-  const hostTarget = certificateHost(newDomain)
-  const targetIsIP = hostTarget.includes(':') || /^[0-9.]+$/.test(hostTarget)
-  const sameHost = !!hostTarget && hostTarget === certificateHost(currentTarget)
-  const availableModes = rawDomain && hostTarget
-    ? MODES.filter(mode => supportsHost(mode, hostTarget, targetIsIP))
-    : MODES
-  const selectedMode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0]
+  const publicIP = (settings.server_ip || state.host_info?.ipv4 || state.host_info?.ipv6 || '').trim()
+  const canonicalCurrent = certificateHost(currentTarget)
+  const selectedMode = preferredMode
   const usesCFToken = selectedMode === 'dns' || selectedMode === 'cf-origin'
-  const needsAddress = !supportsHost(selectedMode, currentTarget, currentHostIsIP)
-  const changingHost = rawDomain !== '' || needsAddress
+
+  const rawDomain = newDomain.trim()
+  const parsedInput = rawDomain ? certificateHost(rawDomain) : ''
+  const inputInvalid = rawDomain !== '' && !parsedInput
+
+  // Blank address keeps the current host when compatible, or auto-uses the server's public IP for IP certs.
+  const currentCompatible = !!canonicalCurrent && supportsHost(selectedMode, canonicalCurrent, currentHostIsIP)
+  const autoPulledIP = rawDomain === '' && selectedMode === 'ip' && !currentHostIsIP && !!publicIP
+  const resolvedHost = rawDomain !== ''
+    ? parsedInput
+    : selectedMode === 'ip'
+      ? (currentHostIsIP ? canonicalCurrent : certificateHost(publicIP))
+      : currentCompatible
+        ? canonicalCurrent
+        : ''
+  const resolvedIsIP = !!resolvedHost && (resolvedHost.includes(':') || /^[0-9.]+$/.test(resolvedHost))
+  const hostIncompatible = !!resolvedHost && !supportsHost(selectedMode, resolvedHost, resolvedIsIP)
+  const sameHost = !!resolvedHost && resolvedHost === canonicalCurrent
+  const changingHost = !!resolvedHost && !hostIncompatible && !sameHost
+  const missingRequiredHost = rawDomain === '' && !resolvedHost
+
   const pendingBlocksChange = state.pending_count > 0
   const isTokenOnlyUpdate = !changingHost && usesCFToken && selectedMode === settings.cert_mode &&
     cfTokenDirty && cfToken.trim() !== ''
   const requiresToken = usesCFToken && !settings.has_cf_token && !cfToken.trim()
-  const canSubmit = !taskRunning && !busy && !requiresToken && (changingHost
-    ? !!hostTarget && !sameHost && !pendingBlocksChange
-    : isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual')
+  const hasEffectiveChange = changingHost || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual'
+  const canSubmit = !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
+    !requiresToken && hasEffectiveChange && !(changingHost && pendingBlocksChange)
+
+  const hostFieldError = inputInvalid
+    ? tCode('cert_domain_invalid')
+    : hostIncompatible
+      ? selectedMode === 'ip'
+        ? t('IP 证书模式仅支持公网 IPv4 / IPv6 地址，留空将自动使用本机公网 IP。')
+        : selectedMode === 'port' && resolvedHost.startsWith('*.')
+          ? t('端口模式不支持泛域名 *.xxx，请改用 Cloudflare DNS、Cloudflare Origin CA 或手动证书。')
+          : t('{mode} 模式仅支持域名，不支持 IP 地址。', { mode: modeName(selectedMode) })
+      : ''
+
+  const hostFieldHint = !hostFieldError
+    ? rawDomain !== '' && sameHost
+      ? t('与当前地址一致，将保留当前地址与节点（留空效果相同）。')
+      : autoPulledIP
+        ? t('留空将自动拉取本机公网 IP：{ip}（如需指定其他 IP 可手动输入）', { ip: publicIP })
+        : missingRequiredHost
+          ? selectedMode === 'ip'
+            ? t('未自动检测到本机公网 IP，请手动输入公网 IP。')
+            : t('当前地址不支持 {mode}，请输入目标域名。', { mode: modeName(selectedMode) })
+          : ''
+    : ''
+
+  const hostPlaceholder = selectedMode === 'ip'
+    ? currentHostIsIP && currentTarget
+      ? t('留空保留当前地址（{host}）', { host: currentTarget })
+      : publicIP
+        ? t('留空自动使用本机公网 IP（{ip}）', { ip: publicIP })
+        : '203.0.113.10'
+    : currentCompatible && currentTarget
+      ? t('留空保留当前地址（{host}）', { host: currentTarget })
+      : 'node.example.com'
 
   const executeSubmit = async () => {
     setBusy(true)
@@ -230,7 +275,7 @@ export function CertsPage({
             '/api/cert/domain',
             {
               mode: selectedMode,
-              domain: hostTarget,
+              domain: resolvedHost,
               cf_token: usesCFToken ? cfToken.trim() : '',
             },
             csrf
@@ -259,19 +304,96 @@ export function CertsPage({
 
   const handleSubmit = () => {
     if (!canSubmit) return
-    if (!changingHost) {
-      void executeSubmit()
+    const cfSummary = usesCFToken
+      ? cfToken.trim()
+        ? t('使用新填写的 Cloudflare 凭证')
+        : t('复用已保存的 Cloudflare 凭证')
+      : ''
+
+    if (changingHost) {
+      const targetDisplay = autoPulledIP
+        ? t('{host}（自动使用本机公网 IP）', { host: resolvedHost })
+        : resolvedHost
+      const message = usesCFToken
+        ? t(
+            '模式：{oldMode} → {newMode}；地址：{current} → {target}；凭证：{cred}。确认后将先校验信息并签发证书；成功后所有入站节点将重置为 1 个新密码的默认 Hysteria2 节点，旧订阅链接失效（面板登录密码和端口不变）。',
+            {
+              oldMode: modeName(settings.cert_mode),
+              newMode: modeName(selectedMode),
+              current: currentTarget,
+              target: targetDisplay,
+              cred: cfSummary,
+            }
+          )
+        : t(
+            '模式：{oldMode} → {newMode}；地址：{current} → {target}。确认后将先校验信息并签发证书；成功后所有入站节点将重置为 1 个新密码的默认 Hysteria2 节点，旧订阅链接失效（面板登录密码和端口不变）。',
+            {
+              oldMode: modeName(settings.cert_mode),
+              newMode: modeName(selectedMode),
+              current: currentTarget,
+              target: targetDisplay,
+            }
+          )
+      onOpenConfirm({
+        open: true,
+        title: t('确认切换信息'),
+        message,
+        confirmText: t('确认并校验切换'),
+        tone: 'warn',
+        onConfirm: () => {
+          void executeSubmit()
+        },
+      })
       return
     }
+
+    if (isTokenOnlyUpdate) {
+      onOpenConfirm({
+        open: true,
+        title: t('确认切换信息'),
+        message: t(
+          '模式保持 {mode}，地址保留 {host}。确认后将先校验新填写的 Cloudflare 凭证并保存用于后续自动续期，不重新签发证书，现有节点与订阅不变。',
+          { mode: modeName(selectedMode), host: currentTarget }
+        ),
+        confirmText: t('确认并校验更新'),
+        tone: 'default',
+        onConfirm: () => {
+          void executeSubmit()
+        },
+      })
+      return
+    }
+
+    const message = selectedMode === 'manual' && settings.cert_mode === 'manual'
+      ? t(
+          '模式保持手动证书，地址保留 {host}。确认后将重新校验 /etc/singgate/certs/ 下的证书与私钥并生效，现有节点与订阅不变。',
+          { host: currentTarget }
+        )
+      : usesCFToken
+        ? t(
+            '模式：{oldMode} → {newMode}；地址保留 {host}；凭证：{cred}。确认后将先校验信息并签发证书，保留现有节点与订阅链接。',
+            {
+              oldMode: modeName(settings.cert_mode),
+              newMode: modeName(selectedMode),
+              host: currentTarget,
+              cred: cfSummary,
+            }
+          )
+        : t(
+            '模式：{oldMode} → {newMode}；地址保留 {host}。确认后将先校验信息并签发证书，保留现有节点与订阅链接。',
+            {
+              oldMode: modeName(settings.cert_mode),
+              newMode: modeName(selectedMode),
+              host: currentTarget,
+            }
+          )
+
     onOpenConfirm({
       open: true,
-      title: t('确认更换服务器地址？'),
-      message: t(
-        '从 {current} 更换到 {target}（{mode}）。成功后，所有入站节点将替换为一个使用新密码的 Hysteria2 节点，旧订阅链接失效。面板登录密码和端口不变。',
-        { current: currentTarget, target: hostTarget, mode: modeName(selectedMode) }
-      ),
-      confirmText: t('确认更换'),
-      tone: 'warn',
+      title: t('确认切换信息'),
+      message,
+      confirmText: t('确认并校验切换'),
+      tone: 'default',
       onConfirm: () => {
         void executeSubmit()
       },
@@ -279,7 +401,7 @@ export function CertsPage({
   }
 
   const failureTimeText = failure?.at ? new Date(failure.at * 1000).toLocaleString() : ''
-  const guideTarget = changingHost ? hostTarget : currentTarget
+  const guideTarget = changingHost ? resolvedHost : currentTarget
   const ipGuideTarget = guideTarget || publicIP || t('本机公网 IP')
   const domainGuideTarget = guideTarget || t('你的域名')
   const manualGuideTarget = guideTarget || t('当前目标地址')
@@ -320,7 +442,7 @@ export function CertsPage({
               color: 'var(--sg-text)',
             }}
           >
-            {t('手动证书不会自动续期。更新文件后请点下方「重新校验证书」。')}
+            {t('手动证书不会自动续期。更新文件后请点下方「校验切换信息」重新校验。')}
           </div>
         )}
 
@@ -413,10 +535,12 @@ export function CertsPage({
           className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 scroll-mt-40 outline-none">
           <div className="min-w-0">
             <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
-              {t('切换模式更改域名')}
+              {t('切换模式域名')}
             </h3>
             <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
-              {changingHost ? t('原地址：{host}', { host: currentTarget }) : t('仅切换证书模式会保留原地址、节点和订阅链接。')}
+              {changingHost
+                ? t('原地址：{host}（更换地址后会重建默认节点并更换订阅）', { host: currentTarget })
+                : t('地址留空则保留当前地址；仅切换证书模式会保留现有节点与订阅链接。')}
             </p>
           </div>
 
@@ -427,14 +551,8 @@ export function CertsPage({
               label={t('证书方式')}
               value={selectedMode}
               disabled={busy || taskRunning}
-              onValueChange={(value) => {
-                const next = value as CertMode
-                setPreferredMode(next)
-                if (next === 'ip' && !currentHostIsIP && !newDomain.trim() && publicIP) {
-                  setNewDomain(publicIP)
-                }
-              }}
-              options={availableModes.map((mode) => ({
+              onValueChange={(value) => setPreferredMode(value as CertMode)}
+              options={MODES.map((mode) => ({
                 value: mode,
                 label: `${modeName(mode)}${mode === settings.cert_mode ? ` · ${t('当前')}` : ''}`,
               }))}
@@ -448,12 +566,17 @@ export function CertsPage({
             <SgInput id="cert-new-host" dir="ltr" type="text" value={newDomain}
               onChange={(event) => setNewDomain(event.target.value)}
               disabled={busy || taskRunning}
-              placeholder={needsAddress ? 'node.example.com / 203.0.113.10' : t('留空则保留当前地址')}
+              placeholder={hostPlaceholder}
               className="w-full" inputClassName="font-mono" spellCheck={false}
-              aria-invalid={!!rawDomain && (!hostTarget || sameHost)} />
-            {rawDomain && (!hostTarget || sameHost) && (
-              <p role="status" className="text-xs" style={{ color: 'var(--sg-text-secondary)' }}>
-                {sameHost ? t('地址未变化，留空即可仅切换模式。') : tCode('cert_domain_invalid')}
+              aria-invalid={!!hostFieldError} />
+            {hostFieldError && (
+              <p role="alert" className="text-xs" style={{ color: 'var(--sg-danger)' }}>
+                {hostFieldError}
+              </p>
+            )}
+            {hostFieldHint && (
+              <p role="status" className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                {hostFieldHint}
               </p>
             )}
           </div>
@@ -531,12 +654,7 @@ export function CertsPage({
               onClick={handleSubmit}
               icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             >
-              {busy || taskRunning ? t('处理中…')
-                : changingHost ? t('核对换址信息')
-                : isTokenOnlyUpdate ? t('更新 Cloudflare 凭证')
-                : selectedMode === 'manual'
-                  ? settings.cert_mode === 'manual' ? t('重新校验证书') : t('校验并启用手动证书')
-                  : t('切换模式并签发证书')}
+              {busy || taskRunning ? t('处理中…') : t('校验切换信息')}
             </SgButton>
           </div>
         </Panel>
@@ -573,7 +691,7 @@ export function CertsPage({
               <li>{changingHost
                 ? t('将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。')
                 : t('上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。')}</li>
-              {!changingHost && <li>{t('点击左侧按钮校验并启用。到期前替换文件并点「重新校验证书」即可。')}</li>}
+              {!changingHost && <li>{t('点击左侧「校验切换信息」校验并启用。到期前替换文件后再次校验即可。')}</li>}
             </ol>
           )}
 

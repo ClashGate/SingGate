@@ -307,9 +307,24 @@ type clashConnection struct {
 	Upload   uint64 `json:"upload"`
 	Download uint64 `json:"download"`
 	Metadata struct {
+		Type        string `json:"type"`
 		Inbound     string `json:"inbound"`
 		InboundName string `json:"inboundName"`
 	} `json:"metadata"`
+}
+
+func clashConnectionInboundTag(c clashConnection) string {
+	if tag := strings.TrimSpace(c.Metadata.InboundName); tag != "" {
+		return tag
+	}
+	if tag := strings.TrimSpace(c.Metadata.Inbound); tag != "" {
+		return tag
+	}
+	// sing-box Clash API /connections encodes inbound as "<inboundType>/<inboundTag>" in metadata.type.
+	if _, after, ok := strings.Cut(strings.TrimSpace(c.Metadata.Type), "/"); ok {
+		return strings.TrimSpace(after)
+	}
+	return ""
 }
 
 // TrafficTracker polls sing-box's Clash API and persists cumulative totals across SIGHUP reloads.
@@ -319,6 +334,8 @@ type TrafficTracker struct {
 	mu        sync.Mutex
 	store     TrafficStore
 	connState map[string]NodeTraffic
+	dirty     bool
+	lastSaved time.Time
 }
 
 // NewTrafficTracker initializes a tracker backed by traffic.json.
@@ -338,9 +355,15 @@ func (t *TrafficTracker) Snapshot() TrafficStore {
 	return t.snapshotLocked()
 }
 
-// Poll queries the local Clash API and updates cumulative totals (safe when counters reset on SIGHUP).
-// Network I/O happens outside the mutex.
+// Poll queries the local Clash API and persists cumulative totals immediately when changed.
 func (t *TrafficTracker) Poll(settings Settings) TrafficStore {
+	return t.PollWithSaveInterval(settings, 0)
+}
+
+// PollWithSaveInterval queries the local Clash API and updates cumulative totals (safe when counters reset on SIGHUP).
+// Disk persistence is throttled to at most once per minSaveInterval when minSaveInterval > 0.
+// Network I/O happens outside the mutex.
+func (t *TrafficTracker) PollWithSaveInterval(settings Settings, minSaveInterval time.Duration) TrafficStore {
 	if settings.ClashAPIPort <= 0 || settings.ClashAPISecret == "" {
 		return t.Snapshot()
 	}
@@ -401,10 +424,7 @@ func (t *TrafficTracker) Poll(settings Settings) TrafficStore {
 			continue
 		}
 		activeIDs[c.ID] = true
-		tag := c.Metadata.InboundName
-		if tag == "" {
-			tag = c.Metadata.Inbound
-		}
+		tag := clashConnectionInboundTag(c)
 		if tag == "" {
 			continue
 		}
@@ -434,11 +454,19 @@ func (t *TrafficTracker) Poll(settings Settings) TrafficStore {
 			delete(t.connState, id)
 		}
 	}
+	if changed {
+		t.dirty = true
+	}
+	shouldSave := t.dirty && (minSaveInterval <= 0 || time.Since(t.lastSaved) >= minSaveInterval)
+	if shouldSave {
+		t.dirty = false
+		t.lastSaved = time.Now()
+	}
 
 	out := t.snapshotLocked()
 	t.mu.Unlock()
 
-	if changed {
+	if shouldSave {
 		_ = SaveTraffic(t.paths, out)
 	}
 	return out

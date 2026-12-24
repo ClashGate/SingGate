@@ -24,7 +24,7 @@ func (s *Server) handleMCPResetToken(w http.ResponseWriter, r *http.Request, _ s
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
-	st.Settings.MCPToken = config.TokenHex(32)
+	st.Settings.MCPToken = config.TokenHex(8)
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)

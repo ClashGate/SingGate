@@ -28,12 +28,11 @@ import {
   Shield,
   Sparkles,
 } from 'lucide-react'
-import { ApiError, fetchCoreTask, fetchSession, fetchState, fetchUpgradeStatus, postApi } from './lib/api'
+import { ApiError, fetchSession, fetchState, fetchUpgradeStatus, postApi } from './lib/api'
 import { loadSavedLang, saveLang, translate, translateCode } from './lib/i18n'
 import { applyTheme, loadSavedTheme } from './lib/theme'
 import type {
   ApiResult,
-  CertTaskStatus,
   ClientState,
   InboundView,
   LangCode,
@@ -204,7 +203,7 @@ function LanguageMenu({
 export function App() {
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.40')
+  const [metaVersion, setMetaVersion] = useState('0.41')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
@@ -345,7 +344,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.40')
+        setMetaVersion(sess.version || '0.41')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -557,7 +556,7 @@ export function App() {
         if (Number(d.rc) === 0) {
           if (d.core_failed) {
             showToast(
-              t('面板已升级到 v{v}，但 sing-box 内核这次没有更新成功，可以稍后在首页单独更新内核', { v: d.version }),
+              t('面板已升级到 v{v}，但 sing-box 内核本次未更新成功，可稍后重新执行面板升级', { v: d.version }),
               false
             )
             await sleep(5000)
@@ -640,57 +639,6 @@ export function App() {
     }
     showToast(tCode(res.code, res.params), true)
   }, [handleUnauthorized, ingestState, showToast, startUpgrade, state?.csrf, state?.version, t, tCode])
-
-  // ClashGate updateCoreDirect: start the background task, then poll until it reports done.
-  const runCoreUpdate = useCallback(async () => {
-    if (busyKeyRef.current) {
-      showToast(t('上一个操作还在进行，请稍候'), false)
-      return
-    }
-    setBusyKey('core-update')
-    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
-    try {
-      let start: ApiResult | null = null
-      try {
-        start = await postApi('/api/core/update', {}, state?.csrf, 30000)
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          handleUnauthorized()
-        } else {
-          showToast(t('网络请求失败，请检查面板连接状态'), false)
-        }
-        return
-      }
-      if (!start) return
-      if (!start.ok) {
-        showToast(tCode(start.code, start.params), false, start.detail || '')
-        return
-      }
-      const deadline = Date.now() + 300000
-      while (Date.now() < deadline) {
-        await sleep(1500)
-        let task: CertTaskStatus | null = null
-        try {
-          task = await fetchCoreTask()
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 401) {
-            handleUnauthorized()
-            return
-          }
-          continue // the core restart may drop a request; keep polling
-        }
-        if (!task) continue
-        if (task.done && !task.running) {
-          if (task.state) ingestState(task.state)
-          showToast(tCode(task.code, task.params), task.ok, task.detail || '')
-          return
-        }
-      }
-      showToast(t('更新内核等待超时，请刷新页面查看内核版本状态'), false)
-    } finally {
-      setBusyKey('')
-    }
-  }, [handleUnauthorized, ingestState, showToast, state?.csrf, t, tCode])
 
   // Page opened or refreshed during an upgrade: keep tracking it (ClashGate resumeUpgradeIfRunning).
   useEffect(() => {
@@ -795,17 +743,6 @@ export function App() {
       confirmText: t('确认删除'),
       tone: 'danger',
       onConfirm: () => void runMutation(`/api/inbounds/${item.id}/delete`, {}, `del-${item.key}`),
-    })
-  }
-
-  const handleUpdateCore = () => {
-    setConfirm({
-      open: true,
-      title: t('更新内核'),
-      message: t('将下载最新的 sing-box 内核并重启。重启时所有连接会中断几秒钟，客户端会自动重连。'),
-      confirmText: t('确认更新'),
-      tone: 'warn',
-      onConfirm: () => void runCoreUpdate(),
     })
   }
 
@@ -1009,7 +946,6 @@ export function App() {
     activeTab === 'about' ? t('关于') : (navItems.find((n) => n.tab === activeTab)?.label ?? t('首页'))
   // The About page is opened from Settings, so Settings stays highlighted.
   const navTab: TabKey = activeTab === 'about' ? 'settings' : activeTab
-  const coreHasUpdate = !!state.updates?.core?.has_update && !upgrading
   const panelHasUpdate = !!state.updates?.panel?.has_update && !upgrading
   const subImportName = state.settings.domain || 'SingGate'
   const subImportURL = state.sub_url
@@ -1232,23 +1168,7 @@ export function App() {
                       <span className="sg-ver-v">
                         {state.core_version ? `sing-box v${state.core_version}` : '—'}
                       </span>
-                      <span className="flex items-center gap-1 min-w-0">
-                        {coreHasUpdate && state.updates.core.latest && (
-                          <button
-                            type="button"
-                            onClick={handleUpdateCore}
-                            disabled={busyKey === 'core-update' || upgrading}
-                            aria-label={t('更新内核')}
-                            title={t('更新内核')}
-                            className="sg-ver-up"
-                            data-glass-host={glass ? '' : undefined}
-                          >
-                            {glass && <GlassLayer tint={0.52} />}
-                            {busyKey === 'core-update' ? <Spinner size={11} /> : <ArrowUp size={11} />}
-                            <bdi dir="ltr">v{state.updates.core.latest}</bdi>
-                          </button>
-                        )}
-                      </span>
+                      <span className="flex items-center gap-1 min-w-0" />
                     </div>
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('面板')}</span>
@@ -1446,7 +1366,6 @@ export function App() {
                   onChangeTheme={handleChangeTheme}
                   onSwitchChannel={confirmChannel}
                   onToggleAutoUpdate={handleToggleAutoUpdate}
-                  onUpdateCore={handleUpdateCore}
                   onOpenAbout={() => selectTab('about')}
                   onStateChange={ingestState}
                   onNotify={(msg, ok) => showToast(msg, ok)}

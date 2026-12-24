@@ -112,9 +112,6 @@ export function HomePage({
           ? `sing-box://import-remote-profile?url=${encodeURIComponent(activeSubURL)}#${encodeURIComponent(importName)}`
           : '')
 
-  const clashUnsupportedCount =
-    state.inbounds.filter((item) => !item.pending_delete && item.clash_compatible === false).length +
-    (state.imported_nodes || []).filter((item) => item.clash_compatible === false).length
   const copySubKey = subFormat === 'clash' ? 'sub-url-clash' : 'sub-url-singbox'
 
   return (
@@ -142,11 +139,6 @@ export function HomePage({
           </div>
 
           <div className="space-y-2.5">
-            <p className="sg-card-label">
-              {subFormat === 'clash'
-                ? t('导入 Clash / Mihomo 客户端（Clash Verge / FlClash / Mihomo Party 等）即可使用')
-                : t('导入 sing-box 客户端（SFA / SFI / SFM 等）即可使用')}
-            </p>
             <div
               id="sub-url"
               ref={subBoxRef}
@@ -219,11 +211,6 @@ export function HomePage({
                   {busyKey === '/api/reset-sub' ? t('更换中…') : t('更换链接')}
                 </SgButton>
               </div>
-            )}
-            {subFormat === 'clash' && clashUnsupportedCount > 0 && (
-              <p className="text-xs" style={{ color: 'var(--sg-warn)' }}>
-                {t('Clash 订阅会自动忽略 {n} 个不兼容节点（已在节点页标红）', { n: clashUnsupportedCount })}
-              </p>
             )}
           </div>
 

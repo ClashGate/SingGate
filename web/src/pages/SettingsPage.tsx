@@ -1,7 +1,7 @@
 import { Panel } from '../components/GlassPanel'
 import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
-import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, Cpu, GitBranch, KeyRound, Palette, Radio, RefreshCw, RotateCw } from 'lucide-react'
+import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, GitBranch, KeyRound, Palette, Radio, RotateCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Modal } from '../components/Modal'
@@ -22,7 +22,6 @@ interface SettingsPageProps {
   onChangeTheme: (next: ThemeMode) => void
   onSwitchChannel: (channel: 'stable' | 'test') => void
   onToggleAutoUpdate: (next: boolean) => void
-  onUpdateCore: () => void
   onOpenAbout: () => void
   onStateChange: (next: ClientState) => void
   onNotify: (msg: string, ok?: boolean) => void
@@ -79,7 +78,6 @@ export function SettingsPage({
   onChangeTheme,
   onSwitchChannel,
   onToggleAutoUpdate,
-  onUpdateCore,
   onOpenAbout,
   onStateChange,
   onNotify,
@@ -90,9 +88,6 @@ export function SettingsPage({
   const mcpEnabled = !!state.settings.mcp_enabled
   const rcEnabled = !!state.settings.remote_control_enabled
   const customEnabled = !!(state.custom_active || state.custom_server_enabled || state.settings.custom_server_enabled)
-  const coreSlot = state.updates?.core
-  const coreHasUpdate = !!coreSlot?.has_update && !upgrading
-  const coreBusy = busyKey === 'core-update'
   const autoBusy = busyKey === '/api/settings'
   const [mcpToken, setMcpToken] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
@@ -281,28 +276,6 @@ export function SettingsPage({
         </div>
       </Panel>
 
-      <Panel id="settings-core-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
-              {liquid && <Cpu aria-hidden className="sg-setting-icon" />}{t('内核版本')}
-              {coreHasUpdate && coreSlot?.latest && <span className="sg-pill is-warn">{t('有新版本 {v}', { v: `v${coreSlot.latest}` })}</span>}
-            </h2>
-            {!liquid && <span className="sg-setting-description">sing-box {state.core_version || '—'} · {t('更新时连接会短暂中断')}</span>}
-          </div>
-          <SgButton
-            tone={coreHasUpdate ? 'primary' : 'secondary'}
-            size="sm"
-            disabled={coreBusy || upgrading}
-            onClick={onUpdateCore}
-            className="shrink-0"
-            icon={coreBusy ? <Spinner size={13} /> : <RefreshCw size={13} />}
-          >
-            {coreBusy ? t('更新内核中…') : t('更新内核')}
-          </SgButton>
-        </div>
-      </Panel>
-
       <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="sg-setting-copy">
@@ -371,7 +344,7 @@ export function SettingsPage({
       </Panel>
 
       <Modal open={mcpEnabled && (confirmReset || !!mcpToken)} title={confirmReset ? t('重置 MCP 密钥？') : t('MCP 连接信息')}
-        maxWidth={confirmReset ? 'max-w-md' : 'max-w-2xl'} closeLabel={t('关闭')}
+        maxWidth={confirmReset ? 'max-w-md' : 'max-w-xl'} closeLabel={t('关闭')}
         onClose={() => {
           setMcpToken('')
           setConfirmReset(false)
@@ -391,12 +364,12 @@ export function SettingsPage({
               [t('MCP 地址'), mcpURL, t('复制地址'), t('已复制 MCP 地址')],
               [t('密钥'), mcpToken, t('复制密钥'), t('已复制 MCP 密钥')],
             ].map(([label, value, copy, copied]) => (
-              <div key={label} className="sg-mcp-field">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-semibold">{label}</span>
-                  <SgButton onClick={() => void copyText(value, copied)} icon={<Copy />}>{copy}</SgButton>
+              <div key={label} className="sg-mcp-field flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <code dir="ltr" className="block mt-1 select-all break-all text-sm leading-relaxed">{value}</code>
                 </div>
-                <code dir="ltr" className="block mt-2 select-all break-all text-sm leading-relaxed">{value}</code>
+                <SgButton className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
               </div>
             ))}
             <div className="flex justify-end">
@@ -420,7 +393,7 @@ export function SettingsPage({
       </Panel>
 
       <Modal open={rcEnabled && (confirmRCReset || !!rcToken)} title={confirmRCReset ? t('重置远程控制密钥？') : t('客户端远程控制连接信息')}
-        maxWidth={confirmRCReset ? 'max-w-md' : 'max-w-2xl'} closeLabel={t('关闭')}
+        maxWidth={confirmRCReset ? 'max-w-md' : 'max-w-xl'} closeLabel={t('关闭')}
         onClose={() => {
           setRcToken('')
           setConfirmRCReset(false)
@@ -442,12 +415,12 @@ export function SettingsPage({
               [t('远程控制地址'), rcURL, t('复制地址'), t('已复制远程控制地址')],
               [t('密钥'), rcToken, t('复制密钥'), t('已复制远程控制密钥')],
             ].map(([label, value, copy, copied]) => (
-              <div key={label} className="sg-mcp-field">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-semibold">{label}</span>
-                  <SgButton onClick={() => void copyText(value, copied)} icon={<Copy />}>{copy}</SgButton>
+              <div key={label} className="sg-mcp-field flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <code dir="ltr" className="block mt-1 select-all break-all text-sm leading-relaxed">{value}</code>
                 </div>
-                <code dir="ltr" className="block mt-2 select-all break-all text-sm leading-relaxed">{value}</code>
+                <SgButton className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
               </div>
             ))}
             <div className="flex justify-end">

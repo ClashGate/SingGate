@@ -2915,7 +2915,7 @@ html:not([data-theme="liquid"]) #settings-grid .sg-card > button:hover .sg-setti
 }
 
 .sg-mcp-field {
-  padding: 12px 16px 16px;
+  padding: 14px 16px;
   border: 1px solid var(--sg-border);
   border-radius: 18px;
   background: var(--sg-surface-muted);

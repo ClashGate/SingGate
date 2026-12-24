@@ -245,7 +245,7 @@ func (s *Server) handleRemoteControlResetToken(w http.ResponseWriter, r *http.Re
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
-	st.Settings.RemoteControlToken = config.TokenHex(32)
+	st.Settings.RemoteControlToken = config.TokenHex(8)
 	if err := config.SaveState(s.paths, st); err != nil {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)

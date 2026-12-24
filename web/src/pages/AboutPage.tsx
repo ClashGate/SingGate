@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.41',
+    zh: '修复 sing-box 单节点流量统计失灵；重做 HTTPS 证书「切换模式域名」卡片与「校验切换信息」前置确认弹窗，支持 IP 证书留空自动拉取公网 IP；服务端出站左侧更名为「出站节点」并移除手动来源名称，外部订阅源名称改为选填；缩短 MCP 与客户端远程控制密钥并居中复制按钮，去掉独立内核版本更新卡片（随面板同步升级），精简订阅链接卡片提示文案。',
+    en: 'Fixed per-node traffic accounting for sing-box; refined the HTTPS certificate card (“Switch mode & domain”) with a unified “Verify & switch” confirmation flow and automatic public IP resolution for IP certs; renamed manual Server Outbounds to “Outbound nodes” with auto-derived manual names and optional remote source names; shortened MCP and Remote Control keys with vertically centered copy buttons, removed standalone core updates so sing-box upgrades with the panel, and trimmed verbose subscription card hints.',
+  },
+  {
     v: '0.40',
     zh: '首页订阅卡片支持 sing-box 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 sing-box / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 sing-box 预览内核。',
     en: 'Added dual sing-box and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, sing-box/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest sing-box preview core across both channels.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.31',
     zh: '新增正式与测试通道切换，面板和 sing-box 内核一起切换。精简备份与恢复卡片，分开换证与换址，防止换证误重置节点。',
     en: 'Switch the panel and sing-box together between stable and test releases. Compact backup controls and separate certificate and address changes help prevent unintended node resets.',
-  },
-  {
-    v: '0.30',
-    zh: '优化玻璃主题和手机导航。服务端分流支持搜索、直接选择首选出站和草稿冲突提示，修复新增规则会改变默认出站的问题。入站节点只保留复制链接，HTTPS 目标地址改为行内编辑。',
-    en: 'Refined Glass and mobile navigation. Search server rules, pick a primary outbound and see draft conflicts. Adding a rule now preserves the default outbound. Inbound cards keep only Copy link, and HTTPS targets can be edited inline.',
   },
 ]
 

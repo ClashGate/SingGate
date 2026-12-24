@@ -480,7 +480,7 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	st := old
 	st.Settings.AutoUpdate, st.Settings.MCPEnabled, st.Settings.Lang = b.AutoUpdate, b.MCPEnabled, b.Lang
 	if b.MCPEnabled && st.Settings.MCPToken == "" {
-		st.Settings.MCPToken = config.TokenHex(32)
+		st.Settings.MCPToken = config.TokenHex(8)
 	}
 	st.PendingSubToken = ""
 	st.Inbounds, st.Live = b.Inbounds, config.CloneInbounds(b.Inbounds)

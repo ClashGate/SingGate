@@ -28,7 +28,6 @@ interface Props {
 type Source = ClientState['sources'][number]
 
 export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props) {
-  const [manualName, setManualName] = useState('')
   const [manualRaw, setManualRaw] = useState('')
   const [remoteName, setRemoteName] = useState('')
   const [remoteUrl, setRemoteUrl] = useState('')
@@ -48,18 +47,17 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
   async function addManual(event: FormEvent) {
     event.preventDefault()
-    if (!manualRaw.trim() || !manualName.trim()) return
+    if (!manualRaw.trim()) return
     setBusyKey('add-manual')
     setMessage('')
     setError('')
     try {
-      const result = await postApi('/api/outbounds', { name: manualName.trim(), raw: manualRaw }, state.csrf)
+      const result = await postApi('/api/outbounds', { raw: manualRaw }, state.csrf)
       if (!result.ok || !result.state) {
         setError(failureText(result.code, result.params))
         return
       }
       ingest(result.state)
-      setManualName('')
       setManualRaw('')
       setMessage(t('已更新出站草稿'))
     } catch {
@@ -71,7 +69,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
   async function addRemote(event: FormEvent) {
     event.preventDefault()
-    if (!remoteUrl.trim() || !remoteName.trim()) return
+    if (!remoteUrl.trim()) return
     setBusyKey('add-remote')
     setMessage('')
     setError('')
@@ -245,7 +243,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-base font-bold tracking-tight">{t('服务端出站')}</h2>
+            <h2 className="text-base font-bold tracking-tight">{t('出站节点')}</h2>
             <span
               className="px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums"
               style={{
@@ -303,22 +301,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
 
           <form onSubmit={(event) => void addManual(event)} className="space-y-3">
             <div>
-              <label htmlFor="manual-source-name" className="block text-xs font-semibold mb-1.5">
-                {t('来源名称')}
-              </label>
-              <SgInput
-                id="manual-source-name"
-                type="text"
-                maxLength={128}
-                value={manualName}
-                onChange={(event) => setManualName(event.target.value)}
-                placeholder={t('来源名称')}
-                className="w-full"
-                clearable
-                clearLabel={t('清空')}
-              />
-            </div>
-            <div>
               <label htmlFor="manual-source-raw" className="block text-xs font-semibold mb-1.5">
                 {t('分享链接 / 节点内容')}
               </label>
@@ -341,7 +323,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                 type="submit"
                 tone="primary"
                 size="sm"
-                disabled={!!busyKey || !manualName.trim() || !manualRaw.trim()}
+                disabled={!!busyKey || !manualRaw.trim()}
                 icon={
                   busyKey === 'add-manual' ? <Spinner size={13} /> : <Plus size={13} />
                 }
@@ -425,7 +407,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
             </div>
             <div className="min-w-0">
               <label htmlFor="remote-source-name" className="block text-xs font-semibold mb-1.5">
-                {t('来源名称')}
+                {t('来源名称（可选）')}
               </label>
               <SgInput
                 id="remote-source-name"
@@ -433,8 +415,10 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
                 maxLength={128}
                 value={remoteName}
                 onChange={(event) => setRemoteName(event.target.value)}
-                placeholder={t('来源名称')}
+                placeholder={t('留空自动使用订阅域名')}
                 className="w-full"
+                clearable
+                clearLabel={t('清空')}
               />
             </div>
             <SgButton
@@ -442,7 +426,7 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
               tone="primary"
               size="md"
               className="shrink-0"
-              disabled={!!busyKey || !remoteName.trim() || !remoteUrl.trim()}
+              disabled={!!busyKey || !remoteUrl.trim()}
               icon={busyKey === 'add-remote' ? <Spinner size={13} /> : <Plus size={13} />}
             >
               {busyKey === 'add-remote' ? t('导入中…') : t('导入订阅')}

@@ -2,12 +2,15 @@ package panel
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/ClashGate/SingGate/internal/config"
 )
@@ -45,6 +48,65 @@ func sourceViews(sources []config.Source) []sourceView {
 	return views
 }
 
+func clampUTF8Bytes(s string, maxBytes int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if len(s) <= maxBytes {
+		return s
+	}
+	out := make([]byte, 0, maxBytes)
+	for _, r := range s {
+		if len(out)+len(string(r)) > maxBytes {
+			break
+		}
+		out = append(out, string(r)...)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func deriveSourceName(src config.Source) string {
+	if src.URL != "" {
+		if u, err := url.Parse(src.URL); err == nil {
+			if host := clampUTF8Bytes(u.Hostname(), 112); host != "" {
+				return host
+			}
+		}
+		return "subscription"
+	}
+	if len(src.Nodes) > 0 {
+		base := clampUTF8Bytes(src.Nodes[0].Tag, 96)
+		if base == "" {
+			base = "node"
+		}
+		if len(src.Nodes) > 1 {
+			return fmt.Sprintf("%s (+%d)", base, len(src.Nodes)-1)
+		}
+		return base
+	}
+	return "node"
+}
+
+func uniqueSourceName(base string, existing []config.Source) string {
+	taken := make(map[string]bool, len(existing))
+	for _, s := range existing {
+		taken[s.Name] = true
+	}
+	if !taken[base] {
+		return base
+	}
+	prefix := clampUTF8Bytes(base, 112)
+	for n := 2; ; n++ {
+		cand := fmt.Sprintf("%s (%d)", prefix, n)
+		if !taken[cand] {
+			return cand
+		}
+	}
+}
+
 func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	reject := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodeInvalidImport}) }
 	var in struct{ Raw, URL, Name string }
@@ -56,12 +118,7 @@ func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, s
 	}
 	id := r.PathValue("id")
 	action := r.PathValue("action")
-	if action == "" {
-		if strings.TrimSpace(in.Name) == "" {
-			reject()
-			return
-		}
-	}
+	autoName := action == "" && strings.TrimSpace(in.Name) == ""
 	src := config.Source{ID: config.TokenHex(16), Name: strings.TrimSpace(in.Name), URL: strings.TrimSpace(in.URL)}
 	switch action {
 	case "refresh":
@@ -108,15 +165,18 @@ func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, s
 			s.writeJSON(w, r, 200, map[string]any{"ok": true, "nodes": src.Nodes})
 			return
 		}
+		if autoName {
+			src.Name = deriveSourceName(src)
+		}
 	}
-	if err := s.changeSource(action, id, src); err != nil {
+	if err := s.changeSource(action, id, src, autoName); err != nil {
 		reject()
 		return
 	}
 	s.respondMutation(w, r, true, CodeOK, nil, "", sess.CSRF)
 }
 
-func (s *Server) changeSource(action, id string, src config.Source) error {
+func (s *Server) changeSource(action, id string, src config.Source, autoName bool) error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, e := config.LoadState(s.paths)
@@ -124,6 +184,9 @@ func (s *Server) changeSource(action, id string, src config.Source) error {
 		return e
 	}
 	if action == "" {
+		if autoName {
+			src.Name = uniqueSourceName(src.Name, st.Sources)
+		}
 		st.Sources = append(st.Sources, src)
 	} else {
 		i := slices.IndexFunc(st.Sources, func(x config.Source) bool { return x.ID == id })

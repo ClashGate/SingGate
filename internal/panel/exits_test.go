@@ -267,12 +267,38 @@ func TestOutboundLifecycle(t *testing.T) {
 	if !strings.Contains(body, CodeSourceFetchFailed) || !strings.Contains(body, "500") {
 		t.Fatalf("upstream error lost actionable detail: %s", body)
 	}
-	post("/api/convert", `{"raw":"`+node+`"}`, http.StatusBadRequest)
+	convertReq, _ := json.Marshal(map[string]string{"raw": node})
+	post("/api/convert", string(convertReq), http.StatusOK)
+	post("/api/convert", `{"raw":"invalid-node"}`, http.StatusBadRequest)
 	s.sourceHTTP = nil
 	s.fetchSource = func(context.Context, string) (string, error) { return "", fetchErr }
 	body = post(endpoint, `{"name":"provider","url":"`+fixture+`"}`, http.StatusBadRequest)
 	if !strings.Contains(body, CodeInvalidImport) {
 		t.Fatalf("custom fetch hook compatibility changed: %s", body)
+	}
+
+	// Auto-naming when source name is omitted (manual -> node tag, remote -> URL hostname)
+	manualNoName, _ := json.Marshal(map[string]string{"raw": `{"type":"socks","tag":"edge-auto","server":"example.org","server_port":1081}`})
+	post(endpoint, string(manualNoName), http.StatusOK)
+	sources := state().Sources
+	if sources[len(sources)-1].Name != "edge-auto" {
+		t.Fatalf("expected auto manual source name edge-auto, got %q", sources[len(sources)-1].Name)
+	}
+	s.fetchSource = func(context.Context, string) (string, error) {
+		return `{"type":"socks","tag":"sub-auto","server":"example.org","server_port":1082}`, nil
+	}
+	post(endpoint, `{"url":"`+fixture+`"}`, http.StatusOK)
+	sources = state().Sources
+	if sources[len(sources)-1].Name != "provider.example.org" {
+		t.Fatalf("expected auto remote source name provider.example.org, got %q", sources[len(sources)-1].Name)
+	}
+	s.fetchSource = func(context.Context, string) (string, error) {
+		return `{"type":"socks","tag":"sub-auto-2","server":"example.org","server_port":1083}`, nil
+	}
+	post(endpoint, `{"url":"`+fixture+`"}`, http.StatusOK)
+	sources = state().Sources
+	if sources[len(sources)-1].Name != "provider.example.org (2)" {
+		t.Fatalf("expected disambiguated remote source name provider.example.org (2), got %q", sources[len(sources)-1].Name)
 	}
 }
 

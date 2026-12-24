@@ -110,7 +110,7 @@ func TestMCPCredentialResponse(t *testing.T) {
 		var res struct {
 			Token string `json:"mcp_token"`
 		}
-		if json.Unmarshal([]byte(raw), &res) != nil || len(res.Token) != 64 || strings.Count(raw, res.Token) != 1 {
+		if json.Unmarshal([]byte(raw), &res) != nil || len(res.Token) != 16 || strings.Count(raw, res.Token) != 1 {
 			t.Fatal("expected a single credential outside of client state")
 		}
 		return res.Token

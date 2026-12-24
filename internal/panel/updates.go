@@ -69,14 +69,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 	if body.MCPEnabled != nil {
 		st.Settings.MCPEnabled = *body.MCPEnabled
 		if *body.MCPEnabled && st.Settings.MCPToken == "" {
-			st.Settings.MCPToken = config.TokenHex(32)
+			st.Settings.MCPToken = config.TokenHex(8)
 		}
 	}
 	enablingRC := body.RemoteControlEnabled != nil && *body.RemoteControlEnabled && !st.Settings.RemoteControlEnabled
 	if body.RemoteControlEnabled != nil {
 		st.Settings.RemoteControlEnabled = *body.RemoteControlEnabled
 		if *body.RemoteControlEnabled && st.Settings.RemoteControlToken == "" {
-			st.Settings.RemoteControlToken = config.TokenHex(32)
+			st.Settings.RemoteControlToken = config.TokenHex(8)
 		}
 	}
 	if body.CustomServerEnabled != nil {
@@ -323,10 +323,10 @@ func (s *Server) updateWatchOnce(now time.Time) {
 			log.Printf("SingGate version check failed: %v", err)
 		}
 	}
-	s.applyAutoUpdate(now, coreCur)
+	s.applyAutoUpdate(now)
 }
 
-func (s *Server) applyAutoUpdate(now time.Time, coreCur string) {
+func (s *Server) applyAutoUpdate(now time.Time) {
 	st, err := config.LoadState(s.paths)
 	if err != nil || !st.Settings.AutoUpdate {
 		return
@@ -335,17 +335,12 @@ func (s *Server) applyAutoUpdate(now time.Time, coreCur string) {
 	if now.Sub(time.Unix(cs.AutoAppliedAt, 0)) < update.CheckInterval {
 		return
 	}
-	coreHas := cs.Core.HasUpdate
-	if latest, err := s.ops.CheckCoreLatest(); err == nil {
-		update.RecordCore(s.paths, coreCur, latest)
-		coreHas = update.Newer(latest, coreCur)
-	}
 	panelHas := cs.Panel.HasUpdate
 	if latest, err := s.ops.CheckPanelLatest(); err == nil {
 		update.RecordPanel(s.paths, latest)
 		panelHas = update.Newer(latest, version.Running)
 	}
-	if !coreHas && !panelHas {
+	if !panelHas {
 		update.MarkAutoApplied(s.paths, now)
 		return
 	}

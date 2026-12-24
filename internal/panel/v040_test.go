@@ -179,8 +179,8 @@ func TestV040RemoteControlBearerAuthAndReset(t *testing.T) {
 		Token string `json:"remote_control_token"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &enableResp)
-	if len(enableResp.Token) < 32 {
-		t.Fatalf("expected generated remote_control_token, got %q", enableResp.Token)
+	if len(enableResp.Token) != 16 {
+		t.Fatalf("expected 16-char generated remote_control_token, got %q", enableResp.Token)
 	}
 
 	// Valid Bearer token proxies to upstream with rewritten ClashAPISecret
