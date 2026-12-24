@@ -6,7 +6,11 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.38 on test (2026-12-24)
+## 0. Source 0.39 on main and test (2026-12-24)
+
+The owner requested a new stable release from the latest pushed source. Both branches advance to the same versioned commit on top of v0.38 (08edf188), which includes ca70244 and the v0.37 notification fix. The main branch was an ancestor of test with no main-only commits. Version 0.39 changes release metadata only, preserving all shipped fixes and the latest-stable installer entry point. Publish v0.39 from main via the existing Release SingGate workflow, with the exact candidate SHA and build_only unchecked. The stable build does not pin a prerelease sing-box core. Do not republish v0.38 or create a second release for the same tag.
+
+### Historical 0.38 preparation (2026-12-24)
 
 The v0.38 test candidate builds on v0.37 (`70ec04b`) with feature commit `ca70244`:
 - **Record logo palette (`web/public/brand/singgate.svg`, `?record3`):** Replaced the cyan/blue/lilac + yellow disc with a deep obsidian-indigo vinyl disc, subtle concentric grooves, balanced ice-white sheen arcs, and a cobalt-blue center label with a light spindle hole and crisp bevel rim that reads clearly across default, dark, Liquid Glass, and login backgrounds. Harmonized floating note accents in `.sg-record`.
@@ -458,6 +462,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.36 | Package the latest test branch routing, certificate, MCP, backup and outbound fixes | 5b8da44, 57ba753 |
 | 0.37 | Restore desktop notification alignment and first-row spacing | 40bb9ce |
 | 0.38 | Redesign record logo palette, polish default theme UI, and harden proxy/firewall/installer/frontend stability & compatibility | ca70244 |
+| 0.39 | Promote the latest verified test source to the stable release channel | 08edf188 |
 | later | Deferred items only (extra subscription formats skipped per decision 28; ru/fa RTL, more protocols, and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
@@ -465,6 +470,7 @@ Version history (fill in as versions ship):
 | Version | Highlights |
 | --- | --- |
 | 0.38 (test source) | Redesigned obsidian-indigo & cobalt vinyl logo (`?record3`), polished default theme layout/controls/topbar alignment/full-width server info strip, and hardened API proxy streams, firewall checks, installer fallbacks, fetch timeouts and touch drag reordering. |
+| 0.39 (stable source) | Promote v0.38 changes to main and synchronize release metadata on both branches. |
 | 0.37 (test source) | Includes right-aligned notifications below the toolbar and consistent first-row card spacing. |
 | 0.36 (test source) | Release preparation for the latest pushed fixes; see section 0. |
 | 0.35 (test source) | MiSans and original wallpaper bundled locally, brighter record palette, five settings rows, top-center notifications and corrected scroll bounds. Anonymous statistics remains disabled. |
