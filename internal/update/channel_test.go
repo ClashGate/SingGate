@@ -16,8 +16,16 @@ import (
 )
 
 func TestPanelTestRevision(t *testing.T) {
-	if !Newer("v0.32-test.2", "0.32-test.1") || !Newer("0.32-test.10", "0.32-test.9") ||
-		Newer("0.32-test.1", "0.32-test.2") || Newer("0.32-test.2", "0.32") {
+	if !Newer("v0.43-test", "0.42-test") ||
+		!Newer("v0.43-test", "0.42") ||
+		!Newer("v0.43-test.1", "0.43-test") ||
+		!Newer("v0.43-test.2", "0.43-test") ||
+		!Newer("v0.43-test.2", "0.43-test.1") ||
+		!Newer("0.43-test.10", "0.43-test.9") ||
+		Newer("0.43-test", "0.43-test") ||
+		Newer("0.43-test.1", "0.43-test.2") ||
+		Newer("0.43-test.2", "0.43") ||
+		!Newer("0.43", "0.43-test.2") {
 		t.Fatal("incorrect panel test revision ordering")
 	}
 }
@@ -28,14 +36,15 @@ func TestChannelSelection(t *testing.T) {
 		{TagName: "v1.15.0-beta.10", Prerelease: true},
 		{TagName: "v1.15.0-rc.1", Draft: true, Prerelease: true},
 		{TagName: "v1.15.1"},
-		{TagName: "v0.31-test.1", Prerelease: true},
-		{TagName: "v0.31-test.3", Prerelease: true},
-		{TagName: "v0.34", Prerelease: true},
-		{TagName: "v0.33", Prerelease: true},
-		{TagName: "v0.35", Prerelease: true, Draft: true},
-		{TagName: "v0.36"},
+		{TagName: "v0.41", Prerelease: true},
+		{TagName: "v0.42-test", Prerelease: true},
+		{TagName: "v0.42"},
+		{TagName: "v0.43-test", Prerelease: true},
+		{TagName: "v0.43-test.2", Prerelease: true},
+		{TagName: "v0.44-test", Prerelease: true, Draft: true},
+		{TagName: "v0.44"},
 	}
-	for slug, want := range map[string]string{CoreRepo: "1.15.0-beta.10", PanelSlug(): "0.34"} {
+	for slug, want := range map[string]string{CoreRepo: "1.15.0-beta.10", PanelSlug(): "0.43-test.2"} {
 		got, err := selectTestRelease(slug, list)
 		if err != nil || got.Version() != want {
 			t.Fatalf("%s: %s %v", slug, got.Version(), err)

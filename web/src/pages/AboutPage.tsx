@@ -128,8 +128,9 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
           </p>
           <ol className="sg-timeline mt-5">
             {CHANGELOG.map((item, index) => {
-              const hasCurrent = CHANGELOG.some((entry) => entry.v === state.version)
-              const current = item.v === state.version || (index === 0 && !hasCurrent)
+              const baseVer = state.version.split('-')[0]
+              const hasCurrent = CHANGELOG.some((entry) => entry.v === baseVer)
+              const current = item.v === baseVer || (index === 0 && !hasCurrent)
               return (
                 <li key={item.v} className={`sg-timeline-item ${current ? 'is-current' : ''}`}>
                   <span className="sg-timeline-dot" aria-hidden="true" />

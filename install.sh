@@ -437,7 +437,8 @@ install_binaries() {
     install -m 755 "$LOCAL_BINARY" "$SELF_BIN"
   else
     tmp=$(mktemp -d /tmp/sg-bin.XXXXXX)
-    url="https://github.com/${REPO_SLUG}/releases/download/v${SG_VERSION}/singgate-linux-${arch}.tar.gz"
+    local dl_tag="${SG_RELEASE_TAG:-v${SG_VERSION}}"
+    url="https://github.com/${REPO_SLUG}/releases/download/${dl_tag}/singgate-linux-${arch}.tar.gz"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
       || { rm -rf "$tmp"; die "$(L "下载 SingGate 失败：$url" "Failed to download SingGate: $url")"; }
     local sg_found

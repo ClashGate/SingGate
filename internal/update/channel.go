@@ -24,7 +24,9 @@ func Channel() string {
 func ValidChannel(channel string) bool { return channel == "stable" || channel == "test" }
 
 var (
-	panelTestTag = regexp.MustCompile(`^v[0-9]+\.[0-9]{2}$`)
+	// Test prereleases use vX.YY-test (or vX.YY-test.N for multiple test builds of the
+	// same base version); also match legacy pure-numeric prereleases (v0.33..v0.41).
+	panelTestTag = regexp.MustCompile(`^v[0-9]+\.[0-9]{2}(-test(\.[1-9][0-9]*)?)?$`)
 	coreTestTag  = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$`)
 	coreAnyTag   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$`)
 )

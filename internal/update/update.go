@@ -552,9 +552,10 @@ func stagePanel(rel Release, tmp string) error {
 	if err := DownloadTarGzBinary(u, "singgate", tmp); err != nil {
 		return err
 	}
+	base := strings.SplitN(latest, "-", 2)[0]
 	if out, err := runQuiet(tmp, "version"); err != nil {
 		return fmt.Errorf("downloaded singgate does not run: %s", out)
-	} else if out != "SingGate v"+latest {
+	} else if out != "SingGate v"+latest && !(strings.Contains(latest, "-") && out == "SingGate v"+base) {
 		return fmt.Errorf("downloaded singgate version does not match v%s", latest)
 	}
 	return nil
