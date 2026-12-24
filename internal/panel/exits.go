@@ -202,7 +202,7 @@ func (s *Server) changeSource(action, id string, src config.Source, autoName boo
 			st.Sources[i] = src
 		}
 	}
-	if !config.ValidSources(st.Sources) || st.Routing.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...)) != nil {
+	if !config.ValidSources(st.Sources) || st.Routing.Validate(config.ServerTargetsForCluster(st.Sources, s.clusterCompileOptions())) != nil {
 		return config.ErrImport
 	}
 	return config.SaveState(s.paths, st)

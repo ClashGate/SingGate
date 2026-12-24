@@ -188,6 +188,7 @@ export interface ClientState {
   host_info: HostInfo
   inbounds: InboundView[]
   imported_nodes?: ClusterImportedNode[]
+  cluster_member_count?: number
   all_outbounds_json: string
   pending_count: number
   pending_items: PendingItem[]

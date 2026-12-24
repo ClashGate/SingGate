@@ -82,11 +82,10 @@ export function ClusterPage({
   const [code, setCode] = useState('')
   const [syncPassword, setSyncPassword] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [confirm, setConfirm] = useState<{ action: Action; target: string }>()
+  const [confirm, setConfirm] = useState<{ action: Action; target: string; name?: string }>()
   const [addMode, setAddMode] = useState<'deploy' | 'existing'>('deploy')
   const savedNodeName = state.settings.node_name || ''
   const [nameTouched, setNameTouched] = useState(false)
@@ -181,7 +180,6 @@ export function ClusterPage({
     let opening = false
     setBusy(true)
     if (action === 'add') setAdding(true)
-    setNotice('')
     setConfirm(undefined)
     setSyncPassword('')
     setFailed(false)
@@ -207,22 +205,30 @@ export function ClusterPage({
       }
       if (action === 'add') {
         setOrigin('')
-        setNotice(t('已建立双向互联并加入服务端出站。'))
+        onNotify(t('已加入集群。'), true)
       }
-      if (action === 'mesh-sync') setNotice(t('已检查集群成员。'))
-      if (cluster.pending_mesh) setNotice(action === 'remove' || action === 'leave-all'
-        ? t('本机已断开。部分成员未收到通知，恢复在线后请检查集群。')
-        : t('部分成员未能自动互联，恢复在线后可点成员的「检查」重试。'))
+      if (action === 'mesh-sync') onNotify(t('已检查集群成员。'), true)
+      if (cluster.pending_mesh) {
+        onNotify(
+          action === 'remove' || action === 'leave-all'
+            ? t('本机已断开。部分成员未收到通知，恢复在线后请检查集群。')
+            : t('部分成员未能自动互联，恢复在线后可点成员的「检查」重试。'),
+          true,
+        )
+      }
       if (action === 'open' && response.url) {
         opening = true
         if (loginWindow && !loginWindow.closed) loginWindow.location.replace(response.url)
         else window.open(response.url, '_blank', 'noopener,noreferrer')
       }
       if (action === 'upgrade') {
-        setNotice(t('已向成员发送升级指令，稍后可刷新健康状态确认新版本。'))
+        onNotify(t('已向成员发送升级指令，稍后可刷新健康状态确认新版本。'), true)
       }
       if (action === 'sync-config') {
-        setNotice([t('配置已同步到成员并生效。'), ...(response.port_changes?.length ? [t('已自动调整冲突端口'), ...response.port_changes] : [])].join(' · '))
+        onNotify(
+          [t('配置已同步到成员并生效。'), ...(response.port_changes?.length ? [t('已自动调整冲突端口'), ...response.port_changes] : [])].join(' · '),
+          true,
+        )
       }
     } catch {
       setFailed(true)
@@ -253,7 +259,6 @@ export function ClusterPage({
   async function saveNodeName() {
     if (nameBusy || nodeNameError || nodeNameUnchanged) return
     setNameBusy(true)
-    setNotice('')
     setFailed(false)
     setError('')
     try {
@@ -264,7 +269,7 @@ export function ClusterPage({
         return
       }
       await fetchState().then(ingest)
-      setNotice(t('本机名称已保存为「{name}」，其他成员检查后会同步显示。', { name: nodeNameTrimmed }))
+      onNotify(t('本机名称已保存为「{name}」，其他成员检查后会同步显示。', { name: nodeNameTrimmed }), true)
     } catch {
       setFailed(true)
       setError(t('本机名称保存失败'))
@@ -354,19 +359,6 @@ export function ClusterPage({
   return (
     <>
     <fieldset disabled={busy} className="space-y-4 min-w-0">
-      {notice && (
-        <div
-          role="status"
-          className="rounded-xl border px-4 py-3 text-sm"
-          style={{
-            background: 'var(--sg-live-bg)',
-            borderColor: 'var(--sg-live-border)',
-            color: 'var(--sg-live)',
-          }}
-        >
-          {notice}
-        </div>
-      )}
       {failed && (
         <div
           role="alert"
@@ -622,14 +614,12 @@ export function ClusterPage({
           <div className="divide-y border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
             {members.map(member => {
               const status = member.status
-              const memberConfirm = confirm && confirm.target === member.origin ? confirm : undefined
               const healthy = status !== 'unreachable'
               return (
                 <div key={member.origin} className="p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`sg-live-dot ${healthy ? 'is-ok' : 'is-bad'}`} />
                         <strong className="break-all text-sm font-bold">
                           {member.node_name || member.origin}
                         </strong>
@@ -673,92 +663,22 @@ export function ClusterPage({
                       <SgButton
                         tone="secondary"
                         size="sm"
-                        onClick={() => setConfirm({ action: 'upgrade', target: member.origin })}
+                        onClick={() => setConfirm({ action: 'upgrade', target: member.origin, name: member.node_name || member.origin })}
                       >
                         {t('更新')}
                       </SgButton>
                       <SgButton
                         tone="danger"
                         size="sm"
-                        onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin })}
+                        onClick={() => setConfirm({ action: member.product ? 'remove' : 'leave', target: member.origin, name: member.node_name || member.origin })}
                       >
                         {t('移除')}
                       </SgButton>
                     </div>
                   </div>
-
-                  {memberConfirm && (
-                    <div
-                      className="rounded-xl border p-4 space-y-3"
-                      style={{
-                        background: 'var(--sg-warn-bg)',
-                        borderColor: 'var(--sg-warn-border)',
-                      }}
-                    >
-                      <p className="break-all text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
-                        {memberConfirm.action === 'upgrade'
-                          ? t('确认远程升级此成员的面板与内核？')
-                          : memberConfirm.action === 'sync-config'
-                            ? t('将本机已应用的节点、出站、分流、设置和登录密码覆盖到此成员，保留对方证书与集群互联。端口冲突会自动调整。')
-                            : t('确认从整个集群移除此成员？')}{' '}
-                        {memberConfirm.target}
-                      </p>
-                      {memberConfirm.action === 'sync-config' && (
-                        <label className="block text-xs font-semibold">
-                          <span className="block mb-1.5">{t('对方面板密码')}</span>
-                          <SgInput
-                            type="password"
-                            className="w-full"
-                            autoComplete="off"
-                            value={syncPassword}
-                            onChange={event => setSyncPassword(event.target.value)}
-                          />
-                        </label>
-                      )}
-                      <div className="flex gap-2 flex-wrap">
-                        <SgButton
-                          tone="primary"
-                          size="sm"
-                          disabled={memberConfirm.action === 'sync-config' && !syncPassword}
-                          onClick={() => run(memberConfirm.action, memberConfirm.target)}
-                        >
-                          {t('确认操作')}
-                        </SgButton>
-                        <SgButton
-                          tone="secondary"
-                          size="sm"
-                          onClick={() => { setConfirm(undefined); setSyncPassword('') }}
-                        >
-                          {t('取消')}
-                        </SgButton>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )
             })}
-          </div>
-        )}
-
-        {confirm?.action === 'leave-all' && (
-          <div
-            className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3"
-            style={{
-              background: 'var(--sg-warn-bg)',
-              borderColor: 'var(--sg-warn-border)',
-            }}
-          >
-            <p className="text-sm font-medium" style={{ color: 'var(--sg-warn)' }}>
-              {t('退出集群并断开本机与所有成员的互联？')}
-            </p>
-            <div className="flex gap-2">
-              <SgButton tone="secondary" size="sm" onClick={() => setConfirm(undefined)}>
-                {t('取消')}
-              </SgButton>
-              <SgButton tone="danger" size="sm" onClick={() => void run('leave-all')}>
-                {t('确认操作')}
-              </SgButton>
-            </div>
           </div>
         )}
 
@@ -1081,6 +1001,52 @@ export function ClusterPage({
         <Spinner size={18} />
         <span>{t('正在和对方面板建立双向加密互联，请稍候…')}</span>
       </div>
+    </Modal>
+    <Modal
+      open={!!confirm}
+      title={
+        confirm?.action === 'leave-all'
+          ? t('退出集群')
+          : confirm?.action === 'upgrade'
+            ? t('远程升级成员')
+            : t('移除成员')
+      }
+      maxWidth="max-w-sm"
+      closeLabel={t('关闭')}
+      onClose={() => { setConfirm(undefined); setSyncPassword('') }}
+    >
+      {confirm && (
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed break-all" style={{ color: 'var(--sg-text-secondary)' }}>
+            {confirm.action === 'leave-all'
+              ? t('退出集群并断开本机与所有成员的互联？')
+              : confirm.action === 'upgrade'
+                ? t('确认远程升级此成员的面板与内核？')
+                : t('确认从整个集群移除此成员？')}
+          </p>
+          {confirm.target && (
+            <p className="text-xs font-mono break-all" dir="ltr" style={{ color: 'var(--sg-text-muted)' }}>
+              {confirm.name && confirm.name !== confirm.target ? `${confirm.name} (${confirm.target})` : confirm.target}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <SgButton
+              tone="secondary"
+              size="sm"
+              onClick={() => { setConfirm(undefined); setSyncPassword('') }}
+            >
+              {t('取消')}
+            </SgButton>
+            <SgButton
+              tone={confirm.action === 'upgrade' ? 'primary' : 'danger'}
+              size="sm"
+              onClick={() => void run(confirm.action, confirm.target)}
+            >
+              {t('确认操作')}
+            </SgButton>
+          </div>
+        </div>
+      )}
     </Modal>
     </>
   )

@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.45',
-    zh: 'NaiveProxy 适配 Mihomo v1.19.36（Clash 订阅与 SingGate/ClashGate 混合集群双向互通，sing-box 客户端启用 UoT），移除 WireGuard 废弃 allowed_ips 适配 sing-box 1.15.0-beta.6；移除侧边栏左下角版本号；将「Tailscale 组网」移至集群页右列；添加/编辑节点弹窗直接平铺「连接与协议参数」并统一选择框与输入框的液态玻璃样式与对齐，修复悬停换行抖动；纯代码绘制 macOS 风格壁纸并进一步降低液态玻璃渲染开销。',
-    en: 'Enabled Clash/Mihomo v1.19.36 compatibility and SingGate/ClashGate mixed-cluster interop for NaiveProxy (with UoT enabled on sing-box clients) and removed deprecated WireGuard allowed_ips for sing-box 1.15.0-beta.6; removed the bottom-left sidebar version footer; moved Tailscale networking to the Cluster page; flattened node modal options and unified Liquid Glass select/input alignment without hover wrapping; switched to a pure-code macOS-style canvas wallpaper and further reduced Liquid Glass GPU/idle overhead.',
+    zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时加载集群成员节点卡片；优化集群成员卡片、弹窗二次确认与全局 Toast 通知，清理状态圆点与冗余提示；移除侧边栏版本号、将「Tailscale 组网」移至集群页、统一液态玻璃控件与代码绘制壁纸并降低渲染开销。',
+    en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS mesh relays (keeping native same-product meshes) while NodesPage “Add node” now adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; streamlined cluster member cards, centered confirmation modals, global toast notices, and dot/banner cleanup; removed the sidebar version footer, moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
   },
   {
     v: '0.44',

@@ -94,7 +94,7 @@ export function NodesPage({
         25000,
       )
       if (res.ok) {
-        onNotify(imported ? t('已从客户端订阅移出') : t('已添加到客户端订阅'), true)
+        onNotify(imported ? t('已移除节点') : t('已添加节点'), true)
         void fetchState().then(ingest).catch(() => {})
       } else {
         onNotify(t('操作失败'), false)
@@ -273,14 +273,14 @@ export function NodesPage({
         )}
       </Panel>
 
-      {(clusterMembers.length > 0 || importedNodes.length > 0) && (
+      {((state.cluster_member_count ?? 0) > 0 || clusterMembers.length > 0 || importedNodes.length > 0) && (
         <Panel id="cluster-nodes-section" className="sg-card rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 flex-wrap min-w-0">
               <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('集群成员节点')}</h2>
               {importedNodes.length > 0 && (
                 <span className="sg-pill">
-                  {t('已加入客户端 {n}', { n: importedNodes.length })}
+                  {t('已添加 {n}', { n: importedNodes.length })}
                 </span>
               )}
             </div>
@@ -315,10 +315,9 @@ export function NodesPage({
                   >
                     <div
                       className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2"
-                      style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+                      style={{ borderColor: 'var(--sg-border)' }}
                     >
                       <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className={`sg-live-dot ${healthy ? 'is-ok' : 'is-bad'}`} />
                         <span className="font-bold text-sm sg-wrap">
                           {member.node_name || member.origin}
                         </span>
@@ -422,7 +421,7 @@ export function NodesPage({
                                       icon={itemBusy ? <Spinner size={13} /> : undefined}
                                       onClick={() => void toggleClusterNode(member.origin, node.name, true)}
                                     >
-                                      {itemBusy ? t('移出中…') : t('移出客户端')}
+                                      {itemBusy ? t('移除中…') : t('移除节点')}
                                     </SgButton>
                                   ) : (
                                     <SgButton
@@ -432,7 +431,7 @@ export function NodesPage({
                                       icon={itemBusy ? <Spinner size={13} /> : undefined}
                                       onClick={() => void toggleClusterNode(member.origin, node.name, false)}
                                     >
-                                      {itemBusy ? t('添加中…') : t('添加到客户端')}
+                                      {itemBusy ? t('添加中…') : t('添加节点')}
                                     </SgButton>
                                   )
                                 )}

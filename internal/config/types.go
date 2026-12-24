@@ -141,11 +141,12 @@ type ClusterExit struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
-// ClusterCompile passes machine-local cluster mesh entries into server config compilation.
+// ClusterCompile passes machine-local cluster mesh entries and imported cluster nodes into server config compilation.
 type ClusterCompile struct {
-	Inbound *ClusterInbound
-	Users   map[string]string
-	Exits   []ClusterExit
+	Inbound  *ClusterInbound
+	Users    map[string]string
+	Exits    []ClusterExit
+	Imported []ImportedNode
 }
 
 // ImportedNode stores a cluster member's live node imported into this server's client subscription.

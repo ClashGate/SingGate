@@ -261,27 +261,6 @@ export function ExitsPage({ state, t, tCode, ingest, onCopy, copiedKey }: Props)
             </p>
           </div>
 
-          {state.route_targets?.filter((tag) => tag.endsWith('|Cluster')).length > 0 && (
-            <div
-              className="flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-              style={{
-                background: 'var(--sg-live-bg)',
-                borderColor: 'var(--sg-live-border)',
-              }}
-            >
-              <span className="font-semibold" style={{ color: 'var(--sg-live)' }}>
-                {t('已启用互联出站')}
-              </span>
-              {state.route_targets
-                .filter((tag) => tag.endsWith('|Cluster'))
-                .map((tag) => (
-                  <code key={tag} className="break-all rounded-md px-2 py-0.5" style={{ background: 'var(--sg-surface)' }}>
-                    {tag}
-                  </code>
-                ))}
-            </div>
-          )}
-
           {manualSources.length === 0 ? (
             <div
               className="py-6 px-4 rounded-2xl border border-dashed text-center text-xs"

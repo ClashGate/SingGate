@@ -39,6 +39,7 @@ type ClientState struct {
 	HostInfo            config.HostInfo        `json:"host_info"`
 	Inbounds            []InboundView          `json:"inbounds"`
 	ImportedNodes       []importedNodeView     `json:"imported_nodes,omitempty"`
+	ClusterMemberCount  int                    `json:"cluster_member_count"`
 	AllOutboundsJSON    string                 `json:"all_outbounds_json"`
 	Sources             []sourceView           `json:"sources"`
 	PendingCount        int                    `json:"pending_count"`
@@ -259,12 +260,23 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		certFailure = config.LoadCertFailure(s.paths)
 	}
 
+	cc := s.clusterCompileOptions()
+	s.cluster.Lock()
+	peerStore, peerStoreErr := s.readPeerStoreLocked()
+	s.cluster.Unlock()
+	clusterMemberCount := 0
+	if peerStoreErr == nil {
+		clusterMemberCount = len(peerStore.Members)
+	}
+
 	return ClientState{
 		CustomActive:        st.CustomActive(),
 		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
 		ClientRouting:       st.ClientRouting,
-		Routing:             st.Routing, Targets: config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...),
-		RoutingDefaults: config.DefaultServerRouting(st.Settings.Lang),
+		Routing:             st.Routing,
+		Targets:             config.ServerTargetsForCluster(st.Sources, cc),
+		ClusterMemberCount:  clusterMemberCount,
+		RoutingDefaults:     config.DefaultServerRouting(st.Settings.Lang),
 		RuleSetPresets:  config.RuleSetPresets(st.Settings),
 		Version:         version.Running,
 		CoreVersion:     coreSt.Version,

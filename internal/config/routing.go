@@ -61,6 +61,34 @@ func ServerTargets(sources []Source, clusterExits ...ClusterExit) []string {
 	return targets
 }
 
+func importedServerEligible(imp ImportedNode) bool {
+	if imp.Tag == "" || len(imp.Outbounds) == 0 {
+		return false
+	}
+	for _, o := range imp.Outbounds {
+		if typ, _ := o["type"].(string); typ == "" || IsClientEndpointType(typ) {
+			return false
+		}
+	}
+	return true
+}
+
+func ServerTargetsForCluster(sources []Source, cc ClusterCompile) []string {
+	targets := ServerTargets(sources, cc.Exits...)
+	seen := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		seen[t] = true
+	}
+	for _, imp := range cc.Imported {
+		if !importedServerEligible(imp) || seen[imp.Tag] {
+			continue
+		}
+		targets = append(targets, imp.Tag)
+		seen[imp.Tag] = true
+	}
+	return targets
+}
+
 // SanitizeRouting strips references to unavailable targets (e.g. unknown or self |Cluster exits)
 // when syncing routing rules to another cluster member.
 func SanitizeRouting(r Routing, validTargets []string) Routing {

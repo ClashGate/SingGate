@@ -301,9 +301,10 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 		st.ImportedNodes = slices.DeleteFunc(st.ImportedNodes, func(n config.ImportedNode) bool { return n.Origin == p.Origin })
 	}
 	cc := next.compileOptions()
+	cc.Imported = st.ImportedNodes
 	if len(drop) > 0 {
-		st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargets(st.LiveSources, cc.Exits...))
-		st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargets(st.Sources, cc.Exits...))
+		st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargetsForCluster(st.LiveSources, cc))
+		st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	}
 	if err = s.savePeerStoreLocked(next); err != nil {
 		return err

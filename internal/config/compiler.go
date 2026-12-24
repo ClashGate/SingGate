@@ -46,7 +46,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	plan, err := policy.compile(ServerTargets(sources, cc.Exits...), p.Root)
+	plan, err := policy.compile(ServerTargetsForCluster(sources, cc), p.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -502,9 +502,13 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		cfg["endpoints"] = compiledEndpoints
 	}
 	exits := []any{map[string]string{"type": "direct", "tag": "direct"}}
+	usedExitTags := map[string]bool{"direct": true, serverReject: true}
 	for _, src := range sources {
 		for _, n := range src.Nodes {
 			exits = append(exits, n)
+			if n.Tag != "" {
+				usedExitTags[n.Tag] = true
+			}
 		}
 	}
 	for _, ce := range cc.Exits {
@@ -534,6 +538,46 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				},
 			},
 		})
+		usedExitTags[ce.Tag] = true
+	}
+	for _, imp := range cc.Imported {
+		if !importedServerEligible(imp) || usedExitTags[imp.Tag] {
+			continue
+		}
+		prefix := imp.Tag
+		origPrimary, _ := imp.Outbounds[0]["tag"].(string)
+		cloned := make([]map[string]any, 0, len(imp.Outbounds))
+		conflict := false
+		for i, o := range imp.Outbounds {
+			cp := make(map[string]any, len(o))
+			for k, v := range o {
+				cp[k] = v
+			}
+			newTag := prefix
+			if i > 0 {
+				newTag = fmt.Sprintf("%s-%d", prefix, i)
+			}
+			if usedExitTags[newTag] {
+				conflict = true
+				break
+			}
+			cp["tag"] = newTag
+			if i == 0 && len(imp.Outbounds) > 1 {
+				if det, ok := cp["detour"].(string); ok && det != "" && det != origPrimary {
+					cp["detour"] = fmt.Sprintf("%s-1", prefix)
+				}
+			}
+			cloned = append(cloned, cp)
+		}
+		if conflict {
+			continue
+		}
+		for _, o := range cloned {
+			if tag, _ := o["tag"].(string); tag != "" {
+				usedExitTags[tag] = true
+			}
+			exits = append(exits, o)
+		}
 	}
 	if plan.reject {
 		exits = append(exits, map[string]string{"type": "block", "tag": serverReject})

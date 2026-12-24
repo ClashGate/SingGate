@@ -30,7 +30,7 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
 		return
 	}
-	if policy.Validate(config.ServerTargets(snapshot.Sources, s.clusterCompileOptions().Exits...)) != nil {
+	if policy.Validate(config.ServerTargetsForCluster(snapshot.Sources, s.clusterCompileOptions())) != nil {
 		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
 		return
 	}
@@ -46,7 +46,7 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		return
 	}
 	if err == nil {
-		err = policy.Validate(config.ServerTargets(st.Sources, s.clusterCompileOptions().Exits...))
+		err = policy.Validate(config.ServerTargetsForCluster(st.Sources, s.clusterCompileOptions()))
 		if err == nil {
 			st.Routing = policy.Clone()
 		}

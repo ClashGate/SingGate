@@ -568,11 +568,22 @@ func (s *Server) saveImports(st config.State, validate bool) error {
 			return errIncompatible
 		}
 	}
+	store, storeErr := s.readPeerStoreLocked()
+	cc := config.ClusterCompile{Imported: st.ImportedNodes}
+	if storeErr == nil {
+		cc = store.compileOptions()
+		cc.Imported = st.ImportedNodes
+	}
+	st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargetsForCluster(st.LiveSources, cc))
+	st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	if err = config.SaveState(s.paths, st); err != nil {
 		return err
 	}
 	s.saveClientCopy(raw)
 	s.saveClashCopy(st)
+	if !st.CustomActive() {
+		_ = s.reloadClusterLocked(st, cc, false)
+	}
 	return nil
 }
 
@@ -583,6 +594,8 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		return errPeer
@@ -604,6 +617,8 @@ func (s *Server) pruneImportedNodes(origin string) {
 	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
 	st, err := config.LoadState(s.paths)
 	if err != nil || len(st.ImportedNodes) == 0 {
 		return

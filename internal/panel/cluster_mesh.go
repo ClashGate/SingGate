@@ -126,17 +126,21 @@ func (s *Server) savePeerStoreLocked(store peerStore) error {
 	return config.AtomicWrite(s.peerPath(), b, 0600)
 }
 
-// clusterCompileOptions returns this machine's shared cluster inbound and all
-// synced <host>|Cluster member exits for server config compilation.
+// clusterCompileOptions returns this machine's shared cluster inbound, all
+// synced <host>|Cluster SingGate member exits, and imported cluster nodes for server config compilation.
 func (s *Server) clusterCompileOptions() config.ClusterCompile {
 	c := &s.cluster
 	c.Lock()
 	store, err := s.readPeerStoreLocked()
 	c.Unlock()
-	if err != nil {
-		return config.ClusterCompile{}
+	cc := config.ClusterCompile{}
+	if err == nil {
+		cc = store.compileOptions()
 	}
-	return store.compileOptions()
+	if st, err := config.LoadState(s.paths); err == nil && len(st.ImportedNodes) > 0 {
+		cc.Imported = st.ImportedNodes
+	}
+	return cc
 }
 
 // CompileLiveServer is also used by CLI upgrades and certificate changes.
@@ -147,28 +151,30 @@ func CompileLiveServer(paths config.Paths, st config.State, settings config.Sett
 	if err != nil {
 		return nil, err
 	}
-	return config.CompileRoutedServer(paths, settings, st.Live, st.LiveSources, st.LiveRouting, store.compileOptions())
+	cc := store.compileOptions()
+	cc.Imported = st.ImportedNodes
+	return config.CompileRoutedServer(paths, settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 }
 
 func (store peerStore) compileOptions() config.ClusterCompile {
 	if len(store.Members) == 0 {
 		return config.ClusterCompile{}
 	}
-	cc := config.ClusterCompile{Inbound: store.Inbound, Users: map[string]string{}}
+	cc := config.ClusterCompile{Users: map[string]string{}}
 	hasLegacy := false
+	hasSingGate := false
 	for _, m := range store.Members {
+		// Cross-product ClashGate peers do not share AnyTLS mesh relays; each product
+		// keeps its own native mesh and shares nodes explicitly via NodesPage imports.
+		if m.Product == "clashgate" {
+			continue
+		}
+		hasSingGate = true
 		if m.Instance == "" {
 			hasLegacy = true
 		} else {
 			cc.Users[m.Instance] = m.LocalRelay
 		}
-	}
-	if cc.Inbound != nil && !hasLegacy {
-		in := *cc.Inbound
-		in.Password = ""
-		cc.Inbound = &in
-	}
-	for _, m := range store.Members {
 		if m.Relay.valid() {
 			cc.Exits = append(cc.Exits, config.ClusterExit{
 				Tag:         clusterTagForOrigin(m.Origin),
@@ -179,6 +185,15 @@ func (store peerStore) compileOptions() config.ClusterCompile {
 				Fingerprint: m.Relay.Fingerprint,
 			})
 		}
+	}
+	if !hasSingGate {
+		return config.ClusterCompile{}
+	}
+	cc.Inbound = store.Inbound
+	if cc.Inbound != nil && !hasLegacy {
+		in := *cc.Inbound
+		in.Password = ""
+		cc.Inbound = &in
 	}
 	return cc
 }
@@ -485,7 +500,8 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	st.PendingSubToken = ""
 	st.Inbounds, st.Live = b.Inbounds, config.CloneInbounds(b.Inbounds)
 	st.Sources, st.LiveSources = b.Sources, cloneSources(b.Sources)
-	st.Routing = config.SanitizeRouting(b.Routing, config.ServerTargets(st.Sources, cc.Exits...))
+	cc.Imported = st.ImportedNodes
+	st.Routing = config.SanitizeRouting(b.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	st.LiveRouting = st.Routing.Clone()
 	config.NormalizeClientRouting(&st)
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)

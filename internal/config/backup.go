@@ -152,7 +152,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 	if len(cluster) > 0 {
 		cc = cluster[0]
 	}
-	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargets(st.LiveSources, cc.Exits...)) != nil {
+	if d == nil || d.Nodes == nil || len(d.Nodes) > 256 || d.Server.Validate(ServerTargetsForCluster(st.LiveSources, cc)) != nil {
 		return plan, ErrBackup
 	}
 	next := CloneState(st)
