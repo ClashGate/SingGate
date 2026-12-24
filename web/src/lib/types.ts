@@ -10,9 +10,29 @@ export type ProtocolKind =
   | 'vmess-ws'
   | 'shadowsocks'
   | 'mixed'
+  | 'masque'
+  | 'http'
+  | 'ikev2'
+  | 'sstp'
+  | 'wireguard'
+  | 'openvpn'
+  | 'cloudflared'
 export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark' | 'liquid'
 export type LangCode = 'zh' | 'en'
+
+export interface PublicTailscaleSettings {
+  enabled: boolean
+  has_auth_key: boolean
+  control_url?: string
+  hostname?: string
+  advertise_exit_node: boolean
+  advertise_routes?: string[]
+  ssh_server: boolean
+  derp_enabled: boolean
+  derp_port?: number
+  derp_stun_port?: number
+}
 
 export interface PublicSettings {
   cert_mode: CertMode
@@ -27,6 +47,7 @@ export interface PublicSettings {
   node_name?: string
   node_name_set?: boolean
   custom_server_enabled?: boolean
+  tailscale?: PublicTailscaleSettings
 }
 
 export interface StatusView {
@@ -108,6 +129,11 @@ export interface InboundView {
   obfs?: string
   obfs_password?: string
   client_fingerprint?: string
+  network?: string
+  tunnel_token?: string
+  tunnel_protocol?: string
+  post_quantum?: boolean
+  public_key?: string
   clash_compatible: boolean
   listening: boolean
   pending_reload: boolean

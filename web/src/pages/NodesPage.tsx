@@ -149,7 +149,13 @@ export function NodesPage({
                     </div>
                     <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2 flex-wrap">
                       <span>
-                        {t('端口')} <bdi dir="ltr" className="font-mono">{item.port}</bdi>
+                        {item.kind === 'cloudflared' || item.port <= 0 ? (
+                          t('Cloudflare 隧道')
+                        ) : (
+                          <>
+                            {t('端口')} <bdi dir="ltr" className="font-mono">{item.port}</bdi>
+                          </>
+                        )}
                       </span>
                       {!item.pending_delete && (
                         <>

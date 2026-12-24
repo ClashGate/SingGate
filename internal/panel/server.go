@@ -253,6 +253,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/cert/token", s.requireManaged(s.handleCertToken))
 	s.mux.HandleFunc("POST /api/cert/domain", s.requireManaged(s.handleCertDomain))
 	s.mux.HandleFunc("POST /api/settings", s.requireAuth(true, s.handleSettings))
+	s.mux.HandleFunc("POST /api/tailscale", s.requireManaged(s.handleTailscale))
 	s.mux.HandleFunc("GET /api/backup", s.requireAuth(false, s.handleBackupExport))
 	s.mux.HandleFunc("POST /api/backup/restore", s.requireAuth(true, s.handleBackupRestore))
 	s.mux.HandleFunc("POST /api/mcp/reset-token", s.requireAuth(true, s.handleMCPResetToken))

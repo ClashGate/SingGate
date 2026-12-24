@@ -33,7 +33,28 @@ const (
 	ProtoVMessWS          ProtocolKind = "vmess-ws" // v0.10 installations only
 	ProtoShadowsocks      ProtocolKind = "shadowsocks"
 	ProtoMixed            ProtocolKind = "mixed"
+	ProtoMASQUE           ProtocolKind = "masque"
+	ProtoHTTP             ProtocolKind = "http"
+	ProtoIKEv2            ProtocolKind = "ikev2"
+	ProtoSSTP             ProtocolKind = "sstp"
+	ProtoWireGuard        ProtocolKind = "wireguard"
+	ProtoOpenVPN          ProtocolKind = "openvpn"
+	ProtoCloudflared      ProtocolKind = "cloudflared"
 )
+
+// TailscaleSettings configures the server-side sing-box Tailscale endpoint (Exit Node, SSH) and optional self-hosted DERP relay.
+type TailscaleSettings struct {
+	Enabled           bool     `json:"enabled,omitempty"`
+	AuthKey           string   `json:"auth_key,omitempty"`
+	ControlURL        string   `json:"control_url,omitempty"`
+	Hostname          string   `json:"hostname,omitempty"`
+	AdvertiseExitNode bool     `json:"advertise_exit_node,omitempty"`
+	AdvertiseRoutes   []string `json:"advertise_routes,omitempty"`
+	SSHServer         bool     `json:"ssh_server,omitempty"`
+	DERPEnabled       bool     `json:"derp_enabled,omitempty"`
+	DERPPort          int      `json:"derp_port,omitempty"`
+	DERPSTUNPort      int      `json:"derp_stun_port,omitempty"`
+}
 
 // Settings holds persisted server and certificate settings in state.json.
 type Settings struct {
@@ -63,6 +84,8 @@ type Settings struct {
 	NodeName string `json:"node_name,omitempty"`
 	// CustomServerEnabled gates the advanced custom server editor (off by default).
 	CustomServerEnabled bool `json:"custom_server_enabled,omitempty"`
+	// Tailscale configures optional Exit Node, Tailscale SSH, and self-hosted DERP (v0.42).
+	Tailscale TailscaleSettings `json:"tailscale,omitempty"`
 }
 
 // Inbound represents one managed proxy inbound node.
@@ -88,6 +111,17 @@ type Inbound struct {
 	PaddingScheme     []string     `json:"padding_scheme,omitempty"`
 	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
 	ClashCompatible   *bool        `json:"clash_compatible,omitempty"`
+	PrivateKey        string       `json:"private_key,omitempty"`
+	PublicKey         string       `json:"public_key,omitempty"`
+	ClientPrivateKey  string       `json:"client_private_key,omitempty"`
+	ClientPublicKey   string       `json:"client_public_key,omitempty"`
+	TLSCertPEM        string       `json:"tls_cert_pem,omitempty"`
+	TLSKeyPEM         string       `json:"tls_key_pem,omitempty"`
+	Network           string       `json:"network,omitempty"`
+	TunnelToken       string       `json:"tunnel_token,omitempty"`
+	TunnelProtocol    string       `json:"tunnel_protocol,omitempty"`
+	PostQuantum       bool         `json:"post_quantum,omitempty"`
+	SubnetIdx         int          `json:"subnet_idx,omitempty"`
 }
 
 // ClusterInbound describes this machine's shared AnyTLS cluster relay inbound (stored in cluster.json).

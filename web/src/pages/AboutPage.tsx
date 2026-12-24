@@ -9,9 +9,14 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.42',
+    zh: '新增 7 种 sing-box 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 sing-box 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
+    en: 'Added 7 sing-box 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed sing-box per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
+  },
+  {
     v: '0.41',
-    zh: '修复 sing-box 单节点流量统计失灵；重做 HTTPS 证书「切换模式域名」卡片与「校验切换信息」前置确认弹窗，支持 IP 证书留空自动拉取公网 IP；服务端出站左侧更名为「出站节点」并移除手动来源名称，外部订阅源名称改为选填；缩短 MCP 与客户端远程控制密钥并居中复制按钮，去掉独立内核版本更新卡片（随面板同步升级），精简订阅链接卡片提示文案。',
-    en: 'Fixed per-node traffic accounting for sing-box; refined the HTTPS certificate card (“Switch mode & domain”) with a unified “Verify & switch” confirmation flow and automatic public IP resolution for IP certs; renamed manual Server Outbounds to “Outbound nodes” with auto-derived manual names and optional remote source names; shortened MCP and Remote Control keys with vertically centered copy buttons, removed standalone core updates so sing-box upgrades with the panel, and trimmed verbose subscription card hints.',
+    zh: '同步发布测试通道 v0.41 预发布版本（基于 v0.40 源码）。',
+    en: 'Published v0.41 test prerelease metadata build based on v0.40 source.',
   },
   {
     v: '0.40',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.32',
     zh: '重绘登录页与音乐盒标志，加入山谷飞行场景和密码输入互动。优化桌面玻璃导航、证书操作指引和节点编辑表单。',
     en: 'A new illustrated sign-in page with a musical box, an animated valley flight and password gestures. Refined desktop Glass navigation, certificate guidance and node forms.',
-  },
-  {
-    v: '0.31',
-    zh: '新增正式与测试通道切换，面板和 sing-box 内核一起切换。精简备份与恢复卡片，分开换证与换址，防止换证误重置节点。',
-    en: 'Switch the panel and sing-box together between stable and test releases. Compact backup controls and separate certificate and address changes help prevent unintended node resets.',
   },
 ]
 

@@ -60,9 +60,10 @@ type PublicSettings struct {
 	AutoUpdate           bool            `json:"auto_update"`
 	MCPEnabled           bool            `json:"mcp_enabled"`
 	RemoteControlEnabled bool            `json:"remote_control_enabled"`
-	NodeName             string          `json:"node_name,omitempty"`
-	NodeNameSet          bool            `json:"node_name_set,omitempty"`
-	CustomServerEnabled  bool            `json:"custom_server_enabled"`
+	NodeName             string                  `json:"node_name,omitempty"`
+	NodeNameSet          bool                    `json:"node_name_set,omitempty"`
+	CustomServerEnabled  bool                    `json:"custom_server_enabled"`
+	Tailscale            PublicTailscaleSettings `json:"tailscale"`
 }
 
 // StatusView summarizes runtime status, live node counts, and persistent traffic counters.
@@ -101,6 +102,11 @@ type InboundView struct {
 	BBRProfile        string `json:"bbr_profile,omitempty"`
 	Masquerade        string `json:"masquerade,omitempty"`
 	ClientFingerprint string `json:"client_fingerprint,omitempty"`
+	Network           string `json:"network,omitempty"`
+	TunnelToken       string `json:"tunnel_token,omitempty"`
+	TunnelProtocol    string `json:"tunnel_protocol,omitempty"`
+	PostQuantum       bool   `json:"post_quantum,omitempty"`
+	PublicKey         string `json:"public_key,omitempty"`
 	ClashCompatible   bool   `json:"clash_compatible"`
 	Listening         bool   `json:"listening"`
 	PendingReload     bool   `json:"pending_reload"`
@@ -134,7 +140,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	liveUp := 0
 	for _, ln := range st.Live {
 		liveByID[ln.ID] = ln
-		if coreSt.ListeningPorts[ln.Port] {
+		if (ln.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (ln.Port > 0 && coreSt.ListeningPorts[ln.Port]) {
 			liveUp++
 		}
 	}
@@ -145,7 +151,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 
 	for _, inb := range st.Inbounds {
 		isPending := pendingIDs[inb.ID]
-		isListening := coreSt.ListeningPorts[inb.Port] && !isPending
+		isListening := !isPending && ((inb.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (inb.Port > 0 && coreSt.ListeningPorts[inb.Port]))
 		if isListening {
 			draftListening++
 		}
@@ -195,6 +201,11 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			BBRProfile:        inb.BBRProfile,
 			Masquerade:        inb.Masquerade,
 			ClientFingerprint: inb.ClientFingerprint,
+			Network:           inb.Network,
+			TunnelToken:       inb.TunnelToken,
+			TunnelProtocol:    inb.TunnelProtocol,
+			PostQuantum:       inb.PostQuantum,
+			PublicKey:         inb.PublicKey,
 			ClashCompatible:   config.InboundClashCompatible(inb),
 			Listening:         isListening,
 			PendingReload:     isPending,
@@ -223,7 +234,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			KindLabel:        label,
 			Port:             gone.Port,
 			ClashCompatible:  config.InboundClashCompatible(gone),
-			Listening:        coreSt.ListeningPorts[gone.Port],
+			Listening:        (gone.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (gone.Port > 0 && coreSt.ListeningPorts[gone.Port]),
 			PendingReload:    true,
 			PendingDelete:    true,
 			CanResetPassword: false,
@@ -277,6 +288,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			NodeName:             func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
 			NodeNameSet:          func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
 			CustomServerEnabled:  st.Settings.CustomServerEnabled || st.CustomActive(),
+			Tailscale:            publicTailscale(st.Settings.Tailscale),
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,
@@ -508,12 +520,17 @@ type inboundInput struct {
 	BBRProfile        *string `json:"bbr_profile"`
 	Masquerade        *string `json:"masquerade"`
 	ClientFingerprint *string `json:"client_fingerprint"`
+	Network           *string `json:"network"`
+	TunnelToken       *string `json:"tunnel_token"`
+	TunnelProtocol    *string `json:"tunnel_protocol"`
+	PostQuantum       *bool   `json:"post_quantum"`
 	ReqID             string  `json:"req_id"`
 }
 
 func (b inboundInput) settings() config.AddInboundInput {
 	input := config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
-		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath}
+		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath,
+		PostQuantum: b.PostQuantum}
 	set := func(value *string, target *string, changed *bool) {
 		if value != nil {
 			*target = *value
@@ -531,6 +548,9 @@ func (b inboundInput) settings() config.AddInboundInput {
 	set(b.BBRProfile, &input.BBRProfile, &input.ChangeBBRProfile)
 	set(b.Masquerade, &input.Masquerade, &input.ChangeMasquerade)
 	set(b.ClientFingerprint, &input.ClientFingerprint, &input.ChangeFingerprint)
+	set(b.Network, &input.Network, &input.ChangeNetwork)
+	set(b.TunnelToken, &input.TunnelToken, &input.ChangeTunnelToken)
+	set(b.TunnelProtocol, &input.TunnelProtocol, &input.ChangeTunnelProto)
 	return input
 }
 
@@ -873,6 +893,9 @@ func maskSecrets(raw string, settings config.Settings) string {
 	}
 	if settings.RemoteControlToken != "" {
 		out = strings.ReplaceAll(out, settings.RemoteControlToken, "***")
+	}
+	if settings.Tailscale.AuthKey != "" {
+		out = strings.ReplaceAll(out, settings.Tailscale.AuthKey, "***")
 	}
 	if len(out) > 1200 {
 		out = out[len(out)-1200:]

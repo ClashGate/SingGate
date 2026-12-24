@@ -80,6 +80,9 @@ func CloneState(s State) State {
 	s.LiveRouting = s.LiveRouting.Clone()
 	s.Sources = cloneSources(s.Sources)
 	s.LiveSources = cloneSources(s.LiveSources)
+	if len(s.Settings.Tailscale.AdvertiseRoutes) > 0 {
+		s.Settings.Tailscale.AdvertiseRoutes = append([]string(nil), s.Settings.Tailscale.AdvertiseRoutes...)
+	}
 	return s
 }
 
@@ -196,6 +199,17 @@ func InboundEqual(a, b Inbound) bool {
 		a.BBRProfile == b.BBRProfile &&
 		a.Masquerade == b.Masquerade &&
 		a.ClientFingerprint == b.ClientFingerprint &&
+		a.PrivateKey == b.PrivateKey &&
+		a.PublicKey == b.PublicKey &&
+		a.ClientPrivateKey == b.ClientPrivateKey &&
+		a.ClientPublicKey == b.ClientPublicKey &&
+		a.TLSCertPEM == b.TLSCertPEM &&
+		a.TLSKeyPEM == b.TLSKeyPEM &&
+		a.Network == b.Network &&
+		a.TunnelToken == b.TunnelToken &&
+		a.TunnelProtocol == b.TunnelProtocol &&
+		a.PostQuantum == b.PostQuantum &&
+		a.SubnetIdx == b.SubnetIdx &&
 		reflect.DeepEqual(a.PaddingScheme, b.PaddingScheme)
 }
 
@@ -222,7 +236,7 @@ func ComputePending(st State) []PendingItem {
 		}
 		if !InboundEqual(old, n) {
 			op := "edit"
-			if old.Password != n.Password || old.UUID != n.UUID || old.PSK != n.PSK || old.InnerPassword != n.InnerPassword || old.Username != n.Username {
+			if old.Password != n.Password || old.UUID != n.UUID || old.PSK != n.PSK || old.InnerPassword != n.InnerPassword || old.Username != n.Username || old.ClientPrivateKey != n.ClientPrivateKey || old.TunnelToken != n.TunnelToken {
 				op = "reset-password"
 			}
 			items = append(items, PendingItem{

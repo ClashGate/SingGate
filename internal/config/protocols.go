@@ -45,6 +45,13 @@ var (
 		ProtoVMessWS:          "VMess-WS",
 		ProtoShadowsocks:      "Shadowsocks",
 		ProtoMixed:            "Mixed",
+		ProtoMASQUE:           "MASQUE",
+		ProtoHTTP:             "HTTPS-Proxy",
+		ProtoIKEv2:            "IKEv2",
+		ProtoSSTP:             "SSTP",
+		ProtoWireGuard:        "WireGuard",
+		ProtoOpenVPN:          "OpenVPN",
+		ProtoCloudflared:      "Cloudflared",
 	}
 
 	ProtocolLabels = map[ProtocolKind]string{
@@ -58,6 +65,13 @@ var (
 		ProtoVMessWS:          "VMess + WS (legacy)",
 		ProtoShadowsocks:      "Shadowsocks",
 		ProtoMixed:            "Mixed",
+		ProtoMASQUE:           "MASQUE (HTTP/3 VPN)",
+		ProtoHTTP:             "HTTPS Proxy (H2/H3)",
+		ProtoIKEv2:            "IKEv2 VPN",
+		ProtoSSTP:             "SSTP VPN",
+		ProtoWireGuard:        "WireGuard",
+		ProtoOpenVPN:          "OpenVPN",
+		ProtoCloudflared:      "Cloudflared",
 	}
 
 	reservedNodeNames = map[string]bool{
@@ -220,12 +234,14 @@ func IsSupportedProtocol(kind ProtocolKind) bool {
 // ProtosForKind returns the transport protocols ("tcp" / "udp") required by an inbound kind.
 func ProtosForKind(kind ProtocolKind) []string {
 	switch kind {
-	case ProtoHysteria2, ProtoTUIC:
+	case ProtoHysteria2, ProtoTUIC, ProtoIKEv2, ProtoWireGuard, ProtoOpenVPN:
 		return []string{"udp"}
-	case ProtoNaive, ProtoSnell, ProtoShadowsocks:
+	case ProtoNaive, ProtoSnell, ProtoShadowsocks, ProtoMASQUE, ProtoHTTP:
 		return []string{"tcp", "udp"}
-	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed:
+	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed, ProtoSSTP:
 		return []string{"tcp"}
+	case ProtoCloudflared:
+		return nil
 	default:
 		return []string{"tcp"}
 	}
@@ -233,7 +249,13 @@ func ProtosForKind(kind ProtocolKind) []string {
 
 // FirewallSpecsForInbound returns firewall port/proto strings (e.g. "24443/udp" or "24445/tcp").
 func FirewallSpecsForInbound(inb Inbound) []string {
+	if inb.Port <= 0 || inb.Kind == ProtoCloudflared {
+		return nil
+	}
 	protos := ProtosForKind(inb.Kind)
+	if inb.Kind == ProtoOpenVPN && inb.Network == "tcp" {
+		protos = []string{"tcp"}
+	}
 	out := make([]string, 0, len(protos))
 	for _, pr := range protos {
 		out = append(out, fmt.Sprintf("%d/%s", inb.Port, pr))
@@ -241,7 +263,7 @@ func FirewallSpecsForInbound(inb Inbound) []string {
 	return out
 }
 
-// CollectFirewallSpecs returns deduplicated port/proto specs for the panel, ACME port 80 (when needed), and inbounds.
+// CollectFirewallSpecs returns deduplicated port/proto specs for the panel, ACME port 80 (when needed), DERP, and inbounds.
 func CollectFirewallSpecs(settings Settings, inbounds []Inbound) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -256,6 +278,14 @@ func CollectFirewallSpecs(settings Settings, inbounds []Inbound) []string {
 	}
 	if settings.PanelPort > 0 {
 		add(fmt.Sprintf("%d/tcp", settings.PanelPort))
+	}
+	if settings.Tailscale.DERPEnabled {
+		if settings.Tailscale.DERPPort > 0 {
+			add(fmt.Sprintf("%d/tcp", settings.Tailscale.DERPPort))
+		}
+		if settings.Tailscale.DERPSTUNPort > 0 {
+			add(fmt.Sprintf("%d/udp", settings.Tailscale.DERPSTUNPort))
+		}
 	}
 	for _, inb := range inbounds {
 		if inb.Port > 0 {
@@ -298,6 +328,13 @@ type AddInboundInput struct {
 	ChangeMasquerade    bool
 	ClientFingerprint   string
 	ChangeFingerprint   bool
+	Network             string
+	ChangeNetwork       bool
+	TunnelToken         string
+	ChangeTunnelToken   bool
+	TunnelProtocol      string
+	ChangeTunnelProto   bool
+	PostQuantum         *bool
 }
 
 // BuildInbound validates input, allocates a port if blank, and generates a new Inbound with secure defaults.
@@ -320,7 +357,7 @@ func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port 
 	if strings.TrimSpace(in.Name) == "" {
 		in.Name = current.Name
 	}
-	if strings.TrimSpace(in.Port) == "" {
+	if current.Kind != ProtoCloudflared && strings.TrimSpace(in.Port) == "" {
 		in.Port = strconv.Itoa(current.Port)
 	}
 	st.Inbounds = slices.Delete(slices.Clone(st.Inbounds), index, index+1)
@@ -339,13 +376,26 @@ func validInboundSecret(value string) bool {
 	return true
 }
 
+func validTunnelToken(value string) bool {
+	if len(value) < 16 || len(value) > 2048 || strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, char := range value {
+		if char <= 0x20 || char == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func validInboundUsername(value string) bool {
 	return len(value) > 0 && len(value) <= 64 && validInboundSecret(value)
 }
 
 func protocolUsesPassword(kind ProtocolKind) bool {
 	switch kind {
-	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed:
+	case ProtoHysteria2, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoShadowTLS, ProtoShadowsocks, ProtoMixed,
+		ProtoMASQUE, ProtoHTTP, ProtoSSTP, ProtoOpenVPN:
 		return true
 	default:
 		return false
@@ -357,7 +407,16 @@ func protocolUsesUUID(kind ProtocolKind) bool {
 }
 
 func protocolUsesUsername(kind ProtocolKind) bool {
-	return kind == ProtoNaive || kind == ProtoMixed
+	switch kind {
+	case ProtoNaive, ProtoMixed, ProtoMASQUE, ProtoHTTP, ProtoSSTP, ProtoOpenVPN:
+		return true
+	default:
+		return false
+	}
+}
+
+func protocolUsesPSK(kind ProtocolKind) bool {
+	return kind == ProtoSnell || kind == ProtoIKEv2 || kind == ProtoWireGuard
 }
 
 func protocolUsesFingerprint(kind ProtocolKind) bool {
@@ -407,7 +466,7 @@ func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
 			if err := setOptionalUUID(&inb.UUID, in.Credential); err != nil {
 				return Inbound{}, err
 			}
-		case inb.Kind == ProtoSnell:
+		case inb.Kind == ProtoSnell || inb.Kind == ProtoIKEv2:
 			if err := setOptionalSecret(&inb.PSK, in.Credential, func() string { return TokenURLSafe(18) }); err != nil {
 				return Inbound{}, err
 			}
@@ -435,8 +494,12 @@ func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
 			return Inbound{}, err
 		}
 	}
-	if in.ChangePSK && inb.Kind == ProtoSnell {
-		if err := setOptionalSecret(&inb.PSK, in.PSK, func() string { return TokenURLSafe(18) }); err != nil {
+	if in.ChangePSK && protocolUsesPSK(inb.Kind) {
+		gen := func() string { return TokenURLSafe(18) }
+		if inb.Kind == ProtoWireGuard {
+			gen = GenerateWireGuardPSK
+		}
+		if err := setOptionalSecret(&inb.PSK, in.PSK, gen); err != nil {
 			return Inbound{}, err
 		}
 	}
@@ -500,6 +563,37 @@ func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
 		}
 		inb.ClientFingerprint = fp
 	}
+	if in.ChangeNetwork && inb.Kind == ProtoOpenVPN {
+		netw := strings.ToLower(strings.TrimSpace(in.Network))
+		if netw == "" {
+			netw = "udp"
+		}
+		if netw != "udp" && netw != "tcp" {
+			return Inbound{}, NewValidationError("invalid_network", nil)
+		}
+		inb.Network = netw
+	}
+	if in.ChangeTunnelToken && inb.Kind == ProtoCloudflared {
+		tok := strings.TrimSpace(in.TunnelToken)
+		if !validTunnelToken(tok) {
+			return Inbound{}, NewValidationError("invalid_tunnel_token", nil)
+		}
+		inb.TunnelToken = tok
+	}
+	if in.ChangeTunnelProto && inb.Kind == ProtoCloudflared {
+		tp := strings.ToLower(strings.TrimSpace(in.TunnelProtocol))
+		switch tp {
+		case "", "auto":
+			inb.TunnelProtocol = "auto"
+		case "quic", "http2", "h2mux":
+			inb.TunnelProtocol = tp
+		default:
+			return Inbound{}, NewValidationError("invalid_tunnel_protocol", nil)
+		}
+	}
+	if in.PostQuantum != nil && inb.Kind == ProtoCloudflared {
+		inb.PostQuantum = *in.PostQuantum
+	}
 	return inb, nil
 }
 
@@ -518,31 +612,40 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	usedPorts := UsedPorts(portState)
 	livePorts := make(map[int]bool, len(st.Live))
 	for _, n := range st.Live {
-		livePorts[n.Port] = true
+		if n.Port > 0 {
+			livePorts[n.Port] = true
+		}
 	}
 
 	var port int
-	portStr := strings.TrimSpace(in.Port)
-	protos := ProtosForKind(kind)
-	if portStr != "" {
-		p, err := strconv.Atoi(portStr)
-		if err != nil || p < 1 || p > 65535 {
-			return Inbound{}, NewValidationError("invalid_port", nil)
-		}
-		if usedPorts[p] {
-			return Inbound{}, NewValidationError("port_in_use", map[string]any{"port": p})
-		}
-		// A port still held by our running core for a node deleted in the draft will be freed on Apply.
-		if !livePorts[p] && portCheck != nil && !portCheck(p, protos) {
-			return Inbound{}, NewValidationError("port_in_use", map[string]any{"port": p})
-		}
-		port = p
+	if kind == ProtoCloudflared {
+		port = 0
 	} else {
-		p, err := PickPort(usedPorts, protos, portCheck)
-		if err != nil {
-			return Inbound{}, NewValidationError("no_free_port", nil)
+		portStr := strings.TrimSpace(in.Port)
+		protos := ProtosForKind(kind)
+		if kind == ProtoOpenVPN && (strings.EqualFold(strings.TrimSpace(in.Network), "tcp") || (!in.ChangeNetwork && inb.Network == "tcp")) {
+			protos = []string{"tcp"}
 		}
-		port = p
+		if portStr != "" {
+			p, err := strconv.Atoi(portStr)
+			if err != nil || p < 1 || p > 65535 {
+				return Inbound{}, NewValidationError("invalid_port", nil)
+			}
+			if usedPorts[p] {
+				return Inbound{}, NewValidationError("port_in_use", map[string]any{"port": p})
+			}
+			// A port still held by our running core for a node deleted in the draft will be freed on Apply.
+			if !livePorts[p] && portCheck != nil && !portCheck(p, protos) {
+				return Inbound{}, NewValidationError("port_in_use", map[string]any{"port": p})
+			}
+			port = p
+		} else {
+			p, err := PickPort(usedPorts, protos, portCheck)
+			if err != nil {
+				return Inbound{}, NewValidationError("no_free_port", nil)
+			}
+			port = p
+		}
 	}
 
 	existingNames := make(map[string]bool, len(st.Inbounds))
@@ -555,8 +658,10 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	if name == "" {
 		if !existingNames[defName] {
 			name = defName
-		} else {
+		} else if port > 0 {
 			name = fmt.Sprintf("%s-%d", defName, port)
+		} else {
+			name = fmt.Sprintf("%s-%s", defName, TokenHex(2))
 		}
 	}
 	if !NodeNameRe.MatchString(name) {
@@ -614,6 +719,17 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		}
 		inb.WSHost = wsHost
 		inb.WSPath = wsPath
+	case ProtoCloudflared:
+		if strings.TrimSpace(inb.TunnelToken) == "" {
+			return Inbound{}, NewValidationError("invalid_tunnel_token", nil)
+		}
+		if inb.TunnelProtocol == "" {
+			inb.TunnelProtocol = "auto"
+		}
+	case ProtoOpenVPN:
+		if inb.Network != "tcp" {
+			inb.Network = "udp"
+		}
 	}
 	if !creating {
 		if inb.Kind == ProtoHysteria2 && (inb.Obfs == "salamander" || inb.Obfs == "gecko") && inb.ObfsPassword == "" {
@@ -649,12 +765,62 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		if inb.ClientFingerprint == "" {
 			inb.ClientFingerprint = AnyTLSFingerprintPool[cryptoRandInt(0, len(AnyTLSFingerprintPool)-1)]
 		}
-	case ProtoNaive, ProtoMixed:
+	case ProtoNaive, ProtoMixed, ProtoHTTP:
 		if inb.Username == "" {
 			inb.Username = "u" + TokenHex(5)
 		}
 		if inb.Password == "" {
 			inb.Password = TokenURLSafe(18)
+		}
+	case ProtoMASQUE, ProtoSSTP:
+		inb.SubnetIdx = AllocateVPNSubnetIdx(st, kind, "")
+		if inb.Username == "" {
+			inb.Username = "u" + TokenHex(5)
+		}
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
+	case ProtoIKEv2:
+		inb.SubnetIdx = AllocateVPNSubnetIdx(st, kind, "")
+		if inb.PSK == "" {
+			inb.PSK = TokenURLSafe(18)
+		}
+	case ProtoWireGuard:
+		inb.SubnetIdx = AllocateVPNSubnetIdx(st, kind, "")
+		if inb.PrivateKey == "" {
+			priv, pub, gerr := GenerateWireGuardKeypair()
+			if gerr != nil {
+				return Inbound{}, gerr
+			}
+			inb.PrivateKey, inb.PublicKey = priv, pub
+		}
+		if inb.ClientPrivateKey == "" {
+			cpriv, cpub, gerr := GenerateWireGuardKeypair()
+			if gerr != nil {
+				return Inbound{}, gerr
+			}
+			inb.ClientPrivateKey, inb.ClientPublicKey = cpriv, cpub
+		}
+		if inb.PSK == "" {
+			inb.PSK = GenerateWireGuardPSK()
+		}
+	case ProtoOpenVPN:
+		inb.SubnetIdx = AllocateVPNSubnetIdx(st, kind, "")
+		if inb.Network != "tcp" {
+			inb.Network = "udp"
+		}
+		if inb.Username == "" {
+			inb.Username = "u" + TokenHex(5)
+		}
+		if inb.Password == "" {
+			inb.Password = TokenURLSafe(18)
+		}
+		if inb.TLSCertPEM == "" || inb.TLSKeyPEM == "" {
+			certPEM, keyPEM, cerr := GenerateOpenVPNSelfSignedTLS(BaseDomain(st.Settings))
+			if cerr != nil {
+				return Inbound{}, cerr
+			}
+			inb.TLSCertPEM, inb.TLSKeyPEM = certPEM, keyPEM
 		}
 	case ProtoSnell:
 		if inb.PSK == "" {
@@ -728,16 +894,23 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 		}
 	case ProtoShadowsocks:
 		cp.Password = TokenURLSafe(18)
-	case ProtoMixed:
+	case ProtoMixed, ProtoHTTP, ProtoMASQUE, ProtoSSTP, ProtoOpenVPN:
 		if cp.Username == "" {
 			cp.Username = "u" + TokenHex(5)
 		}
 		cp.Password = TokenURLSafe(18)
+	case ProtoIKEv2:
+		cp.PSK = TokenURLSafe(18)
+	case ProtoWireGuard:
+		if cpriv, cpub, err := GenerateWireGuardKeypair(); err == nil {
+			cp.ClientPrivateKey, cp.ClientPublicKey = cpriv, cpub
+		}
+		cp.PSK = GenerateWireGuardPSK()
 	}
 	return cp
 }
 
-// UsedPorts returns ports reserved by the system, panel, runtime APIs, and current inbounds.
+// UsedPorts returns ports reserved by the system, panel, runtime APIs, DERP, and current inbounds.
 func UsedPorts(st State) map[int]bool {
 	used := map[int]bool{
 		80:  true,
@@ -752,11 +925,23 @@ func UsedPorts(st State) map[int]bool {
 	if st.Settings.SingBoxAPIPort > 0 {
 		used[st.Settings.SingBoxAPIPort] = true
 	}
+	if st.Settings.Tailscale.DERPEnabled {
+		if st.Settings.Tailscale.DERPPort > 0 {
+			used[st.Settings.Tailscale.DERPPort] = true
+		}
+		if st.Settings.Tailscale.DERPSTUNPort > 0 {
+			used[st.Settings.Tailscale.DERPSTUNPort] = true
+		}
+	}
 	for _, n := range st.Inbounds {
-		used[n.Port] = true
+		if n.Port > 0 {
+			used[n.Port] = true
+		}
 	}
 	for _, n := range st.Live {
-		used[n.Port] = true
+		if n.Port > 0 {
+			used[n.Port] = true
+		}
 	}
 	return used
 }
@@ -878,12 +1063,29 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 	case ProtoMixed:
 		return fmt.Sprintf("socks5://%s:%s@%s:%d#%s",
 			url.QueryEscape(inb.Username), url.QueryEscape(inb.Password), uh, inb.Port, frag)
+
+	case ProtoHTTP:
+		return fmt.Sprintf("https://%s:%s@%s:%d#%s",
+			url.QueryEscape(inb.Username), url.QueryEscape(inb.Password), uh, inb.Port, frag)
+
+	case ProtoWireGuard:
+		idx := vpnSubnetIdx(inb)
+		q := url.Values{}
+		q.Set("publickey", inb.PublicKey)
+		if inb.PSK != "" {
+			q.Set("presharedkey", inb.PSK)
+		}
+		q.Set("address", fmt.Sprintf("10.203.%d.2/32,fd00:203:%d::2/128", idx, idx))
+		return fmt.Sprintf("wireguard://%s@%s:%d/?%s#%s",
+			url.QueryEscape(inb.ClientPrivateKey), uh, inb.Port, q.Encode(), frag)
 	}
 	return ""
 }
 
-// BuildClientOutbounds returns one or more sing-box 1.14 client outbound objects for an inbound.
+// BuildClientOutbounds returns one or more sing-box 1.14/1.15 client outbound or endpoint objects for an inbound.
 // ShadowTLS v3 returns 2 outbounds (the primary shadowsocks aes-256-gcm outbound + its shadowtls detour).
+// Endpoint-based protocols (masque-client, ikev2-client, sstp-client, wireguard, openvpn-client) are placed into
+// top-level "endpoints" by CompileRoutedClient while keeping their tag selectable in proxy groups.
 // Never sets certificate-verification bypass fields.
 func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 	host := BaseDomain(settings)
@@ -1076,6 +1278,110 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 			"username":    inb.Username,
 			"password":    inb.Password,
 		}}
+
+	case ProtoHTTP:
+		return []map[string]any{{
+			"type":        "http",
+			"tag":         inb.Name,
+			"server":      host,
+			"server_port": inb.Port,
+			"username":    inb.Username,
+			"password":    inb.Password,
+			"version":     3,
+			"tls": map[string]any{
+				"enabled":     true,
+				"server_name": host,
+			},
+		}}
+
+	case ProtoMASQUE:
+		return []map[string]any{{
+			"type":        "masque-client",
+			"tag":         inb.Name,
+			"server":      host,
+			"server_port": inb.Port,
+			"username":    inb.Username,
+			"password":    inb.Password,
+			"version":     3,
+			"tls": map[string]any{
+				"enabled":     true,
+				"server_name": host,
+			},
+		}}
+
+	case ProtoIKEv2:
+		remoteID := host
+		if remoteID == "" {
+			remoteID = "singgate"
+		}
+		return []map[string]any{{
+			"type":               "ikev2-client",
+			"tag":                inb.Name,
+			"server":             host,
+			"server_port":        inb.Port,
+			"transport":          "udp_encapsulation",
+			"nat_traversal_port": inb.Port,
+			"remote_id":          remoteID,
+			"pre_shared_key":     inb.PSK,
+			"post_quantum":       "preferred",
+		}}
+
+	case ProtoSSTP:
+		return []map[string]any{{
+			"type":        "sstp-client",
+			"tag":         inb.Name,
+			"server":      host,
+			"server_port": inb.Port,
+			"username":    inb.Username,
+			"password":    inb.Password,
+			"tls": map[string]any{
+				"enabled":     true,
+				"server_name": host,
+			},
+		}}
+
+	case ProtoWireGuard:
+		idx := vpnSubnetIdx(inb)
+		peer := map[string]any{
+			"address":     host,
+			"port":        inb.Port,
+			"public_key":  inb.PublicKey,
+			"allowed_ips": []string{"0.0.0.0/0", "::/0"},
+		}
+		if inb.PSK != "" {
+			peer["pre_shared_key"] = inb.PSK
+		}
+		return []map[string]any{{
+			"type":        "wireguard",
+			"tag":         inb.Name,
+			"address":     []string{fmt.Sprintf("10.203.%d.2/32", idx), fmt.Sprintf("fd00:203:%d::2/128", idx)},
+			"private_key": inb.ClientPrivateKey,
+			"peers":       []map[string]any{peer},
+		}}
+
+	case ProtoOpenVPN:
+		netProto := inb.Network
+		if netProto != "tcp" {
+			netProto = "udp"
+		}
+		return []map[string]any{{
+			"type":        "openvpn-client",
+			"tag":         inb.Name,
+			"server":      host,
+			"server_port": inb.Port,
+			"mode":        "tls",
+			"network":     netProto,
+			"username":    inb.Username,
+			"password":    inb.Password,
+			"tls": map[string]any{
+				"server_name":            host,
+				"certificate":            []string{inb.TLSCertPEM},
+				"remote_certificate_tls": "none",
+			},
+		}}
+
+	case ProtoCloudflared:
+		return nil
 	}
 	return nil
 }

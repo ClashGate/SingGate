@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -31,7 +32,7 @@ func TestBackupPortability(t *testing.T) {
 	}
 	local := State{Settings: Settings{CertMode: CertModeManual, Domain: "destination.example.org"}}
 	plan, e := b.Plan(p, local, nil)
-	if e != nil || len(plan.Added) != 1 || plan.State.Live[0].Password == secret || plan.State.Live[0].Password == "" || plan.State.Settings != local.Settings {
+	if e != nil || len(plan.Added) != 1 || plan.State.Live[0].Password == secret || plan.State.Live[0].Password == "" || !reflect.DeepEqual(plan.State.Settings, local.Settings) {
 		t.Fatal("fresh credentials or local settings")
 	}
 	again, e := b.Plan(p, plan.State, nil)

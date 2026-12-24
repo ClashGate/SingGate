@@ -3,6 +3,7 @@ package config
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -24,7 +25,8 @@ func EvaluateClashCompat(inb Inbound) bool {
 		// Mihomo supports standard Hysteria2 and Salamander obfuscation, not Gecko.
 		return inb.Obfs == "" || inb.Obfs == "salamander"
 	case ProtoTUIC, ProtoAnyTLS, ProtoSnell, ProtoShadowTLS,
-		ProtoVMessHTTPUpgrade, ProtoVMessWS, ProtoShadowsocks, ProtoMixed:
+		ProtoVMessHTTPUpgrade, ProtoVMessWS, ProtoShadowsocks, ProtoMixed,
+		ProtoHTTP, ProtoWireGuard:
 		return true
 	default:
 		// NaiveProxy and sing-box-only protocols are unsupported by Clash / Mihomo.
@@ -222,6 +224,36 @@ func BuildClashProxy(inb Inbound, settings Settings) (map[string]any, bool) {
 			"password": inb.Password,
 			"udp":      true,
 		}, true
+
+	case ProtoHTTP:
+		return map[string]any{
+			"name":     inb.Name,
+			"type":     "http",
+			"server":   host,
+			"port":     inb.Port,
+			"username": inb.Username,
+			"password": inb.Password,
+			"tls":      true,
+			"sni":      host,
+		}, true
+
+	case ProtoWireGuard:
+		idx := vpnSubnetIdx(inb)
+		p := map[string]any{
+			"name":        inb.Name,
+			"type":        "wireguard",
+			"server":      host,
+			"port":        inb.Port,
+			"ip":          fmt.Sprintf("10.203.%d.2", idx),
+			"ipv6":        fmt.Sprintf("fd00:203:%d::2", idx),
+			"private-key": inb.ClientPrivateKey,
+			"public-key":  inb.PublicKey,
+			"udp":         true,
+		}
+		if inb.PSK != "" {
+			p["pre-shared-key"] = inb.PSK
+		}
+		return p, true
 	}
 	return nil, false
 }
@@ -486,6 +518,66 @@ func buildClashProxyFromOutbounds(name string, _ ProtocolKind, outbounds []map[s
 		}
 		if pw := mapString(primary, "password"); pw != "" {
 			p["password"] = pw
+		}
+		return p, true
+
+	case "http":
+		if server == "" || !hasPort {
+			return nil, false
+		}
+		p := map[string]any{
+			"name":   name,
+			"type":   "http",
+			"server": server,
+			"port":   port,
+			"tls":    true,
+			"sni":    sni,
+		}
+		if u := mapString(primary, "username"); u != "" {
+			p["username"] = u
+		}
+		if pw := mapString(primary, "password"); pw != "" {
+			p["password"] = pw
+		}
+		return p, true
+
+	case "wireguard":
+		privKey := mapString(primary, "private_key")
+		peers, _ := primary["peers"].([]any)
+		var peer map[string]any
+		if len(peers) > 0 {
+			peer, _ = peers[0].(map[string]any)
+		} else if typed, ok := primary["peers"].([]map[string]any); ok && len(typed) > 0 {
+			peer = typed[0]
+		}
+		if peer == nil || privKey == "" {
+			return nil, false
+		}
+		pServer := mapString(peer, "address")
+		pPort, ok := jsonIntValue(peer["port"])
+		pubKey := mapString(peer, "public_key")
+		if pServer == "" || !ok || pubKey == "" {
+			return nil, false
+		}
+		p := map[string]any{
+			"name":        name,
+			"type":        "wireguard",
+			"server":      pServer,
+			"port":        pPort,
+			"private-key": privKey,
+			"public-key":  pubKey,
+			"udp":         true,
+		}
+		for _, addr := range mapStrSlice(primary, "address") {
+			ip := strings.SplitN(addr, "/", 2)[0]
+			if strings.Contains(ip, ":") {
+				p["ipv6"] = ip
+			} else if ip != "" {
+				p["ip"] = ip
+			}
+		}
+		if psk := mapString(peer, "pre_shared_key"); psk != "" {
+			p["pre-shared-key"] = psk
 		}
 		return p, true
 	}

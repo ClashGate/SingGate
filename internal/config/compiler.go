@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -111,6 +112,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	}
 
 	compiledInbounds := make([]map[string]any, 0, len(inbounds))
+	compiledEndpoints := make([]map[string]any, 0)
 	for _, inb := range inbounds {
 		tlsObj := buildServerTLS(p, settings, inb.Kind)
 		switch inb.Kind {
@@ -301,6 +303,151 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 					},
 				},
 			})
+
+		case ProtoHTTP:
+			compiledInbounds = append(compiledInbounds, map[string]any{
+				"type":        "http",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+				"version": []int{1, 2, 3},
+				"tls":     tlsObj,
+			})
+
+		case ProtoCloudflared:
+			entry := map[string]any{
+				"type":  "cloudflared",
+				"tag":   inb.Name,
+				"token": inb.TunnelToken,
+			}
+			if inb.TunnelProtocol != "" && inb.TunnelProtocol != "auto" {
+				entry["protocol"] = inb.TunnelProtocol
+			}
+			if inb.PostQuantum {
+				entry["post_quantum"] = true
+			}
+			compiledInbounds = append(compiledInbounds, entry)
+
+		case ProtoMASQUE:
+			idx := vpnSubnetIdx(inb)
+			compiledEndpoints = append(compiledEndpoints, map[string]any{
+				"type":        "masque-server",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+				"version": []int{1, 2, 3},
+				"tls":     tlsObj,
+				"address": []string{
+					fmt.Sprintf("10.200.%d.1/24", idx),
+					fmt.Sprintf("fd00:200:%d::1/64", idx),
+				},
+			})
+
+		case ProtoIKEv2:
+			idx := vpnSubnetIdx(inb)
+			localID := BaseDomain(settings)
+			if localID == "" {
+				localID = "singgate"
+			}
+			compiledEndpoints = append(compiledEndpoints, map[string]any{
+				"type":               "ikev2-server",
+				"tag":                inb.Name,
+				"listen":             listenAddr,
+				"listen_port":        inb.Port,
+				"nat_traversal_port": inb.Port,
+				"local_id":           localID,
+				"pre_shared_key":     inb.PSK,
+				"post_quantum":       "preferred",
+				"address": []string{
+					fmt.Sprintf("10.201.%d.1/24", idx),
+					fmt.Sprintf("fd00:201:%d::1/64", idx),
+				},
+			})
+
+		case ProtoSSTP:
+			idx := vpnSubnetIdx(inb)
+			compiledEndpoints = append(compiledEndpoints, map[string]any{
+				"type":        "sstp-server",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"tls":         tlsObj,
+				"address":     []string{fmt.Sprintf("10.202.%d.1/24", idx)},
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+			})
+
+		case ProtoWireGuard:
+			idx := vpnSubnetIdx(inb)
+			peer := map[string]any{
+				"public_key": inb.ClientPublicKey,
+				"allowed_ips": []string{
+					fmt.Sprintf("10.203.%d.2/32", idx),
+					fmt.Sprintf("fd00:203:%d::2/128", idx),
+				},
+			}
+			if inb.PSK != "" {
+				peer["pre_shared_key"] = inb.PSK
+			}
+			compiledEndpoints = append(compiledEndpoints, map[string]any{
+				"type": "wireguard",
+				"tag":  inb.Name,
+				"address": []string{
+					fmt.Sprintf("10.203.%d.1/24", idx),
+					fmt.Sprintf("fd00:203:%d::1/64", idx),
+				},
+				"private_key": inb.PrivateKey,
+				"listen_port": inb.Port,
+				"peers":       []map[string]any{peer},
+			})
+
+		case ProtoOpenVPN:
+			idx := vpnSubnetIdx(inb)
+			netProto := inb.Network
+			if netProto != "tcp" {
+				netProto = "udp"
+			}
+			compiledEndpoints = append(compiledEndpoints, map[string]any{
+				"type":        "openvpn-server",
+				"tag":         inb.Name,
+				"listen":      listenAddr,
+				"listen_port": inb.Port,
+				"mode":        "tls",
+				"network":     netProto,
+				"topology":    "subnet",
+				"address": []string{
+					fmt.Sprintf("10.204.%d.1/24", idx),
+					fmt.Sprintf("fd00:204:%d::1/64", idx),
+				},
+				"users": []map[string]any{
+					{
+						"username": inb.Username,
+						"password": inb.Password,
+					},
+				},
+				"tls": map[string]any{
+					"certificate":               []string{inb.TLSCertPEM},
+					"key":                       []string{inb.TLSKeyPEM},
+					"verify_client_certificate": "none",
+					"remote_certificate_tls":    "none",
+				},
+			})
 		}
 	}
 
@@ -326,7 +473,38 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		compiledInbounds = append(compiledInbounds, entry)
 	}
 
+	ts := settings.Tailscale
+	if ts.Enabled {
+		ep := map[string]any{
+			"type":            "tailscale",
+			"tag":             "tailscale-ep",
+			"state_directory": filepath.Join(p.Root, "tailscale"),
+		}
+		if ts.AuthKey != "" {
+			ep["auth_key"] = ts.AuthKey
+		}
+		if ts.ControlURL != "" {
+			ep["control_url"] = ts.ControlURL
+		}
+		if ts.Hostname != "" {
+			ep["hostname"] = ts.Hostname
+		}
+		if ts.AdvertiseExitNode {
+			ep["advertise_exit_node"] = true
+		}
+		if len(ts.AdvertiseRoutes) > 0 {
+			ep["advertise_routes"] = ts.AdvertiseRoutes
+		}
+		if ts.SSHServer {
+			ep["ssh_server"] = true
+		}
+		compiledEndpoints = append(compiledEndpoints, ep)
+	}
+
 	cfg["inbounds"] = compiledInbounds
+	if len(compiledEndpoints) > 0 {
+		cfg["endpoints"] = compiledEndpoints
+	}
 	exits := []any{map[string]string{"type": "direct", "tag": "direct"}}
 	for _, src := range sources {
 		for _, n := range src.Nodes {
@@ -410,21 +588,44 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			},
 		}
 	}
+	var services []map[string]any
 	if settings.SingBoxAPIPort > 0 && settings.ClashAPISecret != "" {
 		dashboard := map[string]any{"enabled": true}
 		if p.DashboardDir != "" {
 			dashboard["path"] = p.DashboardDir
 		}
-		cfg["services"] = []map[string]any{
-			{
-				"type":        "api",
-				"tag":         "singgate-api",
-				"listen":      "127.0.0.1",
-				"listen_port": settings.SingBoxAPIPort,
-				"secret":      settings.ClashAPISecret,
-				"dashboard":   dashboard,
-			},
+		services = append(services, map[string]any{
+			"type":        "api",
+			"tag":         "singgate-api",
+			"listen":      "127.0.0.1",
+			"listen_port": settings.SingBoxAPIPort,
+			"secret":      settings.ClashAPISecret,
+			"dashboard":   dashboard,
+		})
+	}
+	if ts.DERPEnabled && ts.DERPPort > 0 {
+		derpSvc := map[string]any{
+			"type":        "derp",
+			"tag":         "singgate-derp",
+			"listen":      listenAddr,
+			"listen_port": ts.DERPPort,
+			"config_path": filepath.Join(p.Root, "derp.key"),
+			"tls":         buildServerTLS(p, settings, ""),
 		}
+		if ts.Enabled {
+			derpSvc["verify_client_endpoint"] = []string{"tailscale-ep"}
+		}
+		if ts.DERPSTUNPort > 0 {
+			derpSvc["stun"] = map[string]any{
+				"enabled":     true,
+				"listen":      listenAddr,
+				"listen_port": ts.DERPSTUNPort,
+			}
+		}
+		services = append(services, derpSvc)
+	}
+	if len(services) > 0 {
+		cfg["services"] = services
 	}
 
 	raw, err := json.MarshalIndent(cfg, "", "  ")
@@ -601,7 +802,14 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		clientSelector(clientGroupClean, []string{clientOutboundReject, clientOutboundDirect}, nil),
 		clientSelector(clientGroupFinal, []string{clientGroupProxy, clientGroupDirect, clientGroupAuto}, nodeTags),
 	}
-	outbounds = append(outbounds, nodeOutbounds...)
+	var clientEndpoints []map[string]any
+	for _, o := range nodeOutbounds {
+		if typ, _ := o["type"].(string); IsClientEndpointType(typ) {
+			clientEndpoints = append(clientEndpoints, o)
+		} else {
+			outbounds = append(outbounds, o)
+		}
+	}
 	outbounds = append(outbounds,
 		map[string]any{"type": "block", "tag": clientOutboundReject},
 		map[string]any{"type": "direct", "tag": clientOutboundDirect},
@@ -746,6 +954,9 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		},
 		"outbounds": outbounds,
 		"route":     route,
+	}
+	if len(clientEndpoints) > 0 {
+		cfg["endpoints"] = clientEndpoints
 	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

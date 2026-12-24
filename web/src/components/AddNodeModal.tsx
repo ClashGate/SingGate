@@ -6,7 +6,7 @@ import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind } from '../lib/types'
 
 export interface AddNodePayload {
-  [key: string]: string | undefined
+  [key: string]: string | boolean | undefined
   kind: ProtocolKind
   name: string
   port: string
@@ -24,6 +24,10 @@ export interface AddNodePayload {
   obfs?: string
   obfs_password?: string
   client_fingerprint?: string
+  network?: string
+  tunnel_token?: string
+  tunnel_protocol?: string
+  post_quantum?: boolean
   req_id: string
 }
 
@@ -47,6 +51,10 @@ interface CredentialFields {
   bbrProfile: string
   masquerade: string
   fingerprint: string
+  network: string
+  tunnelToken: string
+  tunnelProtocol: string
+  postQuantum: boolean
 }
 
 function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; defaultName: string; description: string; legacy?: boolean }> {
@@ -61,6 +69,13 @@ function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label
     { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true, description: t('TLS + WebSocket，仅兼容已有节点') },
     { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks', description: t('使用 aes-256-gcm 加密') },
     { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed', description: t('HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密') },
+    { kind: 'masque', label: 'MASQUE (HTTP/3 VPN)', defaultName: 'MASQUE', description: t('HTTP/3 CONNECT-IP 隧道，使用本机证书与账号密码（仅 sing-box）') },
+    { kind: 'http', label: 'HTTPS Proxy (H2/H3)', defaultName: 'HTTPS-Proxy', description: t('TLS 加密代理，支持 HTTP/2、HTTP/3 与 CONNECT-UDP') },
+    { kind: 'ikev2', label: 'IKEv2 VPN', defaultName: 'IKEv2', description: t('IPSec / IKEv2 VPN（UDP NAT-T），预共享密钥与抗量子协商（仅 sing-box）') },
+    { kind: 'sstp', label: 'SSTP VPN', defaultName: 'SSTP', description: t('TLS 封装 PPP VPN，使用本机证书与账号密码（仅 sing-box）') },
+    { kind: 'wireguard', label: 'WireGuard', defaultName: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 sing-box 与 Clash') },
+    { kind: 'openvpn', label: 'OpenVPN', defaultName: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 sing-box）') },
+    { kind: 'cloudflared', label: 'Cloudflared', defaultName: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 sing-box）') },
   ]
 }
 
@@ -79,6 +94,10 @@ function credentialFields(node?: InboundView): CredentialFields {
     bbrProfile: node?.bbr_profile ?? '',
     masquerade: node?.masquerade ?? '',
     fingerprint: node?.client_fingerprint ?? '',
+    network: node?.network === 'tcp' ? 'tcp' : 'udp',
+    tunnelToken: node?.tunnel_token ?? '',
+    tunnelProtocol: node?.tunnel_protocol ?? 'auto',
+    postQuantum: !!node?.post_quantum,
   }
 }
 
@@ -133,7 +152,7 @@ export function AddNodeModal({
 }: AddNodeModalProps) {
   const [kind, setKind] = useState<ProtocolKind>(node?.kind ?? 'hysteria2')
   const [name, setName] = useState(node?.name ?? 'Hysteria2')
-  const [port, setPort] = useState(node ? String(node.port) : '')
+  const [port, setPort] = useState(node && node.port > 0 ? String(node.port) : '')
   const [tuicCC, setTuicCC] = useState(node?.congestion_control ?? 'bbr')
   const [sni, setSni] = useState(node?.sni ?? '')
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
@@ -147,7 +166,7 @@ export function AddNodeModal({
     reqIdRef.current = ''
   }, [kind, name, port, tuicCC, sni, wsHost, wsPath, credentials])
 
-  const setCredential = (field: keyof CredentialFields, value: string) => {
+  const setCredential = <K extends keyof CredentialFields>(field: K, value: CredentialFields[K]) => {
     setCredentials((previous) => ({ ...previous, [field]: value }))
   }
 
@@ -167,12 +186,26 @@ export function AddNodeModal({
       if (always || node || value.trim() !== '') payload[key] = value
     }
 
-    if (kind === 'naive' || kind === 'mixed') put('username', credentials.username)
-    if (kind === 'hysteria2' || kind === 'tuic' || kind === 'anytls' || kind === 'naive' || kind === 'shadowtls' || kind === 'shadowsocks' || kind === 'mixed') {
+    if (kind === 'naive' || kind === 'mixed' || kind === 'masque' || kind === 'http' || kind === 'sstp' || kind === 'openvpn') {
+      put('username', credentials.username)
+    }
+    if (
+      kind === 'hysteria2' ||
+      kind === 'tuic' ||
+      kind === 'anytls' ||
+      kind === 'naive' ||
+      kind === 'shadowtls' ||
+      kind === 'shadowsocks' ||
+      kind === 'mixed' ||
+      kind === 'masque' ||
+      kind === 'http' ||
+      kind === 'sstp' ||
+      kind === 'openvpn'
+    ) {
       put('password', credentials.primaryPassword)
     }
     if (kind === 'tuic' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') put('uuid', credentials.uuid)
-    if (kind === 'snell') put('psk', credentials.psk)
+    if (kind === 'snell' || kind === 'ikev2' || kind === 'wireguard') put('psk', credentials.psk)
     if (kind === 'shadowtls') put('inner_password', credentials.innerPassword)
     if (kind === 'hysteria2') {
       const obfsValue = credentials.obfs === 'salamander' || credentials.obfs === 'gecko' ? credentials.obfs : 'off'
@@ -184,6 +217,14 @@ export function AddNodeModal({
     if (kind === 'anytls' || kind === 'shadowtls' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') {
       put('client_fingerprint', credentials.fingerprint)
     }
+    if (kind === 'openvpn') {
+      put('network', credentials.network === 'tcp' ? 'tcp' : 'udp', true)
+    }
+    if (kind === 'cloudflared') {
+      put('tunnel_token', credentials.tunnelToken.trim(), true)
+      put('tunnel_protocol', credentials.tunnelProtocol || 'auto', true)
+      payload.post_quantum = credentials.postQuantum
+    }
     return payload
   }
 
@@ -192,6 +233,8 @@ export function AddNodeModal({
     (kind === 'tuic' && tuicCC !== 'bbr') ||
     Object.entries(credentialPayload()).some(([key, value]) => {
       if (key === 'obfs') return value !== 'off'
+      if (key === 'network') return value !== 'udp'
+      if (key === 'tunnel_protocol') return value !== 'auto'
       return !!value
     }))
 
@@ -203,7 +246,7 @@ export function AddNodeModal({
     const ok = await onSubmit({
       kind,
       name: name.trim() || node?.name || current.defaultName,
-      port: port.trim(),
+      port: kind === 'cloudflared' ? '' : port.trim(),
       tuic_cc: tuicCC,
       sni: sni.trim(),
       ws_host: wsHost.trim(),
@@ -228,7 +271,9 @@ export function AddNodeModal({
                 {node.kind_label}
               </span>
             </div>
-            <span className="text-xs tabular-nums text-slate-500">{t('端口')} {port.trim() || node.port}</span>
+            <span className="text-xs tabular-nums text-slate-500">
+              {node.kind === 'cloudflared' ? t('Cloudflare 隧道') : `${t('端口')} ${port.trim() || node.port}`}
+            </span>
           </div>
         ) : (
           <div className="sg-node-protocol">
@@ -246,7 +291,7 @@ export function AddNodeModal({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 ${kind === 'cloudflared' ? '' : 'sm:grid-cols-2'} gap-3`}>
           <Field
             id="node-name"
             label={t('节点名称')}
@@ -255,27 +300,31 @@ export function AddNodeModal({
             placeholder={t('默认 {name}', { name: current.defaultName })}
             mono={false}
           />
-          <Field
-            id="node-port"
-            label={t('监听端口')}
-            value={port}
-            onChange={setPort}
-            placeholder={node ? String(node.port) : t('留空随机端口')}
-          />
+          {kind !== 'cloudflared' && (
+            <Field
+              id="node-port"
+              label={t('监听端口')}
+              value={port}
+              onChange={setPort}
+              placeholder={node ? String(node.port) : t('留空随机端口')}
+            />
+          )}
         </div>
 
-        <details open={!!node} className="group sg-node-options">
+        <details open={!!node || kind === 'cloudflared'} className="group sg-node-options">
           <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             {t('连接与协议参数')}
-            {!node && <span className="text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{customOptions ? t('已自定义') : t('凭证自动生成')}</span>}
+            {!node && kind !== 'cloudflared' && <span className="text-xs font-normal text-[var(--sg-text-secondary)] group-open:hidden">{customOptions ? t('已自定义') : t('凭证自动生成')}</span>}
             <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
           </summary>
-          <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-            {node
-              ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
-              : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
-          </p>
+          {kind !== 'cloudflared' && (
+            <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
+              {node
+                ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
+                : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+            </p>
+          )}
 
           {kind === 'hysteria2' && (
             <div className="space-y-3">
@@ -371,15 +420,76 @@ export function AddNodeModal({
             </div>
           )}
 
-          {kind === 'naive' && (
+          {(kind === 'naive' || kind === 'masque' || kind === 'http' || kind === 'sstp') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="naive-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
-              <Field id="naive-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field id="auth-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
+              <Field id="auth-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
 
-          {kind === 'snell' && (
-            <Field id="snell-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
+          {(kind === 'snell' || kind === 'ikev2') && (
+            <Field id="psk-field" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
+          )}
+
+          {kind === 'wireguard' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="wg-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
+              {node?.public_key && (
+                <Field id="wg-pub" label={t('服务端公钥')} value={node.public_key} readOnly />
+              )}
+            </div>
+          )}
+
+          {kind === 'openvpn' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="ovpn-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
+              <Field id="ovpn-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <SgSelect
+                id="ovpn-network"
+                label={t('传输协议')}
+                value={credentials.network}
+                onValueChange={(value) => setCredential('network', value)}
+                options={[
+                  { value: 'udp', label: 'UDP' },
+                  { value: 'tcp', label: 'TCP' },
+                ]}
+              />
+            </div>
+          )}
+
+          {kind === 'cloudflared' && (
+            <div className="space-y-3">
+              <Field
+                id="cf-tunnel-token"
+                label={t('Cloudflare Tunnel Token')}
+                value={credentials.tunnelToken}
+                onChange={(value) => setCredential('tunnelToken', value)}
+                placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <SgSelect
+                  id="cf-tunnel-proto"
+                  label={t('隧道传输协议')}
+                  value={credentials.tunnelProtocol}
+                  onValueChange={(value) => setCredential('tunnelProtocol', value)}
+                  options={[
+                    { value: 'auto', label: t('自动（auto）') },
+                    { value: 'quic', label: 'QUIC' },
+                    { value: 'http2', label: 'HTTP/2' },
+                    { value: 'h2mux', label: 'H2Mux' },
+                  ]}
+                />
+                <label className="flex items-center gap-2.5 h-10 px-3 rounded-xl border border-[var(--sg-border)] text-xs font-medium cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={credentials.postQuantum}
+                    onChange={(e) => setCredential('postQuantum', e.target.checked)}
+                    className="accent-[var(--sg-accent)]"
+                  />
+                  <span>{t('启用抗量子加密')}</span>
+                </label>
+              </div>
+            </div>
           )}
 
           {kind === 'shadowtls' && (

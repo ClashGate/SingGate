@@ -14,6 +14,10 @@ func ExpectedCorePorts(st State, clusterPort int) []int {
 	for _, inbound := range st.Live {
 		add(inbound.Port)
 	}
+	if st.Settings.Tailscale.DERPEnabled {
+		add(st.Settings.Tailscale.DERPPort)
+		add(st.Settings.Tailscale.DERPSTUNPort)
+	}
 	add(clusterPort)
 	add(st.Settings.SingBoxAPIPort)
 	add(st.Settings.ClashAPIPort)
