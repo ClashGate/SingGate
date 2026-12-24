@@ -6,7 +6,11 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.40 on main and test (2026-12-24)
+## 0. Source 0.41 on test (2026-12-24)
+
+The owner requested a separate test-channel release after v0.38 installations did not discover the stable v0.40 release. v0.41 is a version-only test package based on the released v0.40 source (`b60b608`); the existing v0.40 stable Latest and main remain unchanged. The test workflow applies its normal test channel build flag. The shared numeric tag sequence requires the next development release to use v0.42 or later; Batch 2 remains planned, not shipped.
+
+### Historical 0.40 on main and test (2026-12-24)
 
 Both `main` and `test` advance together to **v0.40** on top of v0.39 (`f0efbde`). Per owner decisions 55–57, SingGate now positions itself as a **security-first sing-box proxy and VPN gateway** (not a lightweight beginner-only ClashGate clone) and **unifies both `main` and `test` onto the newest sing-box release (including preview prereleases)** so there is no dual-kernel maintenance or channel-downgrade reset workflow.
 
@@ -20,7 +24,7 @@ What ships in **v0.40**:
   - **Official sing-box client Remote Control**: new Settings card + one-time Bearer credential modal (`remote_control_enabled`, `remote_control_token`, `POST /api/remote-control/reset-token`) authorizing `/singbox-api/` via `Authorization: Bearer <remote_control_token>` (proxied upstream with `ClashAPISecret`).
   - **Cloudflare Origin CA 15-year certificate mode (`cf-origin`)**: sing-box native `certificate_providers` `type: "cloudflare-origin-ca"` (`origin-ecc`, `5475` days, auto-detects `v1.0-` `origin_ca_key` vs `api_token`) wired across `internal/config/compiler.go`, `cert.go`, `internal/panel/certs.go`, and `CertsPage.tsx`.
   - **Custom server JSON Schema & formatter**: `GET /api/custom/schema` runs `<CoreBin> schema` and `CustomPage.tsx` adds Format JSON + Download JSON Schema controls.
-- **Planned next (`v0.41`, Batch 2 — approved by owner):** New sing-box 1.14/1.15 server protocols & Tailscale (`masque-server`, `http` H2/H3 + CONNECT-UDP, `ikev2-server`, `sstp-server`, `wireguard` server, `openvpn-server`, `cloudflared` inbound, and `tailscale` Exit Node / SSH / DERP). Section 4 items (Tailcat, USB/IP, netns, L3 bridge, TLS spoof/disorder, Hysteria Realm) remain deferred.
+- **Planned next (`v0.42` or later, Batch 2 — approved by owner):** New sing-box 1.14/1.15 server protocols & Tailscale (`masque-server`, `http` H2/H3 + CONNECT-UDP, `ikev2-server`, `sstp-server`, `wireguard` server, `openvpn-server`, `cloudflared` inbound, and `tailscale` Exit Node / SSH / DERP). Section 4 items (Tailcat, USB/IP, netns, L3 bridge, TLS spoof/disorder, Hysteria Realm) remain deferred.
 
 ### Historical 0.39 on main and test (2026-12-24)
 
@@ -286,7 +290,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 54 | Keep the record shape, lighten its colors and embed the interface font. Match the ClashGate settings grid with descriptions outside Glass and a disabled anonymous statistics placeholder. Drop the visible navigation heading. The old top-right notification position in decision 52 is superseded. |
 | 55 | **Positioning & unified latest sing-box core (2026-12-24):** SingGate is a **security-first** sing-box proxy and VPN gateway panel (not a stripped-down "lightweight VPS / beginner" copy of ClashGate); remove copied lightweight/beginner positioning text. Both `main` and `test` channels use the latest sing-box release (including preview prereleases) — do not maintain two different sing-box core channels or add test-to-stable config-reset warnings/logic. Keep client `resolve.route_only: true` enabled only on the `test` release channel. |
 | 56 | **Dual sing-box + Clash subscription & compatibility badges (2026-12-24):** Redesign the Home subscription card to support both `singbox.json` and ClashGate's single-file ACL4SSR `clash.yaml`, automatically filtering out Clash/Mihomo-unsupported nodes. Show `sing-box` and `Clash` tags right after the protocol label on inbound nodes and cluster nodes (with `Clash` highlighted red when unsupported), evaluate on create/edit/import, add a **Refresh nodes** button in the Inbound Nodes header that refreshes cluster nodes and re-checks Clash compatibility, and remove the unnecessary leading dot before status/protocol labels on the Nodes page. |
-| 57 | **sing-box 1.14/1.15 capability expansion (2026-12-24):** Ship Batch 1 in v0.40 (Hysteria2 Gecko/BBR/Masquerade, native client TUN stack + optimistic DNS cache + test-only `route_only`, Official Client Remote Control, Cloudflare Origin CA 15-year cert mode, Custom JSON Schema download) and follow up with Batch 2 in v0.41 (MASQUE, HTTP/3 proxy, IKEv2/SSTP/WireGuard/OpenVPN servers, Cloudflared inbound, Tailscale Exit Node/SSH/DERP). Skip experimental Section 4 items (Tailcat, USB/IP, netns, L3 bridge, TLS spoof/disorder, Hysteria Realm). |
+| 57 | **sing-box 1.14/1.15 capability expansion (2026-12-24):** Ship Batch 1 in v0.40 (Hysteria2 Gecko/BBR/Masquerade, native client TUN stack + optimistic DNS cache + test-only `route_only`, Official Client Remote Control, Cloudflare Origin CA 15-year cert mode, Custom JSON Schema download) and follow up with Batch 2 in v0.42 or later (MASQUE, HTTP/3 proxy, IKEv2/SSTP/WireGuard/OpenVPN servers, Cloudflared inbound, Tailscale Exit Node/SSH/DERP). Skip experimental Section 4 items (Tailcat, USB/IP, netns, L3 bridge, TLS spoof/disorder, Hysteria Realm). |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -483,13 +487,15 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.38 | Redesign record logo palette, polish default theme UI, and harden proxy/firewall/installer/frontend stability & compatibility | ca70244 |
 | 0.39 | Promote the latest verified test source to the stable release channel | 08edf188 |
 | 0.40 | Unified latest sing-box preview core on main & test, dual sing-box/Clash ACL4SSR subscription, compatibility badges + Refresh Nodes, Hysteria2 Gecko/BBR/Masquerade, Cloudflare Origin CA, Official Client Remote Control, native TUN/optimistic DNS/`route_only`, and Custom JSON Schema | `internal/config/clash.go`, `internal/panel/dashboard.go`, `internal/panel/certs.go`, `internal/update/channel.go`, `web/src/pages/HomePage.tsx`, `NodesPage.tsx`, `SettingsPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx` |
-| 0.41 (planned) | Batch 2 sing-box 1.14/1.15 protocols & Tailscale (`masque-server`, `http` H2/H3 + CONNECT-UDP, `ikev2-server`, `sstp-server`, `wireguard` server, `openvpn-server`, `cloudflared` inbound, `tailscale` Exit Node/SSH/DERP) | — |
+| 0.41 | Version-only test-channel publication of v0.40 source | Release metadata |
+| 0.42 (planned) | Batch 2 sing-box 1.14/1.15 protocols & Tailscale (`masque-server`, `http` H2/H3 + CONNECT-UDP, `ikev2-server`, `sstp-server`, `wireguard` server, `openvpn-server`, `cloudflared` inbound, `tailscale` Exit Node/SSH/DERP) | — |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
 
 | Version | Highlights |
 | --- | --- |
+| 0.41 (test source) | Version-only test release of the v0.40 source; stable Latest remains v0.40. |
 | 0.40 (main & test source) | Unified both `main` and `test` onto the newest sing-box preview core; updated positioning to security-first gateway; added single-file ACL4SSR Clash subscription (`/sub/{token}/clash.yaml`) with auto-filtering and redesigned Home subscription switcher; added `sing-box`/`Clash` badges on local and cluster nodes, Refresh Nodes action (`POST /api/inbounds/refresh`), and removed redundant leading dots on Nodes page; added Hysteria2 Gecko/BBR/Masquerade, native client TUN stack + optimistic DNS + test-only `route_only`, Official Client Remote Control (`/singbox-api` Bearer key), Cloudflare Origin CA 15-year cert mode, and Custom JSON Schema download (`GET /api/custom/schema`). |
 | 0.39 (stable source) | Promote v0.38 changes to main and synchronize release metadata on both branches. |
 | 0.38 (test source) | Redesigned obsidian-indigo & cobalt vinyl logo (`?record3`), polished default theme layout/controls/topbar alignment/full-width server info strip, and hardened API proxy streams, firewall checks, installer fallbacks, fetch timeouts and touch drag reordering. |

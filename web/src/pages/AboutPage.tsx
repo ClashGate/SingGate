@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.41',
+    zh: '补发测试通道版本，功能基于 0.40。',
+    en: 'Test-channel release based on v0.40.',
+  },
+  {
     v: '0.40',
     zh: '首页订阅卡片支持 sing-box 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 sing-box / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 sing-box 预览内核。',
     en: 'Added dual sing-box and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, sing-box/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest sing-box preview core across both channels.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.31',
     zh: '新增正式与测试通道切换，面板和 sing-box 内核一起切换。精简备份与恢复卡片，分开换证与换址，防止换证误重置节点。',
     en: 'Switch the panel and sing-box together between stable and test releases. Compact backup controls and separate certificate and address changes help prevent unintended node resets.',
-  },
-  {
-    v: '0.30',
-    zh: '优化玻璃主题和手机导航。服务端分流支持搜索、直接选择首选出站和草稿冲突提示，修复新增规则会改变默认出站的问题。入站节点只保留复制链接，HTTPS 目标地址改为行内编辑。',
-    en: 'Refined Glass and mobile navigation. Search server rules, pick a primary outbound and see draft conflicts. Adding a rule now preserves the default outbound. Inbound cards keep only Copy link, and HTTPS targets can be edited inline.',
   },
 ]
 
