@@ -1183,32 +1183,11 @@ export function ClusterPage({
                   size="md"
                   icon={<CircleHelp size={14} />}
                   className="shrink-0 whitespace-nowrap"
-                  aria-expanded={showTsKeyGuide}
-                  onClick={() => setShowTsKeyGuide((prev) => !prev)}
+                  onClick={() => setShowTsKeyGuide(true)}
                 >
                   {t('如何获取')}
                 </SgButton>
               </div>
-              {showTsKeyGuide && (
-                <div
-                  className="mt-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed space-y-1.5"
-                  style={{
-                    borderColor: 'var(--sg-border)',
-                    backgroundColor: 'var(--sg-surface-muted)',
-                    color: 'var(--sg-text-secondary)',
-                  }}
-                >
-                  <p className="font-semibold" style={{ color: 'var(--sg-text)' }}>
-                    {t('获取 Tailscale Auth Key 步骤')}
-                  </p>
-                  <ol className="list-decimal pl-4 space-y-1">
-                    <li>{t('登录 Tailscale 后台（login.tailscale.com），进入「Settings → Keys（密钥）」。')}</li>
-                    <li>{t('在 Auth keys 区域点击「Generate auth key」，按需勾选 Reusable（可复用）或设置有效期后生成。')}</li>
-                    <li>{t('复制 tskey-auth-... 开头的密钥粘贴到上方；若使用自建 Headscale，请在下方填写控制服务器地址并粘贴对应的 Pre-Auth Key。')}</li>
-                    <li>{t('若启用了 Exit Node 或广播子网路由，设备首次上线后需在 Tailscale 后台对应机器的「Edit route settings」中批准放行。')}</li>
-                  </ol>
-                </div>
-              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1349,6 +1328,28 @@ export function ClusterPage({
             onClick={() => void saveTailscale()}
           >
             {tsBusy ? t('保存中…') : t('保存并应用')}
+          </SgButton>
+        </div>
+      </div>
+    </Modal>
+
+    <Modal
+      open={showTsKeyGuide}
+      title={t('获取 Tailscale Auth Key 步骤')}
+      maxWidth="max-w-md"
+      closeLabel={t('关闭')}
+      onClose={() => setShowTsKeyGuide(false)}
+    >
+      <div className="space-y-4">
+        <ol className="list-decimal pl-5 space-y-2 text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+          <li>{t('登录 Tailscale 后台（login.tailscale.com），进入「Settings → Keys（密钥）」。')}</li>
+          <li>{t('在 Auth keys 区域点击「Generate auth key」，按需勾选 Reusable（可复用）或设置有效期后生成。')}</li>
+          <li>{t('复制 tskey-auth-... 开头的密钥粘贴到上方；若使用自建 Headscale，请在下方填写控制服务器地址并粘贴对应的 Pre-Auth Key。')}</li>
+          <li>{t('若启用了 Exit Node 或广播子网路由，设备首次上线后需在 Tailscale 后台对应机器的「Edit route settings」中批准放行。')}</li>
+        </ol>
+        <div className="flex justify-end pt-1">
+          <SgButton tone="primary" size="md" onClick={() => setShowTsKeyGuide(false)}>
+            {t('关闭')}
           </SgButton>
         </div>
       </div>

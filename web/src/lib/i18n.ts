@@ -526,8 +526,6 @@ export const EN_UI: Record<string, string> = {
   '操作成功': 'Done',
   '操作失败': 'Operation failed',
   'TLS + WebSocket，仅兼容已有节点': 'TLS + WebSocket for existing nodes only',
-  '已自定义': 'Customized',
-  '凭证自动生成': 'Auto-generated credentials',
   '连接与协议参数': 'Connection & protocol settings',
   '当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。':
     'Current values are shown in plain text. Change only what is needed; clear a credential to regenerate only that field.',

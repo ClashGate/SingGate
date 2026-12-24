@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, CircleHelp, SlidersHorizontal } from 'lucide-react'
+import { CircleHelp, SlidersHorizontal } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
@@ -158,7 +158,6 @@ export function AddNodeModal({
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
   const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node))
-  const [optionsOpen, setOptionsOpen] = useState(true)
   const [showTunnelGuide, setShowTunnelGuide] = useState(false)
   const reqIdRef = useRef('')
 
@@ -179,7 +178,10 @@ export function AddNodeModal({
   }
 
   const handleClose = () => {
-    if (!busy) onClose()
+    if (!busy) {
+      setShowTunnelGuide(false)
+      onClose()
+    }
   }
 
   const credentialPayload = (): Partial<AddNodePayload> => {
@@ -230,16 +232,6 @@ export function AddNodeModal({
     return payload
   }
 
-  const customOptions = !!((kind === 'shadowtls' && sni.trim()) ||
-    (kind.startsWith('vmess-') && (wsHost.trim() || wsPath.trim())) ||
-    (kind === 'tuic' && tuicCC !== 'bbr') ||
-    Object.entries(credentialPayload()).some(([key, value]) => {
-      if (key === 'obfs') return value !== 'off'
-      if (key === 'network') return value !== 'udp'
-      if (key === 'tunnel_protocol') return value !== 'auto'
-      return !!value
-    }))
-
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!reqIdRef.current) {
@@ -258,11 +250,13 @@ export function AddNodeModal({
     })
     if (ok) {
       reqIdRef.current = ''
+      setShowTunnelGuide(false)
       onClose()
     }
   }
 
   return (
+    <>
     <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="sg-node-form space-y-4">
         {node ? (
@@ -313,31 +307,18 @@ export function AddNodeModal({
           )}
         </div>
 
-        <div className="sg-node-options">
-          <button
-            type="button"
-            aria-expanded={optionsOpen}
-            onClick={() => setOptionsOpen((prev) => !prev)}
-            className="w-full flex cursor-pointer items-center gap-2 py-3 text-sm font-semibold text-left hover:text-[var(--sg-accent-text)] transition-colors"
-          >
+        <div className="sg-node-options py-3.5">
+          <div className="flex items-center gap-2 mb-2.5 text-sm font-semibold">
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
-            {t('连接与协议参数')}
-            {!optionsOpen && !node && kind !== 'cloudflared' && (
-              <span className="text-xs font-normal text-[var(--sg-text-secondary)]">
-                {customOptions ? t('已自定义') : t('凭证自动生成')}
-              </span>
-            )}
-            <ChevronDown size={16} className={`ml-auto shrink-0 transition-transform ${optionsOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {optionsOpen && (
-            <div className="pb-4">
-              {kind !== 'cloudflared' && (
-                <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-                  {node
-                    ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
-                    : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
-                </p>
-              )}
+            <span>{t('连接与协议参数')}</span>
+          </div>
+          {kind !== 'cloudflared' && (
+            <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
+              {node
+                ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
+                : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+            </p>
+          )}
 
           {kind === 'hysteria2' && (
             <div className="space-y-3">
@@ -497,32 +478,11 @@ export function AddNodeModal({
                     size="md"
                     icon={<CircleHelp size={14} />}
                     className="shrink-0 whitespace-nowrap"
-                    aria-expanded={showTunnelGuide}
-                    onClick={() => setShowTunnelGuide((prev) => !prev)}
+                    onClick={() => setShowTunnelGuide(true)}
                   >
                     {t('如何获取')}
                   </SgButton>
                 </div>
-                {showTunnelGuide && (
-                  <div
-                    className="mt-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed space-y-1.5"
-                    style={{
-                      borderColor: 'var(--sg-border)',
-                      backgroundColor: 'var(--sg-surface-muted)',
-                      color: 'var(--sg-text-secondary)',
-                    }}
-                  >
-                    <p className="font-semibold" style={{ color: 'var(--sg-text)' }}>
-                      {t('获取 Cloudflare Tunnel Token 步骤')}
-                    </p>
-                    <ol className="list-decimal pl-4 space-y-1">
-                      <li>{t('登录 Cloudflare Zero Trust 控制台（one.dash.cloudflare.com），进入「网络 → Tunnels（隧道）」。')}</li>
-                      <li>{t('点击「创建隧道（Create a tunnel）」，类型选择 Cloudflared，输入名称并保存。')}</li>
-                      <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到上方输入框即可。')}</li>
-                      <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，sing-box 会直接使用此 Token 建立隧道连接。')}</li>
-                    </ol>
-                  </div>
-                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <SgSelect
@@ -599,8 +559,6 @@ export function AddNodeModal({
               <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-end gap-2.5 pt-1">
@@ -619,5 +577,28 @@ export function AddNodeModal({
         </div>
       </form>
     </Modal>
+
+    <Modal
+      open={showTunnelGuide}
+      title={t('获取 Cloudflare Tunnel Token 步骤')}
+      maxWidth="max-w-md"
+      closeLabel={t('关闭')}
+      onClose={() => setShowTunnelGuide(false)}
+    >
+      <div className="space-y-4">
+        <ol className="list-decimal pl-5 space-y-2 text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+          <li>{t('登录 Cloudflare Zero Trust 控制台（one.dash.cloudflare.com），进入「网络 → Tunnels（隧道）」。')}</li>
+          <li>{t('点击「创建隧道（Create a tunnel）」，类型选择 Cloudflared，输入名称并保存。')}</li>
+          <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到上方输入框即可。')}</li>
+          <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，sing-box 会直接使用此 Token 建立隧道连接。')}</li>
+        </ol>
+        <div className="flex justify-end pt-1">
+          <SgButton tone="primary" size="md" onClick={() => setShowTunnelGuide(false)}>
+            {t('关闭')}
+          </SgButton>
+        </div>
+      </div>
+    </Modal>
+    </>
   )
 }
