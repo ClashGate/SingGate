@@ -625,17 +625,23 @@ func WaitForACMECert(p Paths, settings Settings, timeout time.Duration) (CertInf
 			return info, "", nil
 		}
 		if runtime.GOOS == "linux" {
-			out, _ := exec.Command("systemctl", "is-active", CoreService).CombinedOutput()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			out, _ := exec.CommandContext(ctx, "systemctl", "is-active", CoreService).CombinedOutput()
+			cancel()
 			act := strings.TrimSpace(string(out))
 			if act == "failed" || act == "inactive" {
-				jlog, _ := exec.Command("journalctl", "-u", CoreService, "-n", "25", "--no-pager").CombinedOutput()
+				jctx, jcancel := context.WithTimeout(context.Background(), 5*time.Second)
+				jlog, _ := exec.CommandContext(jctx, "journalctl", "-u", CoreService, "-n", "25", "--no-pager").CombinedOutput()
+				jcancel()
 				return info, strings.TrimSpace(string(jlog)), errors.New("sing-box exited before certificate was issued")
 			}
 		}
 		if time.Now().After(deadline) {
 			var jlog []byte
 			if runtime.GOOS == "linux" {
-				jlog, _ = exec.Command("journalctl", "-u", CoreService, "-n", "25", "--no-pager").CombinedOutput()
+				jctx, jcancel := context.WithTimeout(context.Background(), 5*time.Second)
+				jlog, _ = exec.CommandContext(jctx, "journalctl", "-u", CoreService, "-n", "25", "--no-pager").CombinedOutput()
+				jcancel()
 			}
 			return info, strings.TrimSpace(string(jlog)), fmt.Errorf("timed out waiting for certificate (%ds)", int(timeout.Seconds()))
 		}

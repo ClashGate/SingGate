@@ -39,7 +39,7 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
           onClick={handleConfirm}
           style={
             dialog.tone === 'warn'
-              ? { background: 'var(--sg-warn)', color: '#ffffff' }
+              ? { background: 'var(--sg-warn-btn)', color: '#ffffff' }
               : undefined
           }
         >

@@ -333,8 +333,13 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
               <div
                 className={`sg-routing-row${dragIndex === index ? ' is-dragging' : ''}${overIndex === index && dragIndex !== null && dragIndex !== index ? (dragIndex > index ? ' is-drag-over-top' : ' is-drag-over-bottom') : ''}`}
                 key={group.name}
+                data-routing-index={index}
                 draggable={!busy}
                 onDragStart={(event) => {
+                  if ((event.target as HTMLElement | null)?.closest('button, a, input, textarea')) {
+                    event.preventDefault()
+                    return
+                  }
                   setDragIndex(index)
                   event.dataTransfer.effectAllowed = 'move'
                   event.dataTransfer.setData('text/plain', String(index))
@@ -357,7 +362,37 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
                   setOverIndex(null)
                 }}
               >
-                <span className="sg-routing-drag" aria-hidden="true"><GripVertical size={15} /></span>
+                <span
+                  className="sg-routing-drag"
+                  aria-hidden="true"
+                  onPointerDown={(event) => {
+                    if (busy || (event.pointerType !== 'touch' && event.pointerType !== 'pen')) return
+                    event.preventDefault()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    setDragIndex(index)
+                    setOverIndex(index)
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragIndex === null || (event.pointerType !== 'touch' && event.pointerType !== 'pen')) return
+                    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-routing-index]')
+                    const target = hit ? Number(hit.dataset.routingIndex) : Number.NaN
+                    if (Number.isInteger(target) && target !== overIndex) setOverIndex(target)
+                  }}
+                  onPointerUp={(event) => {
+                    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
+                    if (dragIndex !== null && overIndex !== null && dragIndex !== overIndex) {
+                      reorder(dragIndex, overIndex)
+                    }
+                    setDragIndex(null)
+                    setOverIndex(null)
+                  }}
+                  onPointerCancel={() => {
+                    setDragIndex(null)
+                    setOverIndex(null)
+                  }}
+                >
+                  <GripVertical size={15} />
+                </span>
                 <div className="sg-routing-order" aria-label={t('优先级 {n}', { n: index + 1 })}>{index + 1}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">

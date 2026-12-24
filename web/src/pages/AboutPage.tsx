@@ -84,7 +84,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
       <Panel className="sg-about-hero sg-card p-6 sm:p-8">
         <div className="flex items-center gap-4 sm:gap-5">
           <img
-            src="/brand/singgate.svg?record2"
+            src="/brand/singgate.svg?record3"
             alt=""
             width="64"
             height="64"

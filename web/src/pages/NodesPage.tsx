@@ -97,8 +97,8 @@ export function NodesPage({
               return (
                 <div
                   key={item.key}
-                  className={`py-4 px-1 last:pb-0 transition flex flex-wrap items-center justify-between gap-3 ${
-                    item.pending_delete ? 'bg-slate-50/70' : 'hover:bg-sky-50/35'
+                  className={`py-4 px-2.5 last:pb-0 transition flex flex-wrap items-center justify-between gap-3 ${
+                    item.pending_delete ? 'bg-slate-50/70' : 'hover:bg-[var(--sg-surface-hover)]'
                   }`}
                 >
                   <div className="space-y-1 min-w-0 flex-[1_1_12rem]">

@@ -61,7 +61,7 @@ function Switch({
       aria-label={label}
       disabled={disabled || busy}
       onClick={() => onChange(!checked)}
-      className={`sg-switch shrink-0 ${checked ? 'is-on' : ''}`}
+      className={`sg-switch shrink-0 ${checked ? 'is-on' : ''} ${busy ? 'is-busy' : ''}`}
     >
       <span>{busy && <Spinner size={10} />}</span>
     </button>
@@ -143,6 +143,8 @@ export function SettingsPage({
       return
     }
     setRestoreBusy(true)
+    const ctrl = new AbortController()
+    const timer = window.setTimeout(() => ctrl.abort(), 120000)
     try {
       const buf = await file.arrayBuffer()
       const resp = await fetch('/api/backup/restore', {
@@ -150,8 +152,13 @@ export function SettingsPage({
         credentials: 'same-origin',
         headers: { 'X-CSRF-Token': state.csrf, 'Content-Type': 'application/gzip' },
         body: buf,
+        signal: ctrl.signal,
       })
       const data = await resp.json().catch(() => null)
+      if (resp.status === 401) {
+        onNotify(tCode('session_expired'), false)
+        return
+      }
       if (resp.ok && data?.ok && data.state) {
         onStateChange(data.state)
         onNotify(t('备份已恢复并生效'), true)
@@ -160,9 +167,14 @@ export function SettingsPage({
       } else {
         onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
       }
-    } catch {
-      onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        onNotify(t('请求超时，请稍后刷新查看状态'), false)
+      } else {
+        onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
+      }
     } finally {
+      window.clearTimeout(timer)
       if (fileRef.current) fileRef.current.value = ''
       setRestoreBusy(false)
     }
@@ -414,7 +426,7 @@ export function SettingsPage({
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 flex items-center gap-3">
-            <img src="/brand/singgate.svg?record2" alt="" className="w-9 h-9 shrink-0" />
+            <img src="/brand/singgate.svg?record3" alt="" className="w-9 h-9 shrink-0" />
             <span className="block text-base font-bold tracking-tight">{t('关于 SingGate')}</span>
           </span>
           <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">

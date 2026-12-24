@@ -349,21 +349,22 @@ preflight_checks() {
       [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]] || die "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")"
       [[ -n $CF_TOKEN ]] || die "$(L 'DNS API 模式需要 Cloudflare API Token' 'Cloudflare API Token is required for DNS mode')"
       if [[ -z $ACME_SERVER ]]; then
-        local check_dom="${DOMAIN#\*.}" found=0 code
+        local check_dom="${DOMAIN#\*.}" found=0 code cf_tmp
+        cf_tmp=$(mktemp /tmp/sg-cf-check.XXXXXX)
         while [[ $check_dom == *.* ]]; do
-          code=$(curl -sS --max-time 15 -o /tmp/sg-cf-check.json -w '%{http_code}' \
+          code=$(curl -sS --max-time 15 -o "$cf_tmp" -w '%{http_code}' \
             -H "Authorization: Bearer $CF_TOKEN" \
             "https://api.cloudflare.com/client/v4/zones?name=$check_dom&per_page=1" 2>/dev/null || echo 000)
           if [[ $code == 401 || $code == 403 ]]; then
-            rm -f /tmp/sg-cf-check.json
+            rm -f "$cf_tmp"
             die "$(L 'Cloudflare API Token 无效或缺少 Zone.DNS 编辑权限' 'Invalid Cloudflare API Token or missing Zone.DNS permission')"
           fi
-          if [[ $code == 200 ]] && grep -q '"id"' /tmp/sg-cf-check.json 2>/dev/null; then
+          if [[ $code == 200 ]] && grep -q '"id"' "$cf_tmp" 2>/dev/null; then
             found=1; break
           fi
           check_dom="${check_dom#*.}"
         done
-        rm -f /tmp/sg-cf-check.json
+        rm -f "$cf_tmp"
         ((found)) || die "$(L "该 Cloudflare Token 找不到域名 $DOMAIN 所在的 Zone" "Cloudflare Token cannot access the zone for $DOMAIN")"
         info "$(L 'Cloudflare Token 校验通过' 'Cloudflare Token verified')"
       fi ;;
@@ -395,20 +396,29 @@ install_binaries() {
     ver="${tag##*/tag/v}"
     [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "$(L '无法获取 sing-box 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest sing-box version from GitHub')"
   fi
-  local minor
+  local major minor
+  major=$(cut -d. -f1 <<<"$ver")
   minor=$(cut -d. -f2 <<<"$ver")
-  ((10#$minor >= SINGBOX_MIN_MINOR)) || die "$(L "需要 sing-box 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "sing-box 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
+  ((10#$major > 1 || (10#$major == 1 && 10#$minor >= SINGBOX_MIN_MINOR))) || die "$(L "需要 sing-box 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "sing-box 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
 
-  tmp=$(mktemp -d /tmp/sg-core.XXXXXX)
-  url="https://github.com/SagerNet/sing-box/releases/download/v${ver}/sing-box-${ver}-linux-${arch}.tar.gz"
-  curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
-    || { rm -rf "$tmp"; die "$(L "下载 sing-box 失败：$url" "Failed to download sing-box: $url")"; }
-  local sb_found
-  sb_found=$(find "$tmp" -type f -name sing-box | head -n1)
-  [[ -n $sb_found ]] || { rm -rf "$tmp"; die "$(L '压缩包中未找到 sing-box 可执行文件' 'sing-box binary not found in archive')"; }
-  install -m 755 "$sb_found" "$CORE_BIN"
-  rm -rf "$tmp"
-  "$CORE_BIN" version >/dev/null 2>&1 || die "$(L '下载的 sing-box 无法运行' 'Downloaded sing-box binary cannot execute')"
+  local suffix sb_found sb_ok=0
+  for suffix in "" "-musl" "-glibc"; do
+    tmp=$(mktemp -d /tmp/sg-core.XXXXXX)
+    url="https://github.com/SagerNet/sing-box/releases/download/v${ver}/sing-box-${ver}-linux-${arch}${suffix}.tar.gz"
+    if curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" 2>/dev/null; then
+      sb_found=$(find "$tmp" -type f -name sing-box | head -n1)
+      if [[ -n $sb_found ]]; then
+        install -m 755 "$sb_found" "$CORE_BIN"
+        if "$CORE_BIN" version >/dev/null 2>&1; then
+          sb_ok=1
+          rm -rf "$tmp"
+          break
+        fi
+      fi
+    fi
+    rm -rf "$tmp"
+  done
+  ((sb_ok)) || die "$(L "下载或运行 sing-box 失败（v${ver} ${arch}）" "Failed to download or run sing-box (v${ver} ${arch})")"
   info "sing-box v${ver} -> $CORE_BIN"
 
   # 2. Install SingGate binary (from --binary or GitHub Releases)

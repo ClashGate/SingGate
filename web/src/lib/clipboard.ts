@@ -17,6 +17,7 @@ export async function copyText(value: string): Promise<boolean> {
   document.body.appendChild(field)
   try {
     field.select()
+    field.setSelectionRange(0, value.length)
     return document.execCommand('copy')
   } catch {
     return false

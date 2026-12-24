@@ -85,9 +85,11 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
         ? 'w-[min(42rem,calc(100%-2rem))]'
         : maxWidth === 'max-w-xl'
           ? 'w-[min(36rem,calc(100%-2rem))]'
-          : maxWidth === 'max-w-sm'
-            ? 'w-[min(24rem,calc(100%-2rem))]'
-            : 'w-[min(28rem,calc(100%-2rem))]'
+          : maxWidth === 'max-w-lg'
+            ? 'w-[min(32rem,calc(100%-2rem))]'
+            : maxWidth === 'max-w-sm'
+              ? 'w-[min(24rem,calc(100%-2rem))]'
+              : 'w-[min(28rem,calc(100%-2rem))]'
     return (
       <GlassDialog open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>
         <GlassDialogContent className={width} tint={0.60} blur={3} dim={0.22}

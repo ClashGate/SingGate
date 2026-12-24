@@ -3,6 +3,7 @@ package panel
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -125,12 +126,23 @@ func stripAccessControlHeaders(header http.Header) {
 	}
 }
 
+var loopbackProxyTransport = &http.Transport{
+	Proxy:                 nil,
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	ForceAttemptHTTP2:     false,
+	MaxIdleConns:          32,
+	MaxIdleConnsPerHost:   16,
+	IdleConnTimeout:       60 * time.Second,
+	ExpectContinueTimeout: 1 * time.Second,
+}
+
 func loopbackReverseProxy(port int, stripPrefix string) (*httputil.ReverseProxy, error) {
 	target, err := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
 	if err != nil {
 		return nil, err
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = loopbackProxyTransport
 	proxy.FlushInterval = -1
 	origDirector := proxy.Director
 	proxy.Director = func(req *http.Request) {
@@ -152,6 +164,12 @@ func loopbackReverseProxy(port int, stripPrefix string) (*httputil.ReverseProxy,
 		return nil
 	}
 	return proxy, nil
+}
+
+func clearStreamDeadlines(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
 }
 
 func (s *Server) handleDashboardRedirect(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
@@ -178,9 +196,9 @@ func (s *Server) handleSingBoxAPIProxy(w http.ResponseWriter, r *http.Request, _
 		http.NotFound(w, r)
 		return
 	}
-	// gRPC-Web streams and WebSockets outlive the panel's regular HTTP write
-	// deadline. Let the upstream request own its connection lifetime.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	// gRPC-Web streams and WebSockets outlive the panel's regular HTTP read/write
+	// deadlines. Let the upstream request own its connection lifetime.
+	clearStreamDeadlines(w)
 	proxy, err := loopbackReverseProxy(st.Settings.SingBoxAPIPort, singBoxAPIBasePath)
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -279,6 +297,8 @@ func (s *Server) handleClashAPIProxy(w http.ResponseWriter, r *http.Request, _ s
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	// Clash API /traffic, /logs and /connections streams outlive standard HTTP deadlines.
+	clearStreamDeadlines(w)
 	proxy, err := loopbackReverseProxy(st.Settings.ClashAPIPort, "/clash-api")
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)

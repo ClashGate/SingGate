@@ -38,6 +38,8 @@ export function HomePage({
   const [zbRevealed, setZbRevealed] = useState(false)
   const [secretRevealed, setSecretRevealed] = useState(false)
   const subBoxRef = useRef<HTMLDivElement>(null)
+  const zbBoxRef = useRef<HTMLDivElement>(null)
+  const secretBoxRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     setSubRevealed(false)
@@ -53,8 +55,15 @@ export function HomePage({
 
   useEffect(() => {
     const onPointerDown = (ev: PointerEvent) => {
-      if (subRevealed && subBoxRef.current && !subBoxRef.current.contains(ev.target as Node)) {
+      const target = ev.target as Node
+      if (subRevealed && subBoxRef.current && !subBoxRef.current.contains(target)) {
         setSubRevealed(false)
+      }
+      if (zbRevealed && zbBoxRef.current && !zbBoxRef.current.contains(target)) {
+        setZbRevealed(false)
+      }
+      if (secretRevealed && secretBoxRef.current && !secretBoxRef.current.contains(target)) {
+        setSecretRevealed(false)
       }
     }
     const onVis = () => {
@@ -70,7 +79,7 @@ export function HomePage({
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [subRevealed])
+  }, [subRevealed, zbRevealed, secretRevealed])
 
   const host = state.host_info
   const stackLabel =
@@ -249,11 +258,16 @@ export function HomePage({
             <p className="sg-card-label mb-1.5">{t('免填密钥直连地址 (HTTPS)')}</p>
             <div
               id="zb-url"
+              ref={zbBoxRef}
               role="button"
               tabIndex={0}
               aria-expanded={zbRevealed}
-              onClick={() => state.zb_url && setZbRevealed((v) => !v)}
-              onBlur={() => setZbRevealed(false)}
+              onClick={() => {
+                if (!state.zb_url) return
+                const sel = window.getSelection?.()?.toString()
+                if (zbRevealed && sel) return
+                setZbRevealed((v) => !v)
+              }}
               onKeyDown={(e) => {
                 if (state.zb_url && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault()
@@ -283,11 +297,16 @@ export function HomePage({
               <span className="sg-card-label shrink-0">{t('API 密钥 (Secret)：')}</span>
               <code
                 id="zb-secret"
+                ref={secretBoxRef}
                 role="button"
                 tabIndex={0}
                 aria-expanded={secretRevealed}
-                onClick={() => state.clash_api_secret && setSecretRevealed((v) => !v)}
-                onBlur={() => setSecretRevealed(false)}
+                onClick={() => {
+                  if (!state.clash_api_secret) return
+                  const sel = window.getSelection?.()?.toString()
+                  if (secretRevealed && sel) return
+                  setSecretRevealed((v) => !v)
+                }}
                 onKeyDown={(e) => {
                   if (state.clash_api_secret && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault()

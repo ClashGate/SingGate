@@ -554,8 +554,12 @@ func (s *Server) serveEmbeddedFile(w http.ResponseWriter, r *http.Request, rel s
 		ctype = "font/woff"
 	case ".png":
 		ctype = "image/png"
+	case ".webp":
+		ctype = "image/webp"
 	case ".ico":
 		ctype = "image/x-icon"
+	case ".pdf":
+		ctype = "application/pdf"
 	case ".json":
 		ctype = "application/json; charset=utf-8"
 	default:

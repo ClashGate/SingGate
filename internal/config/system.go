@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"regexp"
@@ -239,39 +240,57 @@ func waitForCorePorts(p Paths, expected []int, timeout time.Duration) bool {
 	}
 }
 
+func ufwAllows(statusText, spec string) bool {
+	for _, raw := range strings.Split(statusText, "\n") {
+		fields := strings.Fields(raw)
+		if len(fields) < 2 {
+			continue
+		}
+		if fields[0] == spec && strings.Contains(raw, "ALLOW") {
+			return true
+		}
+	}
+	return false
+}
+
 // OpenFirewall opens ports on ufw or firewalld when active.
 // Rule: firewall is strictly open-only; never closes ports on delete or uninstall.
 func OpenFirewall(specs []string) {
 	if runtime.GOOS != "linux" || len(specs) == 0 {
 		return
 	}
-	if ufwPath, err := exec.LookPath("ufw"); err == nil {
-		cmd := exec.Command(ufwPath, "status")
+	runTimed := func(name string, args ...string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, name, args...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
-		if out, err := cmd.CombinedOutput(); err == nil && strings.Contains(string(out), "Status: active") {
+		return cmd.CombinedOutput()
+	}
+	if ufwPath, err := exec.LookPath("ufw"); err == nil {
+		if out, err := runTimed(ufwPath, "status"); err == nil && strings.Contains(string(out), "Status: active") {
 			statusText := string(out)
 			for _, spec := range specs {
-				if strings.Contains(statusText, spec+" ") && strings.Contains(statusText, "ALLOW") {
+				if ufwAllows(statusText, spec) {
 					continue
 				}
-				_ = exec.Command(ufwPath, "allow", spec).Run()
+				_, _ = runTimed(ufwPath, "allow", spec)
 			}
 			return
 		}
 	}
 	if fwPath, err := exec.LookPath("firewall-cmd"); err == nil {
-		if err := exec.Command(fwPath, "--state").Run(); err == nil {
+		if _, err := runTimed(fwPath, "--state"); err == nil {
 			changed := false
 			for _, spec := range specs {
-				if exec.Command(fwPath, "--permanent", "--query-port="+spec).Run() == nil {
+				if _, err := runTimed(fwPath, "--permanent", "--query-port="+spec); err == nil {
 					continue
 				}
-				if exec.Command(fwPath, "--permanent", "--add-port="+spec).Run() == nil {
+				if _, err := runTimed(fwPath, "--permanent", "--add-port="+spec); err == nil {
 					changed = true
 				}
 			}
 			if changed {
-				_ = exec.Command(fwPath, "--reload").Run()
+				_, _ = runTimed(fwPath, "--reload")
 			}
 		}
 	}
@@ -453,15 +472,23 @@ func GetHostInfo(settings Settings) HostInfo {
 	if ifaces, err := net.InterfaceAddrs(); err == nil {
 		for _, a := range ifaces {
 			ipNet, ok := a.(*net.IPNet)
-			if !ok || ipNet.IP == nil || !ipNet.IP.IsGlobalUnicast() || ipNet.IP.IsPrivate() {
+			if !ok || ipNet.IP == nil {
 				continue
 			}
-			if ipNet.IP.To4() != nil {
+			addr, ok := netip.AddrFromSlice(ipNet.IP)
+			if !ok {
+				continue
+			}
+			addr = addr.Unmap()
+			if !IsPublicIP(addr) {
+				continue
+			}
+			if addr.Is4() {
 				if hi.IPv4 == "" {
-					hi.IPv4 = ipNet.IP.String()
+					hi.IPv4 = addr.String()
 				}
 			} else if hi.IPv6 == "" {
-				hi.IPv6 = ipNet.IP.String()
+				hi.IPv6 = addr.String()
 			}
 		}
 	}

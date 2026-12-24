@@ -1073,7 +1073,7 @@ export function App() {
               <h1 className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
-              <img src="/brand/singgate.svg?record2" width="32" height="32" className="shrink-0" alt="" />
+              <img src="/brand/singgate.svg?record3" width="32" height="32" className="shrink-0" alt="" />
               <span className="sg-wordmark text-[18px] leading-none">SingGate</span>
             </div>
 
