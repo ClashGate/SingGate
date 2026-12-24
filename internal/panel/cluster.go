@@ -38,6 +38,7 @@ type peerRecord struct {
 	Origin, IncomingHash, Outgoing string
 	Version                        string
 	Last                           int64
+	Offline                        bool          `json:"offline,omitempty"`
 	Relay                          *clusterRelay `json:"relay,omitempty"`
 }
 type peerStore struct {
@@ -109,7 +110,11 @@ func buildClusterView(members []peerRecord, pending *pendingPair, imported []imp
 		if override != nil && m.Origin == overrideOrigin {
 			views = append(views, *override)
 		} else {
-			views = append(views, makeMemberView(m, "paired"))
+			status := "online"
+			if m.Offline {
+				status = "unreachable"
+			}
+			views = append(views, makeMemberView(m, status))
 		}
 	}
 	v := clusterView{Members: views, Imported: imported}
@@ -535,8 +540,16 @@ func (s *Server) upgradePeer(ctx context.Context, origin string) error {
 		target = members[idx]
 	}
 	c.Unlock()
-	if e != nil || idx < 0 || target.Product == "clashgate" {
+	if e != nil || idx < 0 {
 		return errPeer
+	}
+	if target.Product == "clashgate" {
+		id, err := s.meshIdentity()
+		if err != nil {
+			return err
+		}
+		_, err = s.meshHTTP(ctx, target.Origin, "upgrade", meshFields(id, target))
+		return err
 	}
 	tok := upgradeToken(digestKey(target.Outgoing), target.IncomingHash)
 	_, err := s.callPeer(ctx, target.Origin, "upgrade", tok, "")
@@ -567,6 +580,9 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 		e = err
 		result.Version = answer.Version
 		remoteNodeName = answer.NodeName
+		if remoteNodeName == "" {
+			remoteNodeName = answer.Name
+		}
 	} else {
 		result, e = s.callPeer(ctx, target.Origin, "health", target.Outgoing, "")
 	}
@@ -585,6 +601,7 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 	if e == nil && panelVersion.MatchString(result.Version) {
 		current[curIdx].Version = result.Version
 		current[curIdx].Last = time.Now().Unix()
+		current[curIdx].Offline = false
 		if name, err := config.ValidateClusterNodeName(remoteNodeName); err == nil {
 			current[curIdx].NodeName = name
 		}
@@ -593,6 +610,9 @@ func (s *Server) checkPeer(ctx context.Context, origin string) (clusterView, err
 			return clusterView{}, errPeer
 		}
 		status = "online"
+	} else if !current[curIdx].Offline {
+		current[curIdx].Offline = true
+		_ = s.savePeersLocked(current)
 	}
 	mv := makeMemberView(current[curIdx], status)
 	pending := c.current()
@@ -682,6 +702,8 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		err = s.setInventory(req.Origin, req.Action == "grant-inventory")
 	case "inventory":
 		view, err = s.readInventory(r.Context(), req.Origin)
+	case "all-inventory":
+		view, err = s.readAllInventory(r.Context())
 	case "import-node":
 		err = s.importMemberNode(r.Context(), req.Origin, req.NodeName)
 	case "unimport-node":
@@ -704,7 +726,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		fail()
 		return
 	}
-	if err == nil && req.Action != "check" && req.Action != "inventory" && req.Action != "sync-relay" {
+	if err == nil && req.Action != "check" && req.Action != "inventory" && req.Action != "all-inventory" && req.Action != "sync-relay" {
 		view, err = s.clusterStatus()
 	}
 	if err != nil {

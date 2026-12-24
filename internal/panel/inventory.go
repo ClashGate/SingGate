@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
@@ -149,7 +150,8 @@ func (s *Server) localInventory(token string) (peerMessage, error) {
 	if !s.inventoryAllowed(token) {
 		return peerMessage{}, errPeer
 	}
-	return peerMessage{Nodes: &list, Version: version.Version}, nil
+	nodeName, _ := config.LocalClusterNodeName(st.Settings)
+	return peerMessage{Nodes: &list, Version: version.Version, NodeName: nodeName}, nil
 }
 
 func (s *Server) readInventory(ctx context.Context, origin string) (clusterView, error) {
@@ -201,6 +203,114 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 		mv.Nodes = reply.Nodes
 	}
 	return buildClusterView(current, c.current(), s.importedViews(), target.Origin, &mv), nil
+}
+
+func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
+	c := &s.cluster
+	c.Lock()
+	members, e := s.peersLocked()
+	c.Unlock()
+	if e != nil {
+		return clusterView{}, errPeer
+	}
+	type itemRes struct {
+		origin    string
+		status    string
+		inventory string
+		nodes     *[]nodeSummary
+		version   string
+		nodeName  string
+	}
+	results := make([]itemRes, len(members))
+	var wg sync.WaitGroup
+	for i, m := range members {
+		wg.Add(1)
+		go func(idx int, target peerRecord) {
+			defer wg.Done()
+			reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			reply, err := s.refreshPeerSnapshot(reqCtx, target, "")
+			res := itemRes{origin: target.Origin, status: "unreachable", inventory: "unreachable"}
+			if errors.Is(err, errDenied) {
+				res.inventory = "denied"
+				res.status = "online"
+			} else if errors.Is(err, errIncompatible) {
+				res.inventory = "incompatible"
+				res.status = "online"
+			} else if err == nil {
+				res.inventory = "ok"
+				res.status = "online"
+				res.nodes = reply.Nodes
+			}
+			if panelVersion.MatchString(reply.Version) {
+				res.version = reply.Version
+				res.status = "online"
+			}
+			if reply.NodeName != "" {
+				res.nodeName = reply.NodeName
+			}
+			results[idx] = res
+		}(i, m)
+	}
+	wg.Wait()
+
+	byOrigin := make(map[string]itemRes, len(results))
+	for _, r := range results {
+		byOrigin[r.origin] = r
+	}
+
+	c.Lock()
+	defer c.Unlock()
+	current, err := s.peersLocked()
+	if err != nil {
+		return clusterView{}, errPeer
+	}
+	dirty := false
+	now := time.Now().Unix()
+	for i := range current {
+		r, ok := byOrigin[current[i].Origin]
+		if !ok {
+			continue
+		}
+		offline := r.status != "online"
+		if current[i].Offline != offline {
+			current[i].Offline = offline
+			dirty = true
+		}
+		if r.version != "" && current[i].Version != r.version {
+			current[i].Version = r.version
+			current[i].Last = now
+			dirty = true
+		} else if !offline {
+			current[i].Last = now
+			dirty = true
+		}
+		if r.nodeName != "" {
+			if name, err := config.ValidateClusterNodeName(r.nodeName); err == nil && current[i].NodeName != name {
+				current[i].NodeName = name
+				dirty = true
+			}
+		}
+	}
+	if dirty {
+		_ = s.savePeersLocked(current)
+	}
+	views := make([]memberView, 0, len(current))
+	for _, m := range current {
+		r, ok := byOrigin[m.Origin]
+		status := "online"
+		if m.Offline {
+			status = "unreachable"
+		}
+		mv := makeMemberView(m, status)
+		if ok {
+			mv.Status = r.status
+			mv.Inventory = r.inventory
+			mv.Nodes = r.nodes
+		}
+		views = append(views, mv)
+	}
+	return clusterView{Members: views, Pending: buildClusterView(nil, c.current(), nil, "", nil).Pending, Imported: s.importedViews()}, nil
 }
 
 // Serialize snapshot fetch and reconciliation so concurrent refreshes cannot

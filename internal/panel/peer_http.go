@@ -120,6 +120,7 @@ type peerMessage struct {
 	Key         string         `json:"key,omitempty"`
 	Token       string         `json:"token,omitempty"`
 	Version     string         `json:"version,omitempty"`
+	NodeName    string         `json:"node_name,omitempty"`
 }
 
 func parsePeer(r io.Reader) (peerMessage, error) {

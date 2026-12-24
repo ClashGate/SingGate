@@ -1,15 +1,19 @@
 import { Panel } from '../components/GlassPanel'
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
-import type { ClientState, InboundView } from '../lib/types'
+import { fetchState, postApi } from '../lib/api'
+import type { ClientState, ClusterMemberView, InboundView } from '../lib/types'
 
 interface NodesPageProps {
   state: ClientState
+  csrf: string
   busyKey: string
   copiedKey: string
   t: (k: string, params?: Record<string, string | number>) => string
+  ingest: (next: ClientState) => void
+  onNotify: (message: string, ok: boolean) => void
   onCopy: (text: string, key: string) => void
   onOpenAddModal: () => void
   onOpenEditModal: (item: InboundView) => void
@@ -24,15 +28,23 @@ function nodeState(item: InboundView): 'live' | 'pending' | 'down' {
 
 export function NodesPage({
   state,
+  csrf,
   busyKey,
   copiedKey,
   t,
+  ingest,
+  onNotify,
   onCopy,
   onOpenAddModal,
   onOpenEditModal,
   onDeleteInbound,
   onRefreshInbounds,
 }: NodesPageProps) {
+  const [clusterMembers, setClusterMembers] = useState<ClusterMemberView[]>([])
+  const [clusterLoading, setClusterLoading] = useState(false)
+  const [clusterLoaded, setClusterLoaded] = useState(false)
+  const [clusterBusy, setClusterBusy] = useState('')
+
   const counts = useMemo(() => {
     const values = { live: 0, pending: 0, down: 0 }
     for (const item of state.inbounds) values[nodeState(item)] += 1
@@ -47,6 +59,52 @@ export function NodesPage({
 
   const refreshing = busyKey === '/api/inbounds/refresh'
   const importedNodes = state.imported_nodes ?? []
+  const importedSet = useMemo(
+    () => new Set(importedNodes.map((n) => `${n.origin}\n${n.node_name}`)),
+    [importedNodes],
+  )
+
+  const loadClusterNodes = useCallback(async () => {
+    setClusterLoading(true)
+    try {
+      const res = await postApi('/api/cluster', { action: 'all-inventory' }, csrf, 25000)
+      if (res.ok && res.cluster) {
+        setClusterMembers(res.cluster.members ?? [])
+      }
+    } catch {
+      // ignore transient cluster fetch failure on page load
+    } finally {
+      setClusterLoading(false)
+      setClusterLoaded(true)
+    }
+  }, [csrf])
+
+  useEffect(() => {
+    void loadClusterNodes()
+  }, [loadClusterNodes])
+
+  async function toggleClusterNode(origin: string, nodeName: string, imported: boolean) {
+    const key = `${origin}:${nodeName}`
+    setClusterBusy(key)
+    try {
+      const res = await postApi(
+        '/api/cluster',
+        { action: imported ? 'unimport-node' : 'import-node', origin, node_name: nodeName },
+        csrf,
+        25000,
+      )
+      if (res.ok) {
+        onNotify(imported ? t('已从客户端订阅移出') : t('已添加到客户端订阅'), true)
+        void fetchState().then(ingest).catch(() => {})
+      } else {
+        onNotify(t('操作失败'), false)
+      }
+    } catch {
+      onNotify(t('操作失败'), false)
+    } finally {
+      setClusterBusy('')
+    }
+  }
 
   return (
     <div id="nodes-panel" className="space-y-4">
@@ -215,58 +273,185 @@ export function NodesPage({
         )}
       </Panel>
 
-      {importedNodes.length > 0 && (
-        <Panel className="sg-card rounded-2xl p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-bold text-slate-900 tracking-tight">{t('来自集群的节点')}</h3>
-            <span className="sg-pill">{importedNodes.length}</span>
+      {(clusterMembers.length > 0 || importedNodes.length > 0) && (
+        <Panel id="cluster-nodes-section" className="sg-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+              <h2 className="text-base font-bold text-slate-900 tracking-tight">{t('集群成员节点')}</h2>
+              {importedNodes.length > 0 && (
+                <span className="sg-pill">
+                  {t('已加入客户端 {n}', { n: importedNodes.length })}
+                </span>
+              )}
+            </div>
+            <SgButton
+              tone="secondary"
+              size="sm"
+              disabled={clusterLoading}
+              icon={clusterLoading ? <Spinner size={13} /> : <RefreshCw size={13} />}
+              onClick={() => void loadClusterNodes()}
+            >
+              {clusterLoading ? t('刷新中…') : t('刷新')}
+            </SgButton>
           </div>
-          <div className="divide-y divide-[var(--sg-border)] border-t border-[var(--sg-border)]">
-            {importedNodes.map((item) => {
-              const linkKey = `imported-link:${item.origin}:${item.node_name}`
-              const linkCopied = copiedKey === linkKey
-              const clashOk = item.clash_compatible !== false
-              return (
-                <div
-                  key={`${item.origin}:${item.node_name}`}
-                  className="py-3.5 px-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--sg-surface-hover)] transition"
-                >
-                  <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900 sg-wrap">{item.tag}</span>
-                      <span className="sg-node-proto is-live">{item.protocol}</span>
-                      <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
-                        sing-box
-                      </span>
-                      <span
-                        className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
-                        title={
-                          clashOk
-                            ? t('支持 Clash / Mihomo 客户端')
-                            : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
-                        }
-                      >
-                        Clash
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-500 break-all" dir="ltr">
-                      {item.origin}
-                    </div>
-                  </div>
-                  {item.share_uri && (
-                    <SgButton
-                      tone="secondary"
-                      size="sm"
-                      onClick={() => onCopy(item.share_uri!, linkKey)}
-                      icon={linkCopied ? <Check size={14} /> : <Copy size={14} />}
+
+          {clusterLoading && !clusterLoaded ? (
+            <div className="py-6 text-center text-sm inline-flex items-center justify-center gap-2 w-full" style={{ color: 'var(--sg-text-muted)' }}>
+              <Spinner size={14} />
+              <span>{t('正在获取集群成员节点…')}</span>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {clusterMembers.map((member) => {
+                const healthy = member.status !== 'unreachable' && member.inventory === 'ok'
+                const allNodes = member.nodes ?? []
+                const compatNodes = allNodes.filter((n) => !n.incompatible)
+                const hasHiddenIncompatible = allNodes.length > compatNodes.length
+                return (
+                  <div
+                    key={member.origin}
+                    className="rounded-2xl border overflow-hidden"
+                    style={{ borderColor: 'var(--sg-border)' }}
+                  >
+                    <div
+                      className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2"
+                      style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
                     >
-                      {linkCopied ? t('已复制') : t('复制链接')}
-                    </SgButton>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <span className={`sg-live-dot ${healthy ? 'is-ok' : 'is-bad'}`} />
+                        <span className="font-bold text-sm sg-wrap">
+                          {member.node_name || member.origin}
+                        </span>
+                        {member.product === 'clashgate' && (
+                          <span
+                            className="px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                            style={
+                              healthy
+                                ? {
+                                    background: 'var(--sg-live-bg)',
+                                    borderColor: 'var(--sg-live-border)',
+                                    color: 'var(--sg-live)',
+                                  }
+                                : {
+                                    background: 'var(--sg-warn-bg)',
+                                    borderColor: 'var(--sg-warn-border)',
+                                    color: 'var(--sg-warn)',
+                                  }
+                            }
+                          >
+                            ClashGate
+                          </span>
+                        )}
+                      </div>
+                      {healthy ? (
+                        <span className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
+                          {t('{n} 个节点', { n: compatNodes.length })}
+                        </span>
+                      ) : (
+                        <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>
+                          {t('暂无法获取节点')}
+                        </span>
+                      )}
+                    </div>
+
+                    {!healthy ? (
+                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {member.inventory === 'denied'
+                          ? t('对方未授权读取节点清单')
+                          : t('对方暂不可达，或面板版本较旧暂不支持节点列表接口。')}
+                      </div>
+                    ) : allNodes.length === 0 ? (
+                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {t('无节点')}
+                      </div>
+                    ) : compatNodes.length === 0 ? (
+                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {t('所有节点均不兼容')}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[var(--sg-border)]">
+                        {compatNodes.map((node) => {
+                          const isImported = importedSet.has(`${member.origin}\n${node.name}`)
+                          const itemBusy = clusterBusy === `${member.origin}:${node.name}`
+                          const linkKey = `cluster-link:${member.origin}:${node.name}`
+                          const linkCopied = copiedKey === linkKey
+                          const clashOk = node.clash_compatible !== false
+                          return (
+                            <div
+                              key={`${member.origin}:${node.name}`}
+                              className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--sg-surface-hover)] transition"
+                            >
+                              <div className="space-y-1 min-w-0 flex-[1_1_12rem]">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-sm sg-wrap">{node.name}</span>
+                                  <span className={`sg-node-proto ${node.status === 'listening' ? 'is-live' : 'is-down'}`}>
+                                    {node.protocol}
+                                  </span>
+                                  <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
+                                    sing-box
+                                  </span>
+                                  <span
+                                    className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
+                                    title={
+                                      clashOk
+                                        ? t('支持 Clash / Mihomo 客户端')
+                                        : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                                    }
+                                  >
+                                    Clash
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
+                                {node.share_uri && (
+                                  <SgButton
+                                    tone="secondary"
+                                    size="sm"
+                                    onClick={() => onCopy(node.share_uri!, linkKey)}
+                                    icon={linkCopied ? <Check size={13} /> : <Copy size={13} />}
+                                  >
+                                    {linkCopied ? t('已复制') : t('复制链接')}
+                                  </SgButton>
+                                )}
+                                {node.outbounds && node.outbounds.length > 0 && (
+                                  isImported ? (
+                                    <SgButton
+                                      tone="danger"
+                                      size="sm"
+                                      disabled={itemBusy}
+                                      icon={itemBusy ? <Spinner size={13} /> : undefined}
+                                      onClick={() => void toggleClusterNode(member.origin, node.name, true)}
+                                    >
+                                      {itemBusy ? t('移出中…') : t('移出客户端')}
+                                    </SgButton>
+                                  ) : (
+                                    <SgButton
+                                      tone="primary"
+                                      size="sm"
+                                      disabled={itemBusy}
+                                      icon={itemBusy ? <Spinner size={13} /> : undefined}
+                                      onClick={() => void toggleClusterNode(member.origin, node.name, false)}
+                                    >
+                                      {itemBusy ? t('添加中…') : t('添加到客户端')}
+                                    </SgButton>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })}
+                        {hasHiddenIncompatible && (
+                          <div className="px-4 py-2.5 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                            {t('其他节点不兼容')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </Panel>
       )}
     </div>

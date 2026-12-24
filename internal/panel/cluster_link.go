@@ -80,12 +80,15 @@ func (s *Server) meshIdentity() (meshMember, error) {
 	if err != nil || !meshID(id) {
 		return meshMember{}, errPeer
 	}
-	name := strings.TrimSuffix(clusterTagForOrigin(addr), "|Cluster")
-	if len(name) > 11 {
-		name = name[:11]
-	}
-	name = "sg-" + name + "-" + id[:4]
 	nodeName, _ := config.LocalClusterNodeName(st.Settings)
+	name := strings.TrimSpace(nodeName)
+	if name == "" || len([]rune(name)) > 20 {
+		name = strings.TrimSuffix(clusterTagForOrigin(addr), "|Cluster")
+		if len(name) > 11 {
+			name = name[:11]
+		}
+		name = "sg-" + name + "-" + id[:4]
+	}
 	return meshMember{Instance: id, URL: addr, Name: name, NodeName: nodeName}, nil
 }
 
@@ -366,7 +369,11 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 	if err != nil {
 		return empty, err
 	}
-	p := peerRecord{Origin: origin, Outgoing: config.TokenHex(32), Instance: remote.Instance, Product: remote.Product, NodeName: remote.NodeName, Since: time.Now().Unix(), LocalRelay: config.TokenHex(32), ShareInventory: true}
+	remoteName := remote.NodeName
+	if remoteName == "" {
+		remoteName = remote.Name
+	}
+	p := peerRecord{Origin: origin, Outgoing: config.TokenHex(32), Instance: remote.Instance, Product: remote.Product, NodeName: remoteName, Since: time.Now().Unix(), LocalRelay: config.TokenHex(32), ShareInventory: true}
 	p.IncomingHash = digestKey(p.Outgoing)
 	form := meshFields(id, p)
 	form.Set("transport", "anytls")
@@ -383,6 +390,11 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 			s.meshRollback(ctx, id, p)
 		}
 		return empty, err
+	}
+	if replyName := reply.NodeName; replyName != "" {
+		p.NodeName = replyName
+	} else if reply.Name != "" {
+		p.NodeName = reply.Name
 	}
 	p.Version, p.Last = reply.Version, time.Now().Unix()
 	p.Relay = meshRelay(origin, reply.Node)
@@ -516,6 +528,36 @@ func (s *Server) leaveMesh(ctx context.Context, sender *peerRecord) (int, error)
 	return s.notifyMesh(ctx, id, drop, "", skip), nil
 }
 
+func (s *Server) updatePeerProbe(origin, outgoing string, offline bool, ver, remoteName string) {
+	s.cluster.Lock()
+	defer s.cluster.Unlock()
+	current, err := s.peersLocked()
+	if err != nil {
+		return
+	}
+	idx := findPeerIndex(current, origin)
+	if idx < 0 || current[idx].Outgoing != outgoing {
+		return
+	}
+	changed := current[idx].Offline != offline
+	current[idx].Offline = offline
+	if !offline {
+		current[idx].Last = time.Now().Unix()
+		changed = true
+		if panelVersion.MatchString(ver) && current[idx].Version != ver {
+			current[idx].Version = ver
+		}
+		if remoteName != "" {
+			if name, err := config.ValidateClusterNodeName(remoteName); err == nil && current[idx].NodeName != name {
+				current[idx].NodeName = name
+			}
+		}
+	}
+	if changed {
+		_ = s.savePeersLocked(current)
+	}
+}
+
 func (s *Server) meshSync(ctx context.Context) int {
 	id, err := s.meshIdentity()
 	if err != nil {
@@ -556,9 +598,15 @@ func (s *Server) meshSync(ctx context.Context) int {
 			continue
 		}
 		if err != nil {
+			s.updatePeerProbe(m.Origin, m.Outgoing, true, "", "")
 			failures++
 			continue
 		}
+		repName := rep.NodeName
+		if repName == "" {
+			repName = rep.Name
+		}
+		s.updatePeerProbe(m.Origin, m.Outgoing, false, rep.Version, repName)
 		views[m.Instance] = map[string]bool{}
 		for _, candidate := range rep.Members {
 			if !meshID(candidate.Instance) {
@@ -714,7 +762,14 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 			fail(409, "custom_mode")
 			return
 		}
-		p := peerRecord{Origin: origin, IncomingHash: digestKey(key), Outgoing: key, Instance: instance, Product: remote.Product, NodeName: remote.NodeName, Since: now.Unix(), LocalRelay: config.TokenHex(32), Relay: relay, Version: remote.Version, Last: now.Unix(), ShareInventory: true}
+		remoteName := remote.NodeName
+		if remoteName == "" {
+			remoteName = remote.Name
+		}
+		if remoteName == "" {
+			remoteName = strings.TrimSpace(form.Get("name"))
+		}
+		p := peerRecord{Origin: origin, IncomingHash: digestKey(key), Outgoing: key, Instance: instance, Product: remote.Product, NodeName: remoteName, Since: now.Unix(), LocalRelay: config.TokenHex(32), Relay: relay, Version: remote.Version, Last: now.Unix(), ShareInventory: true}
 		if err = s.commitMesh(&p, in, nil, false); err != nil {
 			fail(500, "apply_failed")
 			return

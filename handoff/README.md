@@ -6,9 +6,13 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.45 on test (`v0.45-test.5` published; `main` at `v0.44`) (2026-12-24)
+## 0. Source 0.45 on test (`v0.45-test.6` published; `main` at `v0.44`) (2026-12-24)
 
-Following the ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** is at **v0.45** (`v0.45-test.5` Pre-release), while **`main`** remains on **v0.44** (`d0ae6c0`, GitHub `Latest`) until the owner decides to fast-forward `test` into `main` unchanged and publish stable **`v0.45`**. What ships in **v0.45** on `test`:
+Following the ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** is at **v0.45** (`v0.45-test.6` Pre-release), while **`main`** remains on **v0.44** (`d0ae6c0`, GitHub `Latest`) until the owner decides to fast-forward `test` into `main` unchanged and publish stable **`v0.45`**. What ships in **v0.45** on `test`:
+- **Cluster UX overhaul & NodesPage Cluster Member Nodes (`internal/panel/cluster.go`, `cluster_link.go`, `cluster_link_nodes.go`, `inventory.go`, `web/src/pages/ClusterPage.tsx`, `NodesPage.tsx`):**
+  - Fixed bidirectional machine-name exchange (`meshIdentity` announces `LocalClusterNodeName` in `name`; `meshPair`/`meshSync`/`checkPeer`/`meshReadNodes` fall back to `name` when `node_name` is empty), persisted member `Offline` state across checks (eliminating the bogus `paired` /「已配对，尚未检查」state and inflated waiting counts), and allowed triggering remote upgrades on ClashGate peers (paired with ClashGate `1.74`).
+  - Added an animated progress modal when adding a panel to the cluster; stripped verbose version/last-seen/relay-tag lines, per-row Check, Open Login Page, and「查看节点与更多操作」from ClusterPage member rows, keeping only machine name, green-tinted `ClashGate` badge, origin URL, and「打开面板 / 更新 / 移除」.
+  - Added a ClashGate-style「集群成员节点」card directly to `NodesPage.tsx` (via `POST /api/cluster` `all-inventory`), showing real peer names, green `ClashGate` badges, one-click add/remove to client subscription, and hiding incompatible nodes with clean `无节点` / `所有节点均不兼容` / `其他节点不兼容` placeholders.
 - **NaiveProxy Mihomo v1.19.36 & mixed-cluster interop + sing-box `1.15.0-beta.6` WireGuard cleanup (`internal/config/clash.go`, `protocols.go`, `compiler.go`, `internal/panel/cluster_link_nodes.go`):**
   - Marked `ProtoNaive` as Clash/Mihomo-compatible in `EvaluateClashCompat`, exported local and cluster-imported Naive nodes in `clash.yaml` (`type: naive`, `protocol: https`, `udp: true`, `udp-over-tcp: true`), enabled `udp_over_tcp: true` on sing-box client Naive outbounds, and added NaiveProxy bidirectional import/export to SingGate/ClashGate mixed cluster inventory (`cluster_link_nodes.go`, paired with ClashGate `1.73` `panel/cg_cluster_nodes.py`).
   - Removed deprecated `allowed_ips` from single-peer WireGuard server and client configs for `sing-box 1.15.0-beta.5/6` compatibility.

@@ -205,5 +205,9 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 		}
 		rows = append(rows, row)
 	}
-	return peerMessage{Nodes: &rows, Version: rep.Version}, nil
+	nodeName := rep.NodeName
+	if nodeName == "" {
+		nodeName = rep.Name
+	}
+	return peerMessage{Nodes: &rows, Version: rep.Version, NodeName: nodeName}, nil
 }

@@ -1321,9 +1321,12 @@ export function App() {
               {!state.custom_active && activeTab === 'nodes' && (
                 <NodesPage
                   state={state}
+                  csrf={state.csrf}
                   busyKey={busyKey}
                   copiedKey={copiedKey}
                   t={t}
+                  ingest={ingestState}
+                  onNotify={showToast}
                   onCopy={handleCopy}
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onOpenEditModal={setEditNode}
