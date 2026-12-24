@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
   <img alt="Init: systemd" src="https://img.shields.io/badge/init-systemd-blue" />
-  <img alt="Source: v0.42" src="https://img.shields.io/badge/source-v0.42-1d6fe0" />
+  <img alt="Source: v0.43" src="https://img.shields.io/badge/source-v0.43-1d6fe0" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 

@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.43',
+    zh: '同步发布 0.42 功能的测试通道版本。',
+    en: 'Companion test-channel release of v0.42 features.',
+  },
+  {
     v: '0.42',
     zh: '新增 7 种 sing-box 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 sing-box 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
     en: 'Added 7 sing-box 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed sing-box per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.33',
     zh: '服务端分流精简为六组默认规则，支持导入远程 SRS 并从本地加载。优化待生效明细与滚动条。正式版和测试版共用递增版号。',
     en: 'Six default server routing groups, local copies of external SRS files, refined pending changes and scrollbars, and one version sequence for both channels.',
-  },
-  {
-    v: '0.32',
-    zh: '重绘登录页与音乐盒标志，加入山谷飞行场景和密码输入互动。优化桌面玻璃导航、证书操作指引和节点编辑表单。',
-    en: 'A new illustrated sign-in page with a musical box, an animated valley flight and password gestures. Refined desktop Glass navigation, certificate guidance and node forms.',
   },
 ]
 
