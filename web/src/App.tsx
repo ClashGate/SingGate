@@ -1001,11 +1001,6 @@ export function App() {
             )
           })}
         </nav>
-
-        <div className="mt-auto pt-4 px-2 text-[11px] font-mono tabular-nums flex items-center justify-between" style={{ color: 'var(--sg-text-muted)' }}>
-          <span>v{state.version}</span>
-          <span>{state.core_version ? `sing-box ${state.core_version}` : 'sing-box'}</span>
-        </div>
       </aside>
 
       <div className="min-w-0 flex-1 flex flex-col">

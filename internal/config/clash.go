@@ -24,12 +24,12 @@ func EvaluateClashCompat(inb Inbound) bool {
 	case ProtoHysteria2:
 		// Mihomo supports standard Hysteria2 and Salamander obfuscation, not Gecko.
 		return inb.Obfs == "" || inb.Obfs == "salamander"
-	case ProtoTUIC, ProtoAnyTLS, ProtoSnell, ProtoShadowTLS,
+	case ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoSnell, ProtoShadowTLS,
 		ProtoVMessHTTPUpgrade, ProtoVMessWS, ProtoShadowsocks, ProtoMixed,
 		ProtoHTTP, ProtoWireGuard:
 		return true
 	default:
-		// NaiveProxy and sing-box-only protocols are unsupported by Clash / Mihomo.
+		// sing-box-only protocols are unsupported by Clash / Mihomo.
 		return false
 	}
 }
@@ -129,6 +129,20 @@ func BuildClashProxy(inb Inbound, settings Settings) (map[string]any, bool) {
 			p["client-fingerprint"] = inb.ClientFingerprint
 		}
 		return p, true
+
+	case ProtoNaive:
+		return map[string]any{
+			"name":         inb.Name,
+			"type":         "naive",
+			"server":       host,
+			"port":         inb.Port,
+			"username":     inb.Username,
+			"password":     inb.Password,
+			"sni":          host,
+			"protocol":     "https",
+			"udp":          true,
+			"udp-over-tcp": true,
+		}, true
 
 	case ProtoSnell:
 		return map[string]any{
@@ -379,6 +393,32 @@ func buildClashProxyFromOutbounds(name string, _ ProtocolKind, outbounds []map[s
 		}
 		if fp != "" {
 			p["client-fingerprint"] = fp
+		}
+		return p, true
+
+	case "naive":
+		if server == "" || !hasPort {
+			return nil, false
+		}
+		proto := "https"
+		if q, ok := primary["quic"].(bool); ok && q {
+			proto = "quic"
+		}
+		p := map[string]any{
+			"name":         name,
+			"type":         "naive",
+			"server":       server,
+			"port":         port,
+			"sni":          sni,
+			"protocol":     proto,
+			"udp":          true,
+			"udp-over-tcp": true,
+		}
+		if u := mapString(primary, "username"); u != "" {
+			p["username"] = u
+		}
+		if pw := mapString(primary, "password"); pw != "" {
+			p["password"] = pw
 		}
 		return p, true
 

@@ -18,7 +18,9 @@ type commonNode struct {
 	Port     int    `json:"port,omitempty"`
 	SNI      string `json:"sni,omitempty"`
 	UUID     string `json:"uuid,omitempty"`
+	Username string `json:"username,omitempty"`
 	Password string `json:"password,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
 	CC       string `json:"cc,omitempty"`
 }
 
@@ -35,12 +37,25 @@ func commonOutbound(n commonNode) (map[string]any, bool) {
 	o := map[string]any{"type": n.Kind, "tag": n.Name, "server": n.Server, "server_port": n.Port, "password": n.Password}
 	switch n.Kind {
 	case "shadowsocks":
-		if n.SNI != "" || n.UUID != "" || n.CC != "" {
+		if n.SNI != "" || n.UUID != "" || n.CC != "" || n.Username != "" || n.Protocol != "" {
 			return nil, false
 		}
 		o["method"] = "aes-256-gcm"
+	case "naive":
+		if n.UUID != "" || n.CC != "" ||
+			len(n.Username) < 1 || len(n.Username) > 64 || strings.ContainsAny(n.Username, ":\r\n\x00") ||
+			(!config.IsValidDomain(n.SNI, false) && !config.IsIP(n.SNI)) ||
+			(n.Protocol != "" && n.Protocol != "https" && n.Protocol != "quic") {
+			return nil, false
+		}
+		o["username"] = n.Username
+		o["udp_over_tcp"] = true
+		if n.Protocol == "quic" {
+			o["quic"] = true
+		}
+		o["tls"] = map[string]any{"enabled": true, "server_name": n.SNI}
 	case "anytls", "hysteria2", "tuic":
-		if !config.IsValidDomain(n.SNI, false) && !config.IsIP(n.SNI) {
+		if n.Username != "" || n.Protocol != "" || (!config.IsValidDomain(n.SNI, false) && !config.IsIP(n.SNI)) {
 			return nil, false
 		}
 		tlsOptions := map[string]any{"enabled": true, "server_name": n.SNI}
@@ -77,21 +92,25 @@ type meshNode struct {
 }
 
 type meshNodeClient struct {
-	Type         string   `json:"type"`
-	Server       string   `json:"server"`
-	Port         int      `json:"port"`
-	Password     string   `json:"password"`
-	SNI          string   `json:"sni,omitempty"`
-	UUID         string   `json:"uuid,omitempty"`
-	CC           string   `json:"congestion-controller,omitempty"`
-	Cipher       string   `json:"cipher,omitempty"`
-	UDP          bool     `json:"udp,omitempty"`
-	UDPRelayMode string   `json:"udp-relay-mode,omitempty"`
-	SkipVerify   bool     `json:"skip-cert-verify,omitempty"`
-	Obfs         string   `json:"obfs,omitempty"`
-	Plugin       string   `json:"plugin,omitempty"`
-	ALPN         []string `json:"alpn,omitempty"`
-	ReduceRTT    bool     `json:"reduce-rtt,omitempty"`
+	Type              string   `json:"type"`
+	Server            string   `json:"server"`
+	Port              int      `json:"port"`
+	Username          string   `json:"username,omitempty"`
+	Password          string   `json:"password"`
+	Protocol          string   `json:"protocol,omitempty"`
+	SNI               string   `json:"sni,omitempty"`
+	UUID              string   `json:"uuid,omitempty"`
+	CC                string   `json:"congestion-controller,omitempty"`
+	Cipher            string   `json:"cipher,omitempty"`
+	UDP               bool     `json:"udp,omitempty"`
+	UDPOverTCP        bool     `json:"udp-over-tcp,omitempty"`
+	UDPOverTCPVersion int      `json:"udp-over-tcp-version,omitempty"`
+	UDPRelayMode      string   `json:"udp-relay-mode,omitempty"`
+	SkipVerify        bool     `json:"skip-cert-verify,omitempty"`
+	Obfs              string   `json:"obfs,omitempty"`
+	Plugin            string   `json:"plugin,omitempty"`
+	ALPN              []string `json:"alpn,omitempty"`
+	ReduceRTT         bool     `json:"reduce-rtt,omitempty"`
 }
 
 func (s *Server) meshExportNodes() ([]meshNode, error) {
@@ -107,6 +126,10 @@ func (s *Server) meshExportNodes() ([]meshNode, error) {
 		if local.Kind != config.ProtoShadowsocks {
 			n.SNI = host
 		}
+		if local.Kind == config.ProtoNaive {
+			n.Username = local.Username
+			n.Protocol = "https"
+		}
 		if local.Kind == config.ProtoTUIC {
 			n.UUID, n.CC = local.UUID, local.CongestionControl
 			if n.CC == "" {
@@ -115,10 +138,12 @@ func (s *Server) meshExportNodes() ([]meshNode, error) {
 		}
 		row := meshNode{Port: n.Port, Listening: status.ListeningPorts[n.Port], Key: "node:" + local.ID, Name: n.Name, Kind: n.Kind, KindLabel: n.Kind}
 		if _, ok := commonOutbound(n); ok && local.Obfs == "" {
-			c := &meshNodeClient{Type: n.Kind, Server: n.Server, Port: n.Port, Password: n.Password, SNI: n.SNI, UUID: n.UUID, CC: n.CC, UDP: true}
+			c := &meshNodeClient{Type: n.Kind, Server: n.Server, Port: n.Port, Username: n.Username, Password: n.Password, Protocol: n.Protocol, SNI: n.SNI, UUID: n.UUID, CC: n.CC, UDP: true}
 			switch n.Kind {
 			case "shadowsocks":
 				c.Type, c.Cipher = "ss", "aes-256-gcm"
+			case "naive":
+				c.UDPOverTCP = true
 			case "tuic":
 				c.UDPRelayMode = "native"
 			}
@@ -164,7 +189,11 @@ func (s *Server) meshReadNodes(ctx context.Context, p peerRecord) (peerMessage, 
 			if k == "tuic" && cc == "" {
 				cc = "bbr"
 			}
-			cand := commonNode{Name: n.Name, Kind: k, Server: c.Server, Port: c.Port, SNI: c.SNI, UUID: c.UUID, CC: cc, Password: c.Password}
+			sni := c.SNI
+			if k == "naive" && sni == "" {
+				sni = c.Server
+			}
+			cand := commonNode{Name: n.Name, Kind: k, Server: c.Server, Port: c.Port, SNI: sni, UUID: c.UUID, Username: c.Username, Password: c.Password, Protocol: c.Protocol, CC: cc}
 			if o, ok := commonOutbound(cand); ok && k == n.Kind {
 				row.Outbounds = []map[string]any{o}
 				row.Incompatible = false

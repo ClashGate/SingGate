@@ -19,13 +19,14 @@ func TestEvaluateClashCompatMatrix(t *testing.T) {
 		{"hysteria2-gecko", Inbound{Kind: ProtoHysteria2, Obfs: "gecko"}, false},
 		{"tuic", Inbound{Kind: ProtoTUIC}, true},
 		{"anytls", Inbound{Kind: ProtoAnyTLS}, true},
-		{"naive", Inbound{Kind: ProtoNaive}, false},
+		{"naive", Inbound{Kind: ProtoNaive}, true},
 		{"snell", Inbound{Kind: ProtoSnell}, true},
 		{"shadowtls", Inbound{Kind: ProtoShadowTLS}, true},
 		{"vmess-httpupgrade", Inbound{Kind: ProtoVMessHTTPUpgrade}, true},
 		{"vmess-ws", Inbound{Kind: ProtoVMessWS}, true},
 		{"shadowsocks", Inbound{Kind: ProtoShadowsocks}, true},
 		{"mixed", Inbound{Kind: ProtoMixed}, true},
+		{"masque", Inbound{Kind: ProtoMASQUE}, false},
 	}
 	for _, tc := range cases {
 		if got := EvaluateClashCompat(tc.inb); got != tc.want {
@@ -43,7 +44,7 @@ func TestCompileClientClashConfigFilteringAndFallback(t *testing.T) {
 	inbounds := []Inbound{
 		{ID: "1", Kind: ProtoHysteria2, Name: "Hy2OK", Port: 24443, Password: "pw1"},
 		{ID: "2", Kind: ProtoHysteria2, Name: "Hy2Gecko", Port: 24444, Password: "pw2", Obfs: "gecko", ObfsPassword: "obfs"},
-		{ID: "3", Kind: ProtoNaive, Name: "NaiveOnly", Port: 24445, Username: "u", Password: "pw3"},
+		{ID: "3", Kind: ProtoNaive, Name: "NaiveOK", Port: 24445, Username: "u", Password: "pw3"},
 		{ID: "4", Kind: ProtoAnyTLS, Name: "AnyTLSOK", Port: 24446, Password: "pw4", ClientFingerprint: "chrome"},
 	}
 	imported := []ImportedNode{
@@ -69,12 +70,14 @@ func TestCompileClientClashConfigFilteringAndFallback(t *testing.T) {
 			Tag:      "Peer-Naive",
 			Protocol: ProtoNaive,
 			Outbounds: []map[string]any{{
-				"type":        "naive",
-				"tag":         "Peer-Naive",
-				"server":      "peer.example.com",
-				"server_port": 25556,
-				"username":    "u",
-				"password":    "p",
+				"type":         "naive",
+				"tag":          "Peer-Naive",
+				"server":       "peer.example.com",
+				"server_port":  25556,
+				"username":     "u",
+				"password":     "p",
+				"udp_over_tcp": true,
+				"tls":          map[string]any{"enabled": true, "server_name": "peer.example.com"},
 			}},
 		},
 	}
@@ -84,10 +87,10 @@ func TestCompileClientClashConfigFilteringAndFallback(t *testing.T) {
 		t.Fatalf("CompileClientClashConfig: %v", err)
 	}
 	out := string(outBytes)
-	if !strings.Contains(out, "Hy2OK") || !strings.Contains(out, "AnyTLSOK") || !strings.Contains(out, "Peer-TUIC") {
-		t.Fatalf("expected compatible local & cluster nodes in clash.yaml")
+	if !strings.Contains(out, "Hy2OK") || !strings.Contains(out, "AnyTLSOK") || !strings.Contains(out, "NaiveOK") || !strings.Contains(out, "Peer-TUIC") || !strings.Contains(out, "Peer-Naive") {
+		t.Fatalf("expected compatible local & cluster nodes (including Naive) in clash.yaml")
 	}
-	if strings.Contains(out, "Hy2Gecko") || strings.Contains(out, "NaiveOnly") || strings.Contains(out, "Peer-Naive") {
+	if strings.Contains(out, "Hy2Gecko") {
 		t.Fatalf("expected Clash-incompatible nodes to be filtered out")
 	}
 	if strings.Contains(strings.ToLower(out), "skip-cert-verify") {
@@ -96,7 +99,7 @@ func TestCompileClientClashConfigFilteringAndFallback(t *testing.T) {
 
 	// Fallback when zero Clash-compatible nodes exist.
 	emptyBytes, err := CompileClientClashConfig(settings, []Inbound{
-		{ID: "3", Kind: ProtoNaive, Name: "NaiveOnly", Port: 24445, Username: "u", Password: "pw3"},
+		{ID: "3", Kind: ProtoHysteria2, Name: "Hy2GeckoOnly", Port: 24445, Password: "pw3", Obfs: "gecko", ObfsPassword: "obfs"},
 	})
 	if err != nil {
 		t.Fatalf("CompileClientClashConfig empty fallback: %v", err)

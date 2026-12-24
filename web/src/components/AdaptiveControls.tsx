@@ -10,7 +10,6 @@ import {
   GlassTabs,
   type GlassButtonSize,
 } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useLiquidTheme } from '@/lib/theme-context'
 
 type ButtonTone = 'primary' | 'secondary' | 'danger' | 'quiet'
@@ -229,29 +228,14 @@ export function SgSelect({
   name,
   className = '',
 }: SgSelectProps) {
-  const liquid = useLiquidTheme()
-
-  if (liquid) {
-    return (
-      <GlassSelect
-        tempo="quick"
-        label={label}
-        value={value}
-        onValueChange={(next) => {
-          if (next !== null) onValueChange(next)
-        }}
-        options={[...options]}
-        placeholder={placeholder}
-        disabled={disabled}
-        name={name}
-        className={`sg-field-select w-full ${className}`}
-      />
-    )
-  }
-
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+      <label
+        htmlFor={id}
+        title={typeof label === 'string' ? label : undefined}
+        className="block text-xs font-medium leading-4 truncate mb-1.5"
+        style={{ color: 'var(--sg-text-secondary)' }}
+      >
         {label}
       </label>
       <select
@@ -260,7 +244,7 @@ export function SgSelect({
         onChange={(event) => onValueChange(event.target.value)}
         disabled={disabled}
         name={name}
-        className="sg-input w-full h-10 px-3 text-sm"
+        className="sg-input w-full h-10 px-3.5 text-sm"
       >
         {placeholder && <option value="" disabled>{placeholder}</option>}
         {options.map((option) => (

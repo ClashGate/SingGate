@@ -61,7 +61,7 @@ func TestV040InboundsCompatAndRefreshAndClashSub(t *testing.T) {
 		t.Fatalf("apply failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// Verify /sub/{token}/clash.yaml keeps Hysteria2 + MasqNode and omits NaiveNode + GeckoNode
+	// Verify /sub/{token}/clash.yaml keeps Hysteria2 + MasqNode + NaiveNode and omits GeckoNode
 	req = httptest.NewRequest(http.MethodGet, "/sub/"+subTok+"/clash.yaml", nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
@@ -69,20 +69,23 @@ func TestV040InboundsCompatAndRefreshAndClashSub(t *testing.T) {
 		t.Fatalf("clash.yaml failed: %d", rec.Code)
 	}
 	yamlBody := rec.Body.String()
-	if !strings.Contains(yamlBody, "Hysteria2") || !strings.Contains(yamlBody, "MasqNode") {
-		t.Fatalf("expected Clash-compatible nodes in clash.yaml")
+	if !strings.Contains(yamlBody, "Hysteria2") || !strings.Contains(yamlBody, "MasqNode") || !strings.Contains(yamlBody, "NaiveNode") {
+		t.Fatalf("expected Clash-compatible nodes (including NaiveNode) in clash.yaml")
 	}
-	if strings.Contains(yamlBody, "NaiveNode") || strings.Contains(yamlBody, "GeckoNode") {
-		t.Fatalf("expected NaiveNode and GeckoNode to be filtered out of clash.yaml")
+	if strings.Contains(yamlBody, "GeckoNode") {
+		t.Fatalf("expected GeckoNode to be filtered out of clash.yaml")
 	}
 
-	// Corrupt stored ClashCompatible flag on disk and verify POST /api/inbounds/refresh re-evaluates it
+	// Corrupt stored ClashCompatible flags on disk and verify POST /api/inbounds/refresh re-evaluates them
 	st, err := config.LoadState(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range st.Inbounds {
 		if st.Inbounds[i].Name == "NaiveNode" {
+			st.Inbounds[i].ClashCompatible = config.BoolPtr(false)
+		}
+		if st.Inbounds[i].Name == "GeckoNode" {
 			st.Inbounds[i].ClashCompatible = config.BoolPtr(true)
 		}
 	}
@@ -112,7 +115,7 @@ func TestV040InboundsCompatAndRefreshAndClashSub(t *testing.T) {
 	for _, iv := range resp.State.Inbounds {
 		compatByName[iv.Name] = iv.ClashCompatible
 	}
-	if compatByName["NaiveNode"] || compatByName["GeckoNode"] || !compatByName["Hysteria2"] || !compatByName["MasqNode"] {
+	if !compatByName["NaiveNode"] || compatByName["GeckoNode"] || !compatByName["Hysteria2"] || !compatByName["MasqNode"] {
 		t.Fatalf("unexpected compat map after refresh: %+v", compatByName)
 	}
 }

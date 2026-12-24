@@ -119,8 +119,13 @@ function Field({
   mono?: boolean
 }) {
   return (
-    <div>
-      <label htmlFor={id} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
+    <div className="min-w-0">
+      <label
+        htmlFor={id}
+        title={label}
+        className="block text-xs font-medium leading-4 truncate mb-1.5"
+        style={{ color: 'var(--sg-text-secondary)' }}
+      >
         {label}
       </label>
       <SgInput

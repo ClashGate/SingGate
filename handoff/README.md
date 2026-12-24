@@ -6,16 +6,20 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.45 on test (`v0.45-test.4` published; `main` at `v0.44`) (2026-12-24)
+## 0. Source 0.45 on test (`v0.45-test.5` published; `main` at `v0.44`) (2026-12-24)
 
-Following the ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** is at **v0.45** (`v0.45-test.4` Pre-release published at `2da547e` and verified positively by the owner), while **`main`** remains on **v0.44** (`d0ae6c0`, GitHub `Latest`) until the owner decides to fast-forward `test` into `main` unchanged and publish stable **`v0.45`**. What ships in **v0.45** on `test`:
+Following the ClashGate-style `test` → `main` release workflow (Decision 60), **`test`** is at **v0.45** (`v0.45-test.5` Pre-release), while **`main`** remains on **v0.44** (`d0ae6c0`, GitHub `Latest`) until the owner decides to fast-forward `test` into `main` unchanged and publish stable **`v0.45`**. What ships in **v0.45** on `test`:
+- **NaiveProxy Mihomo v1.19.36 & mixed-cluster interop + sing-box `1.15.0-beta.6` WireGuard cleanup (`internal/config/clash.go`, `protocols.go`, `compiler.go`, `internal/panel/cluster_link_nodes.go`):**
+  - Marked `ProtoNaive` as Clash/Mihomo-compatible in `EvaluateClashCompat`, exported local and cluster-imported Naive nodes in `clash.yaml` (`type: naive`, `protocol: https`, `udp: true`, `udp-over-tcp: true`), enabled `udp_over_tcp: true` on sing-box client Naive outbounds, and added NaiveProxy bidirectional import/export to SingGate/ClashGate mixed cluster inventory (`cluster_link_nodes.go`, paired with ClashGate `1.73` `panel/cg_cluster_nodes.py`).
+  - Removed deprecated `allowed_ips` from single-peer WireGuard server and client configs for `sing-box 1.15.0-beta.5/6` compatibility.
+- **Sidebar & Add/Edit Node modal Liquid Glass alignment + further GPU optimization (`web/src/App.tsx`, `AdaptiveControls.tsx`, `AddNodeModal.tsx`, `index.css`, `liquid-glass/engine.ts`, `glass-layer.tsx`, `controls/glass/runtime.ts`, `controls/Switch.tsx`):**
+  - Removed the bottom-left sidebar version footer (`v{version}` + `sing-box {core_version}`).
+  - Unified `SgSelect` with `SgInput` (same 40px height, 16px Liquid Glass radius, translucent sheen, and single-line `truncate leading-4` labels), fixing the mismatched GlassSelect vs input look and eliminating hover label wrapping on fields like `HTTP/3 伪装地址（可选）` while removing modal WebGL select lenses.
+  - Capped Liquid Glass WebGL2 backing-store DPR at `1.25` (main engine) / `1.5` (controls), disabled idle `cursorLight` redraws by default, and gated `pointermove`/`scroll` `wake()` calls so ordinary mouse movement and scrolling perform zero WebGL redraws.
 - **Moved Tailscale networking to the Cluster page right column (`web/src/pages/ClusterPage.tsx`, `web/src/pages/SettingsPage.tsx`):** Relocated **「Tailscale 组网」** (Exit Node / Tailscale SSH / subnet routes / self-hosted DERP relay) from Settings into the Cluster page right column directly beneath「本机名称」(matching half-width grid cards instead of 100% full width).
 - **Always-visible node parameters & stacked guide modals (`web/src/components/AddNodeModal.tsx`, `web/src/pages/ClusterPage.tsx`, `web/src/lib/i18n.ts`):** Removed the collapse/expand toggle on「连接与协议参数」so protocol fields are always shown directly in the node modal; placed a matching right-side secondary `SgButton` (**「如何获取」**) beside shortened inputs for both **Cloudflare Tunnel Token** and **Tailscale Auth Key**, opening dedicated stacked `Modal` guides with step-by-step instructions.
 - **Fixed last-row vertical alignment on Nodes page (`web/src/pages/NodesPage.tsx`):** Removed `last:pb-0` from inbound and cluster-imported node rows so the final row keeps symmetrical `py-4` / `py-3.5` padding and vertically centered text/buttons.
-- **Liquid Glass visual polish & Option 1 performance optimization (`web/src/components/LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css`):**
-  - Replaced the 1.39 MB `web/src/assets/opal.png` with a pure-code macOS 26/27-style procedural `<canvas>` wallpaper rendered once on mount/resize (natively sampled by `dom-snapshot.ts` with zero PNG footprint and zero animation loop).
-  - Kept genuine WebGL2 refraction on the sidebar, active nav lens, major `Panel` cards, `Modal` dialogs, `SgSelect`, `GlassSwitch`, `SgTabs`, `GlassToaster`, and `md`/`lg` hero buttons while switching repeated `sm` list/card buttons and `SgInput` text inputs to matching lightweight CSS translucent glass, cutting active WebGL lenses by >50%.
-  - Fixed the faint topbar rectangle in Liquid Glass: `.sg-top` had `backdrop-filter: none` placed before `-webkit-backdrop-filter: none`, causing LightningCSS to drop the unprefixed `backdrop-filter: none` and leave `saturate(1.4) blur(14px)` active across the top strip; fixed prefix order and set `.sg-top` to `position: static`.
+- **Liquid Glass pure-code wallpaper & topbar fix (`web/src/components/LiquidBackdrop.tsx`, `web/src/index.css`):** Replaced the 1.39 MB `opal.png` with a pure-code macOS 26/27-style procedural `<canvas>` wallpaper and eliminated the faint topbar `backdrop-filter` rectangle.
 
 ### Historical 0.44 on main and test (2026-12-24)
 

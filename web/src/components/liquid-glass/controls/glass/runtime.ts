@@ -499,7 +499,7 @@ async function createRuntime() {
   new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
   function resizeLayers(v: View, spec: GlassViewSpec) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
     const devW = Math.max(2, Math.round(spec.width * dpr))
     const devH = Math.max(2, Math.round(spec.height * dpr))
     if (devW === v.devW && devH === v.devH && dpr === v.dpr) return
@@ -514,8 +514,13 @@ async function createRuntime() {
     }
   }
 
-  // Cursor light, shared by every view. `mix` fades in on the first move and out when the
-  // pointer leaves the window, so touch-only or idle pages keep the original fixed lighting.
+  // Cursor light, shared by every view. Only wake the loop when at least one visible view opts in.
+  const hasCursorLight = () => {
+    for (const v of views) {
+      if (v.visible && v.spec().cursorLight) return true
+    }
+    return false
+  }
   const pointer = { x: 0, y: 0, active: false, moved: false, mix: 0 }
   window.addEventListener(
     'pointermove',
@@ -523,6 +528,7 @@ async function createRuntime() {
       pointer.x = e.clientX
       pointer.y = e.clientY
       pointer.active = true
+      if (!hasCursorLight()) return
       pointer.moved = true
       wake()
     },
@@ -532,6 +538,7 @@ async function createRuntime() {
   window.addEventListener(
     'scroll',
     () => {
+      if (!hasCursorLight()) return
       pointer.moved = true
       wake()
     },
@@ -539,6 +546,7 @@ async function createRuntime() {
   )
   document.documentElement.addEventListener('pointerleave', () => {
     pointer.active = false
+    if (!hasCursorLight()) return
     pointer.moved = true
     wake()
   })

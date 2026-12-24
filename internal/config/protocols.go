@@ -1163,12 +1163,13 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 
 	case ProtoNaive:
 		return []map[string]any{{
-			"type":        "naive",
-			"tag":         inb.Name,
-			"server":      host,
-			"server_port": inb.Port,
-			"username":    inb.Username,
-			"password":    inb.Password,
+			"type":         "naive",
+			"tag":          inb.Name,
+			"server":       host,
+			"server_port":  inb.Port,
+			"username":     inb.Username,
+			"password":     inb.Password,
+			"udp_over_tcp": true,
 			"tls": map[string]any{
 				"enabled":     true,
 				"server_name": host,
@@ -1343,10 +1344,9 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 	case ProtoWireGuard:
 		idx := vpnSubnetIdx(inb)
 		peer := map[string]any{
-			"address":     host,
-			"port":        inb.Port,
-			"public_key":  inb.PublicKey,
-			"allowed_ips": []string{"0.0.0.0/0", "::/0"},
+			"address":    host,
+			"port":       inb.Port,
+			"public_key": inb.PublicKey,
 		}
 		if inb.PSK != "" {
 			peer["pre_shared_key"] = inb.PSK

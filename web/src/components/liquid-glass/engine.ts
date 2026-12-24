@@ -2078,6 +2078,7 @@ function createEngine(): GlassEngine | null {
   }
   /** What a view's canvas shows now: its uniforms (empty = nothing usable) and its CSS box. */
   const shown = new WeakMap<GlassView, { sent: number[]; box: string }>()
+  const cursorLit = new WeakMap<GlassView, boolean>()
 
   const views = new Set<GlassView>()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -2627,10 +2628,12 @@ function createEngine(): GlassEngine | null {
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
     if (!m || m.width < 2 || m.height < 2) {
+      cursorLit.set(v, false)
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
       on.sent.length = 0
       return
     }
+    cursorLit.set(v, m.cursorLight)
     // The canvas's box is written only when it changes.
     const box = `${m.left}|${m.top}|${m.width}|${m.height}`
     if (box !== on.box) {
@@ -2641,7 +2644,7 @@ function createEngine(): GlassEngine | null {
       st.width = `${m.width}px`
       st.height = `${m.height}px`
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
     if (v.canvas.width !== devW || v.canvas.height !== devH) {
@@ -3260,6 +3263,12 @@ function createEngine(): GlassEngine | null {
     { passive: true, capture: true },
   )
 
+  const hasCursorLight = () => {
+    for (const v of views) {
+      if (v.visible && cursorLit.get(v)) return true
+    }
+    return false
+  }
   window.addEventListener(
     'pointermove',
     (e) => {
@@ -3267,6 +3276,7 @@ function createEngine(): GlassEngine | null {
       pointer.x = e.clientX
       pointer.y = e.clientY
       pointer.active = true
+      if (!hasCursorLight()) return
       pointer.moved = true
       wake()
     },
@@ -3274,6 +3284,7 @@ function createEngine(): GlassEngine | null {
   )
   document.documentElement.addEventListener('pointerleave', () => {
     pointer.active = false
+    if (!hasCursorLight()) return
     pointer.moved = true
     wake()
   })

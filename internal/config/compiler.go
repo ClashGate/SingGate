@@ -397,10 +397,6 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			idx := vpnSubnetIdx(inb)
 			peer := map[string]any{
 				"public_key": inb.ClientPublicKey,
-				"allowed_ips": []string{
-					fmt.Sprintf("10.203.%d.2/32", idx),
-					fmt.Sprintf("fd00:203:%d::2/128", idx),
-				},
 			}
 			if inb.PSK != "" {
 				peer["pre_shared_key"] = inb.PSK

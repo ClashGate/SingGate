@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.45',
-    zh: '将「Tailscale 组网」（Exit Node / Tailscale SSH / 自建 DERP 中继）移至「集群」页右列并优化卡片宽度；添加/编辑节点弹窗移除「连接与协议参数」折叠逻辑直接平铺展示；Cloudflare Tunnel Token 与 Tailscale Auth Key 统一采用「输入框 + 右侧如何获取按钮」弹窗指引；液态玻璃主题改用纯代码绘制 macOS 风格壁纸（移除 1.4 MB PNG）、优化内层小按钮与输入框渲染流畅度，并彻底消除顶部微弱长方形虚化条及节点列表末行贴底问题。',
-    en: 'Moved Tailscale networking into the Cluster page right column; removed collapse toggling on node protocol options; unified side-by-side input + modal guides for Cloudflare Tunnel Token and Tailscale Auth Key; replaced the 1.4 MB opal PNG with a pure-code procedural macOS-style canvas wallpaper, optimized inner buttons and inputs for smoother Liquid Glass scrolling, and eliminated the faint topbar backdrop-filter rectangle and last-row alignment bug.',
+    zh: 'NaiveProxy 适配 Mihomo v1.19.36（Clash 订阅与 SingGate/ClashGate 混合集群双向互通，sing-box 客户端启用 UoT），移除 WireGuard 废弃 allowed_ips 适配 sing-box 1.15.0-beta.6；移除侧边栏左下角版本号；将「Tailscale 组网」移至集群页右列；添加/编辑节点弹窗直接平铺「连接与协议参数」并统一选择框与输入框的液态玻璃样式与对齐，修复悬停换行抖动；纯代码绘制 macOS 风格壁纸并进一步降低液态玻璃渲染开销。',
+    en: 'Enabled Clash/Mihomo v1.19.36 compatibility and SingGate/ClashGate mixed-cluster interop for NaiveProxy (with UoT enabled on sing-box clients) and removed deprecated WireGuard allowed_ips for sing-box 1.15.0-beta.6; removed the bottom-left sidebar version footer; moved Tailscale networking to the Cluster page; flattened node modal options and unified Liquid Glass select/input alignment without hover wrapping; switched to a pure-code macOS-style canvas wallpaper and further reduced Liquid Glass GPU/idle overhead.',
   },
   {
     v: '0.44',
