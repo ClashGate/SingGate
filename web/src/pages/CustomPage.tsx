@@ -22,7 +22,8 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
   const [error, setError] = useState('')
   const [syntaxError, setSyntaxError] = useState('')
   const [reload, setReload] = useState(0)
-  const [confirm, setConfirm] = useState<'apply' | 'restore' | 'reload' | null>(null)
+  const [confirm, setConfirm] = useState<'apply' | 'restore' | 'reload' | 'load-file' | null>(null)
+  const [pendingFileText, setPendingFileText] = useState<string | null>(null)
   const dirty = !!view && text !== view.document
   const mode = dirty ? view.active : !!state.custom_active
   useEffect(() => {
@@ -46,6 +47,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
     setView(undefined)
     setText('')
     setConfirm(null)
+    setPendingFileText(null)
     setError('')
     setSyntaxError('')
     postApi('/api/custom', { action: 'read' }, state.csrf).then((res) => {
@@ -61,7 +63,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
   }, [state.csrf, mode, reload])
 
   async function commit() {
-    if (!view || !confirm || busy) return
+    if (!view || !confirm || confirm === 'reload' || confirm === 'load-file' || busy) return
     setBusy(true)
     setError('')
     setSyntaxError('')
@@ -84,7 +86,11 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
     if (!file) return
     try {
       const contents = await file.text()
-      if (dirty && !window.confirm(t('放弃未保存的修改？'))) return
+      if (dirty) {
+        setPendingFileText(contents)
+        setConfirm('load-file')
+        return
+      }
       setText(contents)
       setConfirm(null)
       setError('')
@@ -137,10 +143,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
         </div>
 
         <div className="sg-callout is-warn">
-          <div className="space-y-1">
-            <p>{t('凭证由系统保管。请勿粘贴密钥或更改监听、文件路径和远程资源。退出后恢复原始配置，未提交的编辑不会保存。')}</p>
-            <p>{t('集群入站的首条直连规则由系统维护，请勿改动。')}</p>
-          </div>
+          <p>{t('请勿修改系统凭证、监听路径或集群首条直连规则；未应用的内容退出后不保留。')}</p>
         </div>
 
         {state.pending_count > 0 && (
@@ -242,23 +245,25 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
             ? t('恢复默认服务端模板')
             : confirm === 'reload'
               ? t('重新载入线上配置')
-              : t('校验并应用自定义配置')
+              : confirm === 'load-file'
+                ? t('从本地文件载入')
+                : t('校验并应用自定义配置')
         }
         maxWidth="max-w-sm"
         closeLabel={t('关闭')}
-        onClose={() => { if (!busy) setConfirm(null) }}
+        onClose={() => { if (!busy) { setConfirm(null); setPendingFileText(null) } }}
       >
         {confirm && (
           <div className="space-y-4">
             <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
               {confirm === 'restore'
                 ? t('恢复默认服务端模板会重载内核并中断现有连接。确认继续？')
-                : confirm === 'reload'
+                : confirm === 'reload' || confirm === 'load-file'
                   ? t('放弃未保存的修改？')
                   : t('自定义配置会在确认后重载内核，现有连接将短暂中断。')}
             </p>
             <div className="flex justify-end gap-2 pt-1">
-              <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => setConfirm(null)}>
+              <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => { setConfirm(null); setPendingFileText(null) }}>
                 {t('取消')}
               </SgButton>
               <SgButton
@@ -269,6 +274,14 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
                   if (confirm === 'reload') {
                     setConfirm(null)
                     setReload(n => n + 1)
+                  } else if (confirm === 'load-file') {
+                    if (pendingFileText !== null) {
+                      setText(pendingFileText)
+                      setError('')
+                      setSyntaxError('')
+                    }
+                    setPendingFileText(null)
+                    setConfirm(null)
                   } else {
                     void commit()
                   }
@@ -279,7 +292,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
                   ? t('应用中…')
                   : confirm === 'restore'
                     ? t('确认恢复默认配置')
-                    : confirm === 'reload'
+                    : confirm === 'reload' || confirm === 'load-file'
                       ? t('确认操作')
                       : t('确认应用自定义配置')}
               </SgButton>

@@ -80,12 +80,10 @@ export function ClusterPage({
   const [view, setView] = useState<ClusterView>()
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<{ action: Action; target: string; name?: string }>()
-  const [addMode, setAddMode] = useState<'deploy' | 'existing'>('deploy')
+  const [addMode, setAddMode] = useState<'deploy' | 'existing'>('existing')
   const savedNodeName = state.settings.node_name || ''
   const [nameTouched, setNameTouched] = useState(false)
   const [nodeNameInput, setNodeNameInput] = useState(savedNodeName)
@@ -166,11 +164,13 @@ export function ClusterPage({
     postApi('/api/cluster', { action: 'status' }, csrf).then(result => {
       if (current) {
         setView(result.cluster)
-        setFailed(!result.ok)
+        if (!result.ok) onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
       }
-    }).catch(() => { if (current) setFailed(true) })
+    }).catch(() => {
+      if (current) onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+    })
     return () => { current = false }
-  }, [csrf])
+  }, [csrf, onNotify, t])
 
   async function run(action: Action, targetOrigin = '', extra?: { node_name?: string }) {
     const target = action === 'add' ? origin.trim() : targetOrigin
@@ -180,8 +180,6 @@ export function ClusterPage({
     setBusy(true)
     if (action === 'add') setAdding(true)
     setConfirm(undefined)
-    setFailed(false)
-    setError('')
     try {
       const response = await postApi('/api/cluster', {
         action,
@@ -190,10 +188,14 @@ export function ClusterPage({
         node_name: extra?.node_name,
       }, csrf, action === 'add' || action === 'mesh-sync' ? 125000 : 65000)
       if (!response.ok || !response.cluster) {
-        if (response.code === 'invalid_credentials') setError(t('对方面板密码错误'))
-        if (response.code === 'mesh_already') setError(t('该面板已加入集群。'))
-        if (response.code === 'mesh_version') setError(t('请将对方升级到 SingGate 0.21 或 ClashGate test 1.68 及以上。'))
-        setFailed(true)
+        const msg = response.code === 'invalid_credentials'
+          ? t('对方面板密码错误')
+          : response.code === 'mesh_already'
+            ? t('该面板已加入集群。')
+            : response.code === 'mesh_version'
+              ? t('请将对方升级到 SingGate 0.21 或 ClashGate test 1.68 及以上。')
+              : t('操作失败，请检查双方 HTTPS、版本和面板地址。')
+        onNotify(msg, false)
         return
       }
       const cluster = response.cluster
@@ -229,7 +231,7 @@ export function ClusterPage({
         )
       }
     } catch {
-      setFailed(true)
+      onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
     } finally {
       if (loginWindow && !opening && !loginWindow.closed) loginWindow.close()
       if (action === 'add') {
@@ -257,20 +259,16 @@ export function ClusterPage({
   async function saveNodeName() {
     if (nameBusy || nodeNameError || nodeNameUnchanged) return
     setNameBusy(true)
-    setFailed(false)
-    setError('')
     try {
       const result = await postApi('/api/settings', { node_name: nodeNameTrimmed }, csrf)
       if (!result.ok) {
-        setFailed(true)
-        setError(tCode(result.code, result.params))
+        onNotify(tCode(result.code, result.params), false)
         return
       }
       await fetchState().then(ingest)
       onNotify(t('本机名称已保存为「{name}」，其他成员检查后会同步显示。', { name: nodeNameTrimmed }), true)
     } catch {
-      setFailed(true)
-      setError(t('本机名称保存失败'))
+      onNotify(t('本机名称保存失败'), false)
     } finally {
       setNameBusy(false)
     }
@@ -319,7 +317,6 @@ export function ClusterPage({
 
   async function startSSHDeploy() {
     setBusy(true)
-    setFailed(false)
     try {
       const res = await postApi('/api/cluster/deploy', {
         host: sshHost.trim(),
@@ -333,8 +330,7 @@ export function ClusterPage({
         cf_token: sshCertMode === 'dns' ? sshCFToken.trim() : '',
       }, csrf, 15000)
       if (!res.ok) {
-        if (res.running) onNotify(t('已有部署任务正在进行，本次请求未启动'), false)
-        else setFailed(true)
+        onNotify(res.running ? t('已有部署任务正在进行，本次请求未启动') : t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
         return
       }
       setSshPass('')
@@ -342,7 +338,7 @@ export function ClusterPage({
       setSshCFToken('')
       setDeployStatus({ running: true, host: sshHost.trim() })
     } catch {
-      setFailed(true)
+      onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
     } finally {
       setDeployCheck(n => n + 1)
       setBusy(false)
@@ -357,23 +353,6 @@ export function ClusterPage({
   return (
     <>
     <fieldset disabled={busy} className="space-y-4 min-w-0">
-      {failed && (
-        <div
-          role="alert"
-          className="rounded-xl border px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3"
-          style={{
-            background: 'var(--sg-danger-bg)',
-            borderColor: 'var(--sg-danger-border)',
-            color: 'var(--sg-danger)',
-          }}
-        >
-          <span>{error || t('操作失败，请检查双方 HTTPS、版本和面板地址。')}</span>
-          <SgButton tone="secondary" size="sm" onClick={() => run('status')}>
-            {t('刷新配对状态')}
-          </SgButton>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-5 items-start">
         <Panel
           className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2' : 'hidden'}`}
@@ -383,7 +362,7 @@ export function ClusterPage({
             <div className="min-w-0">
               <h2 className="text-base font-bold tracking-tight">{t('添加面板到集群')}</h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('输入另一台已安装面板的地址与密码，自动建立双向加密互联并加入服务端出站。')}
+                {t('输入另一台面板的地址与密码，加入集群统一管理。')}
               </p>
             </div>
           </div>
@@ -393,8 +372,8 @@ export function ClusterPage({
             value={addMode}
             onValueChange={(value) => setAddMode(value as 'deploy' | 'existing')}
             options={[
-              { value: 'deploy', label: t('部署新服务器') },
               { value: 'existing', label: t('添加已有面板') },
+              { value: 'deploy', label: t('部署新服务器') },
             ]}
           />
 
@@ -426,7 +405,7 @@ export function ClusterPage({
               <SgButton
                 type="submit"
                 tone="primary"
-                size="md"
+                size="sm"
                 disabled={!origin.trim() || !code}
               >
                 {t('添加到集群')}
@@ -450,8 +429,8 @@ export function ClusterPage({
             value={addMode}
             onValueChange={(value) => setAddMode(value as 'deploy' | 'existing')}
             options={[
-              { value: 'deploy', label: t('部署新服务器') },
               { value: 'existing', label: t('添加已有面板') },
+              { value: 'deploy', label: t('部署新服务器') },
             ]}
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -578,9 +557,6 @@ export function ClusterPage({
                 </div>
               )}
             </div>
-            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('成员之间自动保持双向加密互联。')}
-            </p>
           </div>
           <SgButton
             tone="secondary"

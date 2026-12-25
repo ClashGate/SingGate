@@ -1347,7 +1347,7 @@ export function App() {
               {customServerEnabled && activeTab === 'advanced' && (
                 <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
-              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} />}
+              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} onNotify={showToast} />}
               {!state.custom_active && activeTab === 'outbounds' && (
                 <ExitsPage
                   key="outbounds"

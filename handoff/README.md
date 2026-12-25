@@ -6,9 +6,20 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.46 on test (`v0.46-test.1` published; `main` at `v0.45`) (2026-12-25)
+## 0. Source 0.46 on test (`v0.46-test.2` published; `main` at `v0.45`) (2026-12-25)
 
-Following Decision 60 & Decision 63, **`test`** is at **v0.46** (`v0.46-test.1` Pre-release), while **`main`** remains on stable **`v0.45`** (`7037aa0`, GitHub `Latest`). What ships in **v0.46-test.1**:
+Following Decision 60, Decision 63, and Decision 64, **`test`** is at **v0.46** (`v0.46-test.2` Pre-release), while **`main`** remains on stable **`v0.45`** (`7037aa0`, GitHub `Latest`). What ships in **v0.46-test.2** (on top of `v0.46-test.1`):
+- **About page brand & open-source project icons (`web/public/brand/clashgate.png`, `web/public/brand/sing-box.svg`, `web/src/pages/AboutPage.tsx`, `web/src/index.css`):**
+  - Bundled ClashGate's official cat logo (`clashgate.png`), official SagerNet `sing-box` SVG (`sing-box.svg`), inline GitHub Octocat SVG on the GitHub pill, and clean `lucide-react` icons for `MiSans VF` (`Type`), `sing-geosite` (`Globe`), and `sing-box-dashboard` (`LayoutDashboard`). Section headings (`更新日志`, `友链`, `鸣谢`) remain icon-free.
+- **Comprehensive UI, copy & default-theme polish (`web/src/pages/HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `App.tsx`, `index.css`, `lib/i18n.ts`):**
+  - **HomePage & CSS:** Changed `#host-info-card`（「服务器信息」）from 100% full width to **50% width** (left column) with crisp horizontal key-value rows in default, dark, and Liquid Glass themes; removed the remaining title dots and `ACL4SSR 自动同步` pill; shortened `直连地址` / `API 密钥：`; tightened default-theme `--sg-border`, `--sg-host-row-border`, and card shadows.
+  - **ExitsPage:** Removed unclosable top red error banner (routed all errors to global toast), removed `来源名称（可选）` field (backend auto-derives hostname), flattened nested `SourceRow` node cards, trimmed verbose copy/footnotes, and unified submit button size to `sm`.
+  - **RoutingPage:** Passed `onNotify={showToast}` from `App.tsx`, replaced top unclosable save/error banners with global toast, and removed `1`/`2` numeric step badges in `RuleEditor`.
+  - **ClusterPage:** Switched default tab to `existing` (**「添加已有面板」**), updated outdated mutual-relay copy, removed unclosable top red banner + `刷新配对状态` button (routed errors to toast), and unified `添加到集群` button size to `sm`.
+  - **CertsPage:** Moved the right-hand setup guide card into a **「配置指引」** button + centered `<Modal>`, keeping the form card clean at 50% width on desktop.
+  - **CustomPage & SettingsPage:** Replaced remaining `window.confirm` dialogs (`loadFile` in CustomPage, backup restore in SettingsPage) with centered `<Modal>`s; condensed CustomPage top warning to one line; unified `重置密钥` and modal copy buttons to `size="sm"`. Kept the disabled **「匿名统计」** placeholder card per owner preference (Decision 64).
+
+### Previous `v0.46-test.1` highlights (included in `v0.46-test.2`)
 - **Cluster member nodes local disk cache (`internal/config/paths.go`, `internal/panel/inventory.go`, `cluster.go`, `cluster_link.go`, `handlers.go`, `web/src/pages/NodesPage.tsx`):**
   - Persists fetched member node snapshots to `/etc/singgate/cluster-inventory.json` (`0600`). `/api/state` serves `cluster_inventory`, so `NodesPage` renders cached nodes immediately on open with **zero remote requests** when cache exists.
   - Cache updates only on explicit Refresh / Refresh Nodes, async warmup after cluster `add` / `mesh-sync`, cold cache (when members exist and cache file is absent), and prunes departed members on disconnect.
@@ -576,6 +587,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.42 | Batch 2 sing-box 1.14/1.15 protocols (`masque`, `http` H2/H3 + CONNECT-UDP, `ikev2`, `sstp`, `wireguard`, `openvpn`, `cloudflared`) & Tailscale (`Exit Node` / `SSH` / self-hosted `DERP`), plus sing-box per-node traffic fix, refined Certs switching, Outbounds naming, 16-char MCP/RC keys + centered copy buttons, coupled core upgrades, and trimmed subscription card copy | `internal/config/v042_crypto.go`, `protocols.go`, `compiler.go`, `clash.go`, `internal/panel/tailscale.go`, `web/src/components/AddNodeModal.tsx`, `web/src/pages/SettingsPage.tsx`, `CertsPage.tsx`, `ExitsPage.tsx`, `HomePage.tsx` |
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
+| 0.46 | Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish (`v0.46-test.1`..`2` on `test`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):

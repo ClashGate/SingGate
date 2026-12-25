@@ -1,7 +1,7 @@
 import miSansLicense from '@luzixu/mi-sans/LICENSE.pdf?url'
 import { Panel } from '../components/GlassPanel'
 import { SgButton } from '../components/AdaptiveControls'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Globe, LayoutDashboard, Type } from 'lucide-react'
 import type { ClientState, LangCode } from '../lib/types'
 
 // About page (ClashGate 1.44 / 1.46): version, a short changelog and the projects it is built on.
@@ -10,8 +10,8 @@ import type { ClientState, LangCode } from '../lib/types'
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
     v: '0.46',
-    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 sing-box 1.15 masque-client 端点）。',
-    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a sing-box 1.15 masque-client endpoint.',
+    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 sing-box 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
+    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a sing-box 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
   },
   {
     v: '0.45',
@@ -108,6 +108,9 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                   dir="ltr"
                   className="sg-about-pill is-link"
                 >
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
+                  </svg>
                   GitHub
                   <ExternalLink size={12} />
                 </a>
@@ -156,7 +159,14 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               rel="noopener noreferrer"
               className="sg-credit mt-4"
             >
-              <span className="sg-credit-mark">CG</span>
+              <img
+                src="/brand/clashgate.png"
+                alt=""
+                width="40"
+                height="40"
+                loading="lazy"
+                className="sg-credit-mark sg-credit-mark-img"
+              />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-sm font-bold">ClashGate <ExternalLink size={13} /></span>
                 <span dir="ltr" className="block text-xs font-mono mt-0.5" style={{ color: 'var(--sg-text-muted)' }}>
@@ -176,7 +186,9 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
             </p>
             <div className="mt-4 space-y-3">
               <a className="sg-credit text-sm" href={miSansLicense} target="_blank" rel="noopener noreferrer">
-                <span className="sg-credit-mark">Aa</span>
+                <span className="sg-credit-mark" aria-hidden="true">
+                  <Type size={18} strokeWidth={2} />
+                </span>
                 <span>
                   <span className="flex items-center gap-1.5 font-bold">MiSans VF <ExternalLink size={13} /></span>
                   <span className="block text-xs mt-1">{t('面板字体')} · © Xiaomi Inc. · {t('许可协议')}</span>
@@ -184,7 +196,24 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               </a>
               {CREDITS.map((credit) => (
                 <a key={credit.name} href={credit.url} target="_blank" rel="noopener noreferrer" className="sg-credit">
-                  <span className="sg-credit-mark">{credit.mark}</span>
+                  {credit.name === 'sing-box' ? (
+                    <img
+                      src="/brand/sing-box.svg"
+                      alt=""
+                      width="40"
+                      height="40"
+                      loading="lazy"
+                      className="sg-credit-mark sg-credit-mark-img"
+                    />
+                  ) : (
+                    <span className="sg-credit-mark" aria-hidden="true">
+                      {credit.name === 'sing-geosite' ? (
+                        <Globe size={18} strokeWidth={1.9} />
+                      ) : (
+                        <LayoutDashboard size={18} strokeWidth={1.9} />
+                      )}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-sm font-bold">
                       {credit.name}

@@ -123,9 +123,7 @@ export function HomePage({
         >
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="sg-subscription-dot" />
               <h2 className="text-base font-bold">{t('订阅链接')}</h2>
-              <span className="sg-pill is-live">{t('ACL4SSR 自动同步')}</span>
             </div>
             <SgTabs
               ariaLabel={t('客户端格式')}
@@ -234,7 +232,6 @@ export function HomePage({
         >
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`sg-live-dot ${state.zb_url ? 'is-ok' : 'is-warn'}`} />
               <h2 className="text-base font-bold">{t('sing-box 控制面板')}</h2>
               <span
                 className={`sg-pill ${state.zb_url ? 'is-live' : 'is-warn'}`}
@@ -278,7 +275,7 @@ export function HomePage({
           </div>
 
           <div>
-            <p className="sg-card-label mb-1.5">{t('免填密钥直连地址 (HTTPS)')}</p>
+            <p className="sg-card-label mb-1.5">{t('直连地址')}</p>
             <div
               id="zb-url"
               ref={zbBoxRef}
@@ -317,7 +314,7 @@ export function HomePage({
 
           <div className="mt-auto pt-0.5 min-h-[28px] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="sg-card-label shrink-0">{t('API 密钥 (Secret)：')}</span>
+              <span className="sg-card-label shrink-0">{t('API 密钥：')}</span>
               <code
                 id="zb-secret"
                 ref={secretBoxRef}

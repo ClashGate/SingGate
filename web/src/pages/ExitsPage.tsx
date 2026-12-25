@@ -1,7 +1,6 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  AlertCircle,
   Check,
   Cloud,
   Copy,
@@ -30,10 +29,8 @@ type Source = ClientState['sources'][number]
 
 export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey }: Props) {
   const [manualRaw, setManualRaw] = useState('')
-  const [remoteName, setRemoteName] = useState('')
   const [remoteUrl, setRemoteUrl] = useState('')
   const [busyKey, setBusyKey] = useState('')
-  const [error, setError] = useState('')
   const manualFileRef = useRef<HTMLInputElement>(null)
 
   const masque = state.masque ?? { status: 'idle', name: '⛅️ Cloudflare-MASQUE', endpoint: '' }
@@ -56,17 +53,16 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
   async function registerMasque() {
     setBusyKey('masque-register')
-    setError('')
     try {
       const result = await postApi('/api/masque/register', {}, state.csrf)
       if (!result.ok || !result.state) {
-        setError(failureText(result.code, result.params))
+        onNotify?.(failureText(result.code, result.params), false)
         return
       }
       ingest(result.state)
       onNotify?.(t('正在向 Cloudflare 注册 MASQUE，完成后可点击「加入服务端出站」'), true)
     } catch {
-      setError(t('请求失败，请刷新页面后重试'))
+      onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
       setBusyKey('')
     }
@@ -82,17 +78,16 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
       return
     }
     setBusyKey('add-masque')
-    setError('')
     try {
       const result = await postApi('/api/outbounds', { raw: masque.json, name: masque.name }, state.csrf)
       if (!result.ok || !result.state) {
-        setError(failureText(result.code, result.params))
+        onNotify?.(failureText(result.code, result.params), false)
         return
       }
       ingest(result.state)
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
-      setError(t('请求失败，请刷新页面后重试'))
+      onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
       setBusyKey('')
     }
@@ -102,18 +97,17 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
     event.preventDefault()
     if (!manualRaw.trim()) return
     setBusyKey('add-manual')
-    setError('')
     try {
       const result = await postApi('/api/outbounds', { raw: manualRaw }, state.csrf)
       if (!result.ok || !result.state) {
-        setError(failureText(result.code, result.params))
+        onNotify?.(failureText(result.code, result.params), false)
         return
       }
       ingest(result.state)
       setManualRaw('')
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
-      setError(t('请求失败，请刷新页面后重试'))
+      onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
       setBusyKey('')
     }
@@ -123,19 +117,17 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
     event.preventDefault()
     if (!remoteUrl.trim()) return
     setBusyKey('add-remote')
-    setError('')
     try {
-      const result = await postApi('/api/outbounds', { name: remoteName.trim(), url: remoteUrl.trim() }, state.csrf)
+      const result = await postApi('/api/outbounds', { url: remoteUrl.trim() }, state.csrf)
       if (!result.ok || !result.state) {
-        setError(failureText(result.code, result.params))
+        onNotify?.(failureText(result.code, result.params), false)
         return
       }
       ingest(result.state)
-      setRemoteName('')
       setRemoteUrl('')
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
-      setError(t('请求失败，请刷新页面后重试'))
+      onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
       setBusyKey('')
     }
@@ -143,7 +135,6 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
   async function sourceAction(source: Source, action: 'refresh' | 'delete') {
     setBusyKey(`${action}-${source.id}`)
-    setError('')
     try {
       const result = await postApi(
         `/api/outbounds/${encodeURIComponent(source.id)}/${action}`,
@@ -151,13 +142,13 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
         state.csrf
       )
       if (!result.ok || !result.state) {
-        setError(failureText(result.code, result.params))
+        onNotify?.(failureText(result.code, result.params), false)
         return
       }
       ingest(result.state)
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
-      setError(t('请求失败，请刷新页面后重试'))
+      onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
       setBusyKey('')
     }
@@ -165,15 +156,14 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
   async function loadFile(file: File | undefined) {
     if (!file) return
-    setError('')
     if (file.size > 524288) {
-      setError(fail)
+      onNotify?.(fail, false)
       return
     }
     try {
       setManualRaw(await file.text())
     } catch {
-      setError(fail)
+      onNotify?.(fail, false)
     } finally {
       if (manualFileRef.current) manualFileRef.current.value = ''
     }
@@ -201,12 +191,11 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
               {source.tags.length}
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className="pt-2 mt-2 border-t border-[var(--sg-border)] divide-y divide-[var(--sg-border)]">
             {source.nodes.map((node) => (
               <div
                 key={node.tag}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2.5 py-2"
-                style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-2 first:pt-0 last:pb-0"
               >
                 <span className="text-xs font-semibold sg-wrap">{node.tag}</span>
                 <span
@@ -260,21 +249,6 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
   return (
     <div className="space-y-4">
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
-          style={{
-            background: 'var(--sg-danger-bg)',
-            borderColor: 'var(--sg-danger-border)',
-            color: 'var(--sg-danger)',
-          }}
-        >
-          <AlertCircle size={15} />
-          {error}
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -292,7 +266,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
           </div>
           <div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('优先使用每行一个的分享链接，支持 VLESS、VMess、Shadowsocks、Trojan、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、HTTP / SOCKS；也兼容 sing-box JSON 与订阅内容，最大 512 KiB。')}
+              {t('每行粘贴一条分享链接，或粘贴 sing-box JSON（最大 512 KiB）。')}
             </p>
           </div>
 
@@ -305,7 +279,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
                 color: 'var(--sg-text-muted)',
               }}
             >
-              {t('暂无手动出站，在下方粘贴分享链接或 sing-box JSON 即可添加')}
+              {t('暂无出站节点')}
             </div>
           ) : (
             <div className="divide-y divide-[var(--sg-border)] border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
@@ -316,7 +290,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
           <form onSubmit={(event) => void addManual(event)} className="space-y-3">
             <div>
               <label htmlFor="manual-source-raw" className="block text-xs font-semibold mb-1.5">
-                {t('分享链接 / 节点内容')}
+                {t('节点链接或 JSON')}
               </label>
               <textarea
                 id="manual-source-raw"
@@ -328,9 +302,6 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
                 placeholder={'vless://…\nss://…\nnaive+https://…'}
                 className="sg-input w-full p-3 font-mono text-xs"
               />
-              <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('NAIVE+HTTPS 是 NaiveProxy 社区兼容格式，并非官方标准；sing-box JSON 仅作为高级兼容输入。')}
-              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <SgButton
@@ -470,7 +441,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
             </span>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-            {t('添加 HTTP/HTTPS 订阅地址，仅读取并导入其中的服务端出站。订阅仅在添加和手动刷新时更新。')}
+            {t('导入 HTTP/HTTPS 订阅中的出站节点，仅在手动刷新时更新。')}
           </p>
 
           {remoteSources.length === 0 ? (
@@ -482,7 +453,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
                 color: 'var(--sg-text-muted)',
               }}
             >
-              {t('暂无外部订阅源，在下方粘贴 HTTP/HTTPS 订阅链接即可导入')}
+              {t('暂无外部订阅源')}
             </div>
           ) : (
             <div className="divide-y divide-[var(--sg-border)] border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--sg-border)' }}>
@@ -493,7 +464,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
           <form onSubmit={(event) => void addRemote(event)} className="grid gap-4 justify-items-start [&>div]:w-full">
             <div className="min-w-0">
               <label htmlFor="remote-source-url" className="block text-xs font-semibold mb-1.5">
-                {t('订阅链接 (HTTP / HTTPS)')}
+                {t('订阅地址')}
               </label>
               <SgInput
                 id="remote-source-url"
@@ -507,26 +478,10 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
                 inputClassName="font-mono"
               />
             </div>
-            <div className="min-w-0">
-              <label htmlFor="remote-source-name" className="block text-xs font-semibold mb-1.5">
-                {t('来源名称（可选）')}
-              </label>
-              <SgInput
-                id="remote-source-name"
-                type="text"
-                maxLength={128}
-                value={remoteName}
-                onChange={(event) => setRemoteName(event.target.value)}
-                placeholder={t('留空自动使用订阅域名')}
-                className="w-full"
-                clearable
-                clearLabel={t('清空')}
-              />
-            </div>
             <SgButton
               type="submit"
               tone="primary"
-              size="md"
+              size="sm"
               className="shrink-0"
               disabled={!!busyKey || !remoteUrl.trim()}
               icon={busyKey === 'add-remote' ? <Spinner size={13} /> : <Plus size={13} />}

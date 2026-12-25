@@ -99,6 +99,7 @@ export function SettingsPage({
   const [rcBusy, setRcBusy] = useState(false)
   const [customBusy, setCustomBusy] = useState(false)
   const [restoreBusy, setRestoreBusy] = useState(false)
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   async function changeMCP(action: 'enable' | 'disable' | 'reset') {
@@ -158,12 +159,20 @@ export function SettingsPage({
     }
   }
 
-  async function handleRestoreFile(file: File | undefined) {
+  function handleRestoreFile(file: File | undefined) {
     if (!file) return
-    if (!window.confirm(t('恢复备份会修改当前配置并重载内核，现有连接将中断。确认继续？'))) {
-      if (fileRef.current) fileRef.current.value = ''
-      return
-    }
+    setPendingRestoreFile(file)
+  }
+
+  function cancelRestoreFile() {
+    setPendingRestoreFile(null)
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  async function confirmRestoreFile() {
+    const file = pendingRestoreFile
+    if (!file) return
+    setPendingRestoreFile(null)
     setRestoreBusy(true)
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => ctrl.abort(), 120000)
@@ -336,7 +345,7 @@ export function SettingsPage({
             {!liquid && <span className="sg-setting-description">{t('允许 AI 客户端通过 /mcp 管理面板')}</span>}
           </div>
           <div className="flex items-center gap-4">
-            {mcpEnabled && <SgButton disabled={mcpBusy} onClick={() => setConfirmReset(true)}>{t('重置密钥')}</SgButton>}
+            {mcpEnabled && <SgButton size="sm" disabled={mcpBusy} onClick={() => setConfirmReset(true)}>{t('重置密钥')}</SgButton>}
             <Switch checked={mcpEnabled} label={t('MCP 接口')} busy={mcpBusy} onChange={(next) => void changeMCP(next ? 'enable' : 'disable')} />
           </div>
         </div>
@@ -352,8 +361,8 @@ export function SettingsPage({
           <>
             <p className="text-sm">{t('重置后旧密钥立即失效，请在客户端更新密钥。')}</p>
             <div className="mt-6 flex justify-end gap-3">
-              <SgButton onClick={() => setConfirmReset(false)}>{t('取消')}</SgButton>
-              <SgButton tone="danger" disabled={mcpBusy} onClick={() => void changeMCP('reset')}>{t('重置密钥')}</SgButton>
+              <SgButton size="sm" onClick={() => setConfirmReset(false)}>{t('取消')}</SgButton>
+              <SgButton size="sm" tone="danger" disabled={mcpBusy} onClick={() => void changeMCP('reset')}>{t('重置密钥')}</SgButton>
             </div>
           </>
         ) : mcpToken && (
@@ -368,7 +377,7 @@ export function SettingsPage({
                   <span className="block text-sm font-semibold">{label}</span>
                   <code dir="ltr" className="block mt-1 select-all break-all text-sm leading-relaxed">{value}</code>
                 </div>
-                <SgButton className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
+                <SgButton size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
               </div>
             ))}
             <div className="flex justify-end">
@@ -385,7 +394,7 @@ export function SettingsPage({
             {!liquid && <span className="sg-setting-description">{t('允许官方 sing-box 客户端连接并远程控制内核')}</span>}
           </div>
           <div className="flex items-center gap-4">
-            {rcEnabled && <SgButton disabled={rcBusy} onClick={() => setConfirmRCReset(true)}>{t('重置密钥')}</SgButton>}
+            {rcEnabled && <SgButton size="sm" disabled={rcBusy} onClick={() => setConfirmRCReset(true)}>{t('重置密钥')}</SgButton>}
             <Switch checked={rcEnabled} label={t('客户端远程控制')} busy={rcBusy} onChange={(next) => void changeRemoteControl(next ? 'enable' : 'disable')} />
           </div>
         </div>
@@ -401,8 +410,8 @@ export function SettingsPage({
           <>
             <p className="text-sm">{t('重置后旧密钥立即失效，请在官方 sing-box 客户端更新密钥。')}</p>
             <div className="mt-6 flex justify-end gap-3">
-              <SgButton onClick={() => setConfirmRCReset(false)}>{t('取消')}</SgButton>
-              <SgButton tone="danger" disabled={rcBusy} onClick={() => void changeRemoteControl('reset')}>{t('重置密钥')}</SgButton>
+              <SgButton size="sm" onClick={() => setConfirmRCReset(false)}>{t('取消')}</SgButton>
+              <SgButton size="sm" tone="danger" disabled={rcBusy} onClick={() => void changeRemoteControl('reset')}>{t('重置密钥')}</SgButton>
             </div>
           </>
         ) : rcToken && (
@@ -419,7 +428,7 @@ export function SettingsPage({
                   <span className="block text-sm font-semibold">{label}</span>
                   <code dir="ltr" className="block mt-1 select-all break-all text-sm leading-relaxed">{value}</code>
                 </div>
-                <SgButton className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
+                <SgButton size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void copyText(value, copied)} icon={<Copy size={13} />}>{copy}</SgButton>
               </div>
             ))}
             <div className="flex justify-end">
@@ -444,7 +453,7 @@ export function SettingsPage({
               type="file"
               accept=".gz,.json.gz,application/gzip"
               className="hidden"
-              onChange={(e) => void handleRestoreFile(e.target.files?.[0])}
+              onChange={(e) => handleRestoreFile(e.target.files?.[0])}
             />
             <SgButton
               tone="secondary"
@@ -458,6 +467,28 @@ export function SettingsPage({
           </div>
         </div>
       </Panel>
+
+      <Modal
+        open={!!pendingRestoreFile}
+        title={t('备份与恢复')}
+        maxWidth="max-w-sm"
+        closeLabel={t('关闭')}
+        onClose={cancelRestoreFile}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+            {t('恢复备份会修改当前配置并重载内核，现有连接将中断。确认继续？')}
+          </p>
+          <div className="flex justify-end gap-2 pt-1">
+            <SgButton tone="secondary" size="sm" onClick={cancelRestoreFile}>
+              {t('取消')}
+            </SgButton>
+            <SgButton tone="danger" size="sm" onClick={() => void confirmRestoreFile()}>
+              {t('确认操作')}
+            </SgButton>
+          </div>
+        </div>
+      </Modal>
 
       <Panel id="settings-telemetry-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center">
         <div className="flex items-center justify-between gap-4">

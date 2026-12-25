@@ -1,7 +1,7 @@
 import { Panel } from '../components/GlassPanel'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  AlertCircle, Check, CheckCircle2, GripVertical, Pencil, Plus,
+  AlertCircle, Check, GripVertical, Pencil, Plus,
   RotateCcw, Route, Save, Trash2, X,
 } from 'lucide-react'
 import { ApiError, postApi } from '../lib/api'
@@ -17,6 +17,7 @@ interface Props {
   lang: LangCode
   ingest: (next: ClientState) => void
   registerUnsavedGuard: (guard: (() => boolean) | null) => void
+  onNotify?: (message: string, ok?: boolean) => void
 }
 
 type EditorState = { index: number | null; group: RouteGroup; urls: string }
@@ -87,13 +88,12 @@ function matchError(value: string): 'domain' | 'ip' | '' {
   return domain.split('.').every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)) ? '' : 'domain'
 }
 
-export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Props) {
+export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNotify }: Props) {
   const [draft, setDraft] = useState<Routing>(() => clonePolicy(state.routing))
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const stateRef = useRef(state)
@@ -113,7 +113,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   useEffect(() => {
     if (editor || confirm || dirty || baseline === policyKey) return
     setBaseline(policyKey)
-    setMessage('')
     setDraft(clonePolicy(state.routing))
     setError('')
   }, [baseline, confirm, dirty, editor, policyKey, state.routing])
@@ -145,7 +144,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   }, [lang, presets, t])
 
   function openEditor(index: number | null) {
-    setMessage('')
     setError('')
     const group = index === null ? emptyGroup() : clonePolicy({ groups: [groups[index]] }).groups![0]
     setEditor({ index, group, urls: (group.rule_sets ?? []).filter(isExternal).join('\n') })
@@ -222,12 +220,10 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
     setDraft({ ...draft, groups: nextGroups, final: editor.index !== null && draft.final === previousName ? group.name : draft.final })
     setEditor(null)
     setError('')
-    setMessage('')
   }
 
   function updateDraft(next: Routing) {
     setDraft(next)
-    setMessage('')
     setError('')
   }
 
@@ -269,7 +265,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
         dirtyRef.current = false
         setBaseline(JSON.stringify(clonePolicy(stateRef.current.routing)))
         setDraft(clonePolicy(stateRef.current.routing))
-        setMessage('')
         setError('')
       },
     })
@@ -278,27 +273,26 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
   async function save() {
     setBusy(true)
     setError('')
-    setMessage('')
     try {
       const previousPolicyKey = JSON.stringify(stateRef.current.routing)
       const result = await postApi('/api/routing', { ...clonePolicy(draft) }, stateRef.current.csrf)
       if (!result.ok || !result.state) {
-        setError(result.code ? translateCode(lang, result.code, result.params) : t('保存失败，请稍后重试'))
+        onNotify?.(result.code ? translateCode(lang, result.code, result.params) : t('保存失败，请稍后重试'), false)
         return
       }
       if (JSON.stringify(stateRef.current.routing) !== previousPolicyKey) {
-        setMessage(t('分流已保存，但面板同时收到了其他更新，请核对最新草稿'))
+        onNotify?.(t('分流已保存，但面板同时收到了其他更新，请核对最新草稿'), true)
         return
       }
       ingest(result.state)
       dirtyRef.current = false
       setBaseline(JSON.stringify(clonePolicy(result.state.routing)))
       setDraft(clonePolicy(result.state.routing))
-      setMessage(t('分流草稿已保存，待应用'))
+      onNotify?.(t('分流草稿已保存，待应用'), true)
     } catch (cause) {
-      setError(cause instanceof ApiError
+      onNotify?.(cause instanceof ApiError
         ? translateCode(lang, cause.code, cause.params)
-        : t('网络请求失败，请检查面板连接状态'))
+        : t('网络请求失败，请检查面板连接状态'), false)
     } finally {
       setBusy(false)
     }
@@ -306,8 +300,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard }: Pr
 
   return (
     <div className="space-y-4">
-      {message && <div role="status" className="sg-routing-notice is-success"><CheckCircle2 size={16} /> <span>{message}</span></div>}
-      {error && !editor && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} /> <span>{error}</span></div>}
       {conflict && <div role="alert" className="sg-routing-notice is-error"><AlertCircle size={16} />{t('面板分流已变更，请先撤销本页修改以载入最新草稿。')}</div>}
       <Panel className="sg-card sg-routing-card">
         <div className="sg-routing-section-header">
@@ -487,7 +479,7 @@ function RuleEditor({
       <form onSubmit={onSubmit}>
         <fieldset className="space-y-5 min-w-0">
           <section>
-            <h4 className="sg-routing-form-title"><span>1</span>{t('基本信息')}</h4>
+            <h4 className="sg-routing-form-title">{t('基本信息')}</h4>
             <SgInput
               className="w-full"
               data-autofocus
@@ -500,7 +492,7 @@ function RuleEditor({
           </section>
 
           <section>
-            <h4 className="sg-routing-form-title"><span>2</span>{t('匹配条件')}</h4>
+            <h4 className="sg-routing-form-title">{t('匹配条件')}</h4>
             <div className="sg-routing-form-block">
               <label className="block text-xs font-semibold mb-2" htmlFor="routing-urls">{t('外部规则集（SRS）')}</label>
               {selectedSets.length > 0 && (
