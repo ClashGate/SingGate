@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -202,7 +203,133 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	if result == "ok" {
 		mv.Nodes = reply.Nodes
 	}
+	s.upsertInventoryCache(mv)
 	return buildClusterView(current, c.current(), s.importedViews(), target.Origin, &mv), nil
+}
+
+type inventoryCacheFile struct {
+	UpdatedAt int64        `json:"updated_at"`
+	Members   []memberView `json:"members"`
+}
+
+func (s *Server) loadInventoryCache(members []peerRecord) []memberView {
+	if len(members) == 0 {
+		return nil
+	}
+	s.invCacheMu.Lock()
+	raw, err := os.ReadFile(s.paths.ClusterInventoryJSON)
+	s.invCacheMu.Unlock()
+	if err != nil {
+		return nil
+	}
+	var file inventoryCacheFile
+	if err := json.Unmarshal(raw, &file); err != nil || len(file.Members) == 0 {
+		return nil
+	}
+	byOrigin := make(map[string]memberView, len(file.Members))
+	for _, m := range file.Members {
+		if m.Origin != "" {
+			byOrigin[m.Origin] = m
+		}
+	}
+	out := make([]memberView, 0, len(members))
+	for _, m := range members {
+		cached, ok := byOrigin[m.Origin]
+		if !ok {
+			continue
+		}
+		if m.NodeName != "" {
+			cached.NodeName = m.NodeName
+		}
+		if m.Product != "" {
+			cached.Product = m.Product
+		}
+		out = append(out, cached)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s *Server) saveInventoryCache(views []memberView) {
+	s.invCacheMu.Lock()
+	defer s.invCacheMu.Unlock()
+	if len(views) == 0 {
+		_ = os.Remove(s.paths.ClusterInventoryJSON)
+		return
+	}
+	payload := inventoryCacheFile{
+		UpdatedAt: time.Now().Unix(),
+		Members:   views,
+	}
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return
+	}
+	raw = append(raw, '\n')
+	_ = config.AtomicWrite(s.paths.ClusterInventoryJSON, raw, 0600)
+}
+
+func (s *Server) upsertInventoryCache(mv memberView) {
+	if mv.Origin == "" {
+		return
+	}
+	s.invCacheMu.Lock()
+	defer s.invCacheMu.Unlock()
+	var file inventoryCacheFile
+	if raw, err := os.ReadFile(s.paths.ClusterInventoryJSON); err == nil {
+		_ = json.Unmarshal(raw, &file)
+	}
+	replaced := false
+	for i := range file.Members {
+		if file.Members[i].Origin == mv.Origin {
+			file.Members[i] = mv
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		file.Members = append(file.Members, mv)
+	}
+	file.UpdatedAt = time.Now().Unix()
+	raw, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return
+	}
+	raw = append(raw, '\n')
+	_ = config.AtomicWrite(s.paths.ClusterInventoryJSON, raw, 0600)
+}
+
+func (s *Server) pruneInventoryCache(keep map[string]bool) {
+	s.invCacheMu.Lock()
+	defer s.invCacheMu.Unlock()
+	raw, err := os.ReadFile(s.paths.ClusterInventoryJSON)
+	if err != nil {
+		return
+	}
+	var file inventoryCacheFile
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return
+	}
+	kept := make([]memberView, 0, len(file.Members))
+	for _, m := range file.Members {
+		if keep[m.Origin] {
+			kept = append(kept, m)
+		}
+	}
+	if len(kept) == 0 {
+		_ = os.Remove(s.paths.ClusterInventoryJSON)
+		return
+	}
+	file.Members = kept
+	file.UpdatedAt = time.Now().Unix()
+	out, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return
+	}
+	out = append(out, '\n')
+	_ = config.AtomicWrite(s.paths.ClusterInventoryJSON, out, 0600)
 }
 
 func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
@@ -310,6 +437,7 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 		}
 		views = append(views, mv)
 	}
+	s.saveInventoryCache(views)
 	return clusterView{Members: views, Pending: buildClusterView(nil, c.current(), nil, "", nil).Pending, Imported: s.importedViews()}, nil
 }
 

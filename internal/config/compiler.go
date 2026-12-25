@@ -498,18 +498,26 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	}
 
 	cfg["inbounds"] = compiledInbounds
-	if len(compiledEndpoints) > 0 {
-		cfg["endpoints"] = compiledEndpoints
-	}
 	exits := []any{map[string]string{"type": "direct", "tag": "direct"}}
 	usedExitTags := map[string]bool{"direct": true, serverReject: true}
+	var allEndpoints []any
+	for _, ep := range compiledEndpoints {
+		allEndpoints = append(allEndpoints, ep)
+	}
 	for _, src := range sources {
 		for _, n := range src.Nodes {
-			exits = append(exits, n)
+			if IsClientEndpointType(n.Type) {
+				allEndpoints = append(allEndpoints, n)
+			} else {
+				exits = append(exits, n)
+			}
 			if n.Tag != "" {
 				usedExitTags[n.Tag] = true
 			}
 		}
+	}
+	if len(allEndpoints) > 0 {
+		cfg["endpoints"] = allEndpoints
 	}
 	for _, ce := range cc.Exits {
 		if ce.Tag == "" || ce.Server == "" || ce.Port <= 0 || ce.Password == "" {

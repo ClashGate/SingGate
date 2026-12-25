@@ -46,6 +46,7 @@ import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
 import { LoginSky } from './components/LoginSky'
 import { LiquidBackdrop } from './components/LiquidBackdrop'
+import { Modal } from './components/Modal'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
@@ -223,6 +224,7 @@ export function App() {
   const [loginUser, setLoginUser] = useState('admin')
   const [loginPass, setLoginPass] = useState('')
   const [loginShowPw, setLoginShowPw] = useState(false)
+  const [loginTosOpen, setLoginTosOpen] = useState(false)
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
 
@@ -647,9 +649,17 @@ export function App() {
     if (state.updates?.upgrading) void trackUpgrade()
   }, [authed, state, trackUpgrade])
 
-  const handleLogin = async (e: FormEvent) => {
+  const handleLogin = (e: FormEvent) => {
     e.preventDefault()
     if (loginBusy) return
+    if (!loginUser.trim() || !loginPass) return
+    setLoginError('')
+    setLoginTosOpen(true)
+  }
+
+  const submitLogin = async () => {
+    if (loginBusy) return
+    setLoginTosOpen(false)
     setLoginBusy(true)
     setLoginError('')
     try {
@@ -937,6 +947,37 @@ export function App() {
             onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
           />
           <GlassToaster side="top" align="center" offset={16} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+          <Modal
+            open={loginTosOpen}
+            title={t('服务条款与禁止用途')}
+            maxWidth="max-w-lg"
+            closeLabel={t('拒绝')}
+            onClose={() => setLoginTosOpen(false)}
+          >
+            <div className="space-y-4">
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text)' }}>
+                {t('SingGate 仅供个人在自有服务器上用于合法的网络安全与隐私通信。以下用途一律禁止：')}
+              </p>
+              <ul className="list-disc pl-5 space-y-1.5 text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+                <li>{t('在中华人民共和国全境使用。')}</li>
+                <li>{t('面向公众提供商业代理、VPN 转发、机场运营、节点转售或流量出租服务。')}</li>
+                <li>{t('用于批量注册、养号、撞库、刷量、恶意爬虫或其他自动化滥用行为。')}</li>
+                <li>{t('规避服务商的封禁、限流或风控措施（包括通过更换出口 IP 绕过限制）。')}</li>
+                <li>{t('实施网络攻击、渗透扫描、诈骗、洗钱、传播违法信息及其他违反适用法律法规的活动。')}</li>
+              </ul>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('对上述禁止用途，本项目不提供任何技术支持。将 SingGate 用于上述用途者自行承担全部法律责任，与本项目及开发者无关。点击「同意并登录」即表示您已阅读并承诺遵守以上条款。')}
+              </p>
+              <div className="flex justify-end gap-2.5 pt-1">
+                <SgButton tone="secondary" size="sm" onClick={() => setLoginTosOpen(false)}>
+                  {t('拒绝')}
+                </SgButton>
+                <SgButton tone="primary" size="sm" onClick={() => void submitLogin()}>
+                  {t('同意并登录')}
+                </SgButton>
+              </div>
+            </div>
+          </Modal>
         </main>
       </ThemeModeProvider>
     )

@@ -108,8 +108,11 @@ type recentAddEntry struct {
 
 // Server serves the SingGate HTTPS panel, REST API, and subscription endpoint.
 type Server struct {
-	cluster     clusterState
-	fetchSource func(context.Context, string) (string, error)
+	cluster       clusterState
+	invCacheMu    sync.Mutex
+	masqueMu      sync.Mutex
+	masqueRunning bool
+	fetchSource   func(context.Context, string) (string, error)
 	sourceHTTP  *http.Client
 	paths       config.Paths
 	distFS      fs.FS
@@ -237,6 +240,7 @@ func (s *Server) registerRoutes() {
 	for _, path := range []string{"POST /api/outbounds", "POST /api/outbounds/{id}/{action}"} {
 		s.mux.HandleFunc(path, s.requireManaged(s.handleExits))
 	}
+	s.mux.HandleFunc("POST /api/masque/register", s.requireManaged(s.handleMasqueRegister))
 	s.mux.HandleFunc("POST /api/inbounds", s.requireManaged(s.handleAddInbound))
 	s.mux.HandleFunc("POST /api/inbounds/refresh", s.requireAuth(true, s.handleRefreshInbounds))
 	s.mux.HandleFunc("POST /api/inbounds/{id}/edit", s.requireManaged(s.handleEditInbound))

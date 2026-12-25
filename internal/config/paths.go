@@ -32,11 +32,13 @@ type Paths struct {
 	InstallSh      string
 
 	// Maintenance (v0.03, ClashGate cg_update.py)
-	UpdateCheckJSON   string
-	UpgradeStatusJSON string
-	UpgradeLog        string
-	CoreUpdateFailed  string
-	UpdateLock        string
+	UpdateCheckJSON      string
+	UpgradeStatusJSON    string
+	UpgradeLog           string
+	CoreUpdateFailed     string
+	UpdateLock           string
+	ClusterInventoryJSON string
+	MasqueJSON           string
 }
 
 // DefaultPaths returns runtime paths rooted at SINGGATE_ROOT or /etc/singgate.
@@ -71,11 +73,13 @@ func NewPaths(root string) Paths {
 		ClientDir:      filepath.Join(root, "client"),
 		InstallSh:      filepath.Join(root, "install.sh"),
 
-		UpdateCheckJSON:   filepath.Join(root, "update-check.json"),
-		UpgradeStatusJSON: filepath.Join(root, "upgrade-status.json"),
-		UpgradeLog:        filepath.Join(root, "upgrade.log"),
-		CoreUpdateFailed:  filepath.Join(root, "core-update-failed"),
-		UpdateLock:        filepath.Join(root, "update.lock"),
+		UpdateCheckJSON:      filepath.Join(root, "update-check.json"),
+		UpgradeStatusJSON:    filepath.Join(root, "upgrade-status.json"),
+		UpgradeLog:           filepath.Join(root, "upgrade.log"),
+		CoreUpdateFailed:     filepath.Join(root, "core-update-failed"),
+		UpdateLock:           filepath.Join(root, "update.lock"),
+		ClusterInventoryJSON: filepath.Join(root, "cluster-inventory.json"),
+		MasqueJSON:           filepath.Join(root, "masque.json"),
 	}
 }
 

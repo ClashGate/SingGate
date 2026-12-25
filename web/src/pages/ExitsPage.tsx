@@ -1,15 +1,16 @@
 import { Panel } from '../components/GlassPanel'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   Check,
+  Cloud,
   Copy,
   Plus,
   RefreshCw,
   Trash2,
   Upload,
 } from 'lucide-react'
-import { postApi } from '../lib/api'
+import { fetchState, postApi } from '../lib/api'
 import type { ClientState } from '../lib/types'
 import { SgButton, SgInput } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
@@ -35,13 +36,66 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
   const [error, setError] = useState('')
   const manualFileRef = useRef<HTMLInputElement>(null)
 
+  const masque = state.masque ?? { status: 'idle', name: '⛅️ Cloudflare-MASQUE', endpoint: '' }
   const manualSources = state.sources.filter((source) => !source.remote)
   const remoteSources = state.sources.filter((source) => source.remote)
   const fail = t('请检查节点格式、标签是否重复或订阅地址是否可用')
 
+  useEffect(() => {
+    if (masque.status !== 'pending') return
+    const timer = window.setInterval(() => {
+      void fetchState().then(ingest).catch(() => {})
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [masque.status, ingest])
+
   const failureText = (code?: string, params?: Record<string, string | number>) => {
     if (code && tCode && code !== 'internal_error') return tCode(code, params)
     return fail
+  }
+
+  async function registerMasque() {
+    setBusyKey('masque-register')
+    setError('')
+    try {
+      const result = await postApi('/api/masque/register', {}, state.csrf)
+      if (!result.ok || !result.state) {
+        setError(failureText(result.code, result.params))
+        return
+      }
+      ingest(result.state)
+      onNotify?.(t('正在向 Cloudflare 注册 MASQUE，完成后可点击「加入服务端出站」'), true)
+    } catch {
+      setError(t('请求失败，请刷新页面后重试'))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
+  async function addMasqueOutbound() {
+    if (!masque.json) return
+    const exists = state.sources.some((src) =>
+      src.nodes.some((n) => n.tag === masque.name || n.type === 'masque-client'),
+    )
+    if (exists) {
+      onNotify?.(t('Cloudflare MASQUE 已在出站列表中'), true)
+      return
+    }
+    setBusyKey('add-masque')
+    setError('')
+    try {
+      const result = await postApi('/api/outbounds', { raw: masque.json, name: masque.name }, state.csrf)
+      if (!result.ok || !result.state) {
+        setError(failureText(result.code, result.params))
+        return
+      }
+      ingest(result.state)
+      onNotify?.(t('已更新出站草稿'), true)
+    } catch {
+      setError(t('请求失败，请刷新页面后重试'))
+    } finally {
+      setBusyKey('')
+    }
   }
 
   async function addManual(event: FormEvent) {
@@ -313,6 +367,94 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
         </Panel>
 
+        <div className="space-y-5 min-w-0">
+          <Panel id="masque-card" className="sg-card p-5 sm:p-6 space-y-3 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0 flex-[1_1_14rem]">
+                <span
+                  className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 border"
+                  style={{
+                    background: 'var(--sg-surface-muted)',
+                    borderColor: 'var(--sg-border)',
+                    color: 'var(--sg-text-secondary)',
+                  }}
+                >
+                  <Cloud size={16} />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base font-bold tracking-tight">Cloudflare MASQUE</h2>
+                    {(masque.status === 'pending' || masque.status === 'error') && (
+                      <span className={`sg-pill ${masque.status === 'error' ? 'is-danger' : ''}`}>
+                        {masque.status === 'error' ? t('注册失败') : t('后台注册中')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                    {t('通过 Cloudflare 注册 MASQUE 节点。')}
+                  </p>
+                  {masque.status === 'ok' && (
+                    <div
+                      className="mt-2 font-mono text-xs break-all"
+                      style={{ color: 'var(--sg-text-secondary)' }}
+                      dir="ltr"
+                    >
+                      {masque.name} · {masque.endpoint}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {masque.status === 'ok' ? (
+                  <>
+                    <SgButton
+                      tone="primary"
+                      size="sm"
+                      disabled={!!busyKey || !masque.json}
+                      icon={busyKey === 'add-masque' ? <Spinner size={13} /> : <Plus size={13} />}
+                      onClick={() => void addMasqueOutbound()}
+                    >
+                      {busyKey === 'add-masque' ? t('添加中…') : t('加入服务端出站')}
+                    </SgButton>
+                    <SgButton
+                      tone="secondary"
+                      size="sm"
+                      disabled={!!busyKey}
+                      icon={busyKey === 'masque-register' ? <Spinner size={13} /> : <RefreshCw size={13} />}
+                      onClick={() => void registerMasque()}
+                    >
+                      {t('重新注册')}
+                    </SgButton>
+                  </>
+                ) : (
+                  <SgButton
+                    tone="primary"
+                    size="sm"
+                    disabled={masque.status === 'pending' || busyKey === 'masque-register'}
+                    icon={masque.status === 'pending' || busyKey === 'masque-register' ? <Spinner size={13} /> : undefined}
+                    onClick={() => void registerMasque()}
+                  >
+                    {masque.status === 'pending' || busyKey === 'masque-register'
+                      ? t('注册中…')
+                      : masque.status === 'error'
+                        ? t('重新注册')
+                        : t('注册 MASQUE')}
+                  </SgButton>
+                )}
+              </div>
+            </div>
+            {masque.status === 'error' && masque.error && (
+              <p className="text-xs leading-relaxed break-all" style={{ color: 'var(--sg-danger)' }}>
+                {masque.error}
+              </p>
+            )}
+            {masque.status === 'pending' && (
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('正在向 Cloudflare 注册 MASQUE，完成后可点击「加入服务端出站」')}
+              </p>
+            )}
+          </Panel>
+
         <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-bold tracking-tight">{t('外部订阅源')}</h2>
@@ -393,6 +535,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
             </SgButton>
           </form>
         </Panel>
+        </div>
       </div>
     </div>
   )

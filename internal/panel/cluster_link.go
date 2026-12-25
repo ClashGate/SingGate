@@ -316,6 +316,11 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 		return err
 	}
 	if len(drop) > 0 {
+		keep := make(map[string]bool, len(next.Members))
+		for _, m := range next.Members {
+			keep[m.Origin] = true
+		}
+		s.pruneInventoryCache(keep)
 		if raw, e := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); e == nil {
 			s.saveClientCopy(raw)
 		}

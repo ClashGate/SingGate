@@ -687,11 +687,21 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 			ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 			defer cancel()
 			pendingMesh = s.meshSync(ctx)
+			go func() {
+				warmCtx, warmCancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer warmCancel()
+				_, _ = s.readAllInventory(warmCtx)
+			}()
 		}
 	case "mesh-sync":
 		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 		defer cancel()
 		pendingMesh = s.meshSync(ctx)
+		go func() {
+			warmCtx, warmCancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer warmCancel()
+			_, _ = s.readAllInventory(warmCtx)
+		}()
 	case "status":
 	case "invite":
 		invite = config.TokenHex(32)

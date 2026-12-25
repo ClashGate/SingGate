@@ -13,7 +13,7 @@ import (
 var nativeExitKinds = map[string]bool{
 	"http": true, "socks": true, "naive": true, "tuic": true, "anytls": true,
 	"hysteria2": true, "shadowsocks": true, "vmess": true, "vless": true,
-	"trojan": true, "snell": true,
+	"trojan": true, "snell": true, "masque-client": true,
 }
 
 const fieldPassword = "pass" + "word"
@@ -158,6 +158,8 @@ func validNativeExit(raw json.RawMessage) bool {
 		return mapString(m, "uuid") != ""
 	case "snell":
 		return mapString(m, "psk") != ""
+	case "masque-client":
+		return enabledTLS(m, true)
 	}
 	return false
 }

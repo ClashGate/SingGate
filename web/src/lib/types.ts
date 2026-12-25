@@ -189,6 +189,8 @@ export interface ClientState {
   inbounds: InboundView[]
   imported_nodes?: ClusterImportedNode[]
   cluster_member_count?: number
+  cluster_inventory?: ClusterMemberView[]
+  masque?: MasqueState
   all_outbounds_json: string
   pending_count: number
   pending_items: PendingItem[]
@@ -230,6 +232,14 @@ export interface SessionResponse {
   version: string
   core_version: string
   default_lang: LangCode
+}
+
+export interface MasqueState {
+  status: 'idle' | 'pending' | 'ok' | 'error'
+  name: string
+  endpoint: string
+  json?: string
+  error?: string
 }
 
 export interface ClusterNodeSummary {

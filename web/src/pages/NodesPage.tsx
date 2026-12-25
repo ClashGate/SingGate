@@ -40,9 +40,11 @@ export function NodesPage({
   onDeleteInbound,
   onRefreshInbounds,
 }: NodesPageProps) {
-  const [clusterMembers, setClusterMembers] = useState<ClusterMemberView[]>([])
+  const cachedInventory = state.cluster_inventory
+  const hasCachedInventory = !!(cachedInventory && cachedInventory.length > 0)
+  const [clusterMembers, setClusterMembers] = useState<ClusterMemberView[]>(() => cachedInventory ?? [])
   const [clusterLoading, setClusterLoading] = useState(false)
-  const [clusterLoaded, setClusterLoaded] = useState(false)
+  const [clusterLoaded, setClusterLoaded] = useState(hasCachedInventory)
   const [clusterBusy, setClusterBusy] = useState('')
 
   const counts = useMemo(() => {
@@ -64,24 +66,37 @@ export function NodesPage({
     [importedNodes],
   )
 
+  useEffect(() => {
+    if (state.cluster_inventory && state.cluster_inventory.length > 0) {
+      setClusterMembers(state.cluster_inventory)
+      setClusterLoaded(true)
+    } else if ((state.cluster_member_count ?? 0) === 0) {
+      setClusterMembers([])
+      setClusterLoaded(true)
+    }
+  }, [state.cluster_inventory, state.cluster_member_count])
+
   const loadClusterNodes = useCallback(async () => {
     setClusterLoading(true)
     try {
       const res = await postApi('/api/cluster', { action: 'all-inventory' }, csrf, 25000)
       if (res.ok && res.cluster) {
         setClusterMembers(res.cluster.members ?? [])
+        void fetchState().then(ingest).catch(() => {})
       }
     } catch {
-      // ignore transient cluster fetch failure on page load
+      // ignore transient cluster fetch failure
     } finally {
       setClusterLoading(false)
       setClusterLoaded(true)
     }
-  }, [csrf])
+  }, [csrf, ingest])
 
   useEffect(() => {
-    void loadClusterNodes()
-  }, [loadClusterNodes])
+    if ((state.cluster_member_count ?? 0) > 0 && !hasCachedInventory) {
+      void loadClusterNodes()
+    }
+  }, [state.cluster_member_count, hasCachedInventory, loadClusterNodes])
 
   async function toggleClusterNode(origin: string, nodeName: string, imported: boolean) {
     const key = `${origin}:${nodeName}`

@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.46',
+    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 sing-box 1.15 masque-client 端点）。',
+    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a sing-box 1.15 masque-client endpoint.',
+  },
+  {
     v: '0.45',
     zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时显示成员节点卡片；修复默认主题下全局分割线变黑问题并统一语义配色、弹窗二次确认与全局 Toast 通知，移除「高级功能」标签、侧边栏版本号及冗余状态圆点；将「Tailscale 组网」移至集群页，统一液态玻璃控件与代码绘制壁纸并优化渲染开销。',
     en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS relays (keeping native same-product meshes) while NodesPage “Add node” adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; fixed Tailwind v4 black divider borders globally in default theme, unified semantic theme tokens, centered confirmation modals, and toast notices, removed the “Advanced” badge, sidebar version footer, and redundant dots; moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.35',
     zh: '内置 MiSans 字体，调亮唱片标志，更换玻璃主题壁纸。设置页重新布局，通知移至顶部居中，修复侧栏和确认框多余的滚动条。',
     en: 'Bundled MiSans, a brighter record logo and new Glass wallpaper. Reorganized Settings, centered notifications at the top and removed unnecessary scrollbars from the sidebar and confirmation dialogs.',
-  },
-  {
-    v: '0.34',
-    zh: '换上旋转唱片标志，重做桌面液态玻璃主题，通知移至右上角。开启 MCP 或重置密钥时，可在弹窗中分别复制地址和密钥。服务端分流按优先级展示规则。',
-    en: 'A spinning record logo, refreshed desktop Glass theme and top-right notifications. Copy the MCP address and key separately when enabling MCP or resetting the key. Server routing rules appear in priority order.',
   },
 ]
 

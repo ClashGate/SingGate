@@ -40,6 +40,8 @@ type ClientState struct {
 	Inbounds            []InboundView          `json:"inbounds"`
 	ImportedNodes       []importedNodeView     `json:"imported_nodes,omitempty"`
 	ClusterMemberCount  int                    `json:"cluster_member_count"`
+	ClusterInventory    []memberView           `json:"cluster_inventory,omitempty"`
+	Masque              MasqueState            `json:"masque"`
 	AllOutboundsJSON    string                 `json:"all_outbounds_json"`
 	Sources             []sourceView           `json:"sources"`
 	PendingCount        int                    `json:"pending_count"`
@@ -265,9 +267,11 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	s.cluster.Unlock()
 	clusterMemberCount := 0
 	var cc config.ClusterCompile
+	var clusterInventory []memberView
 	if peerStoreErr == nil {
 		clusterMemberCount = len(peerStore.Members)
 		cc = peerStore.compileOptions()
+		clusterInventory = s.loadInventoryCache(peerStore.Members)
 	}
 	cc.Imported = st.ImportedNodes
 
@@ -278,6 +282,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		Routing:             st.Routing,
 		Targets:             config.ServerTargetsForCluster(st.Sources, cc),
 		ClusterMemberCount:  clusterMemberCount,
+		ClusterInventory:    clusterInventory,
+		Masque:              s.loadMasqueState(),
 		RoutingDefaults:     config.DefaultServerRouting(st.Settings.Lang),
 		RuleSetPresets:  config.RuleSetPresets(st.Settings),
 		Version:         version.Running,
@@ -571,8 +577,8 @@ func (b inboundInput) settings() config.AddInboundInput {
 // POST /api/inbounds/refresh: refresh cluster-imported nodes from peers and re-evaluate
 // Clash/Mihomo protocol compatibility for all local and imported nodes.
 func (s *Server) handleRefreshInbounds(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	// Refresh cluster-imported nodes outside stateMu (involves peer HTTP I/O).
-	s.refreshImportedNodes(r.Context())
+	// Refresh cluster member node cache and imported nodes outside stateMu (involves peer HTTP I/O).
+	_, _ = s.readAllInventory(r.Context())
 
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
