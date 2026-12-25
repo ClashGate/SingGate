@@ -371,7 +371,6 @@ export const EN_UI: Record<string, string> = {
   'Origin CA 证书仅受 Cloudflare 边缘节点信任，适合 CDN 中转场景；直连客户端请使用端口模式或 Cloudflare DNS 模式。': 'Origin CA certificates are only trusted by Cloudflare edge servers (ideal for CDN); use Port mode or Cloudflare DNS for direct client connections.',
   '准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。': 'Prepare the full certificate chain and private key covering {domain} (wildcards supported).',
   '上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。': 'Upload to /etc/singgate/certs/ as fullchain.pem and privkey.pem (or .crt / .key).',
-  '点击左侧「校验切换信息」校验并启用。到期前替换文件后再次校验即可。': 'Click “Verify & switch” on the left to verify and enable. Replace files and re-verify before expiry.',
   '证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。': 'Valid for ~6 days; checked every 6 hours and renewed automatically via ARI.',
   '{domain} 的 A / AAAA 记录需指向本机公网 IP（删除无关 AAAA 记录）。': 'Point A / AAAA records for {domain} to this server’s public IP (remove stray AAAA records).',
   'Cloudflare 解析请设为灰云（DNS only）。': 'Set Cloudflare DNS to grey cloud (DNS only).',
@@ -379,7 +378,6 @@ export const EN_UI: Record<string, string> = {
   '打开 Cloudflare Dashboard → My Profile →': 'Open Cloudflare Dashboard → My Profile →',
   '点击': 'Click',
   '，授权当前域名所在 Zone 的': 'and grant the current domain’s',
-  '复制生成的 Token（仅显示一次），粘贴到左侧并提交。': 'Copy the generated token (shown only once), paste it on the left, and submit.',
   '无需开放 80 端口；面板与订阅使用非标端口，DNS 记录仍需设为灰云（DNS only）。': 'Port 80 is not needed; the panel and subscriptions use custom ports, while DNS records still need to be set to grey cloud (DNS only).',
   '上次证书签发失败（累计 {n} 次）': 'Last certificate issuance failed ({n} attempts)',
   '新证书已生效，请使用新地址访问面板': 'New certificate is active — open the panel at its new URL',
@@ -606,7 +604,6 @@ export const EN_UI: Record<string, string> = {
   '实施网络攻击、渗透扫描、诈骗、洗钱、传播违法信息及其他违反适用法律法规的活动。': 'Cyberattacks, unauthorized scanning, fraud, money laundering, illegal content distribution, or any other unlawful activity.',
   '对上述禁止用途，本项目不提供任何技术支持。将 SingGate 用于上述用途者自行承担全部法律责任，与本项目及开发者无关。点击「同意并登录」即表示您已阅读并承诺遵守以上条款。': 'No technical support is provided for prohibited uses. Users bear sole legal responsibility for any misuse; the project and developers assume no liability. Clicking “Agree & Sign in” confirms that you have read and agree to these terms.',
   '留空则保留当前地址；仅切换模式不影响现有节点与订阅。': 'Leave blank to keep the current host; switching mode only preserves existing nodes and subscriptions.',
-  '配置指引': 'Setup guide',
   '输入另一台面板的地址与密码，加入集群统一管理。': 'Enter another panel URL and password to add it to this cluster.',
   '请勿修改系统凭证、监听路径或集群首条直连规则；未应用的内容退出后不保留。': 'Do not edit system credentials, listener paths, or the first cluster direct rule; unapplied edits are discarded on exit.',
   '每行粘贴一条分享链接，或粘贴 sing-box JSON（最大 512 KiB）。': 'Paste one share link per line or sing-box JSON (up to 512 KiB).',
@@ -617,6 +614,13 @@ export const EN_UI: Record<string, string> = {
   '订阅地址': 'Subscription URL',
   '直连地址': 'Direct URL',
   'API 密钥：': 'API secret:',
+  'IP 证书指引': 'IP cert guide',
+  '端口模式指引': 'Port guide',
+  'DNS 指引': 'DNS guide',
+  'Origin CA 指引': 'Origin CA guide',
+  '手动证书指引': 'Manual guide',
+  '点击「校验切换信息」校验并启用。到期前替换文件后再次校验即可。': 'Click "Verify & switch" to validate and activate. Replace the files and verify again before expiry.',
+  '复制生成的 Token（仅显示一次），粘贴到表单并提交。': 'Copy the generated token (shown only once), paste it into the form, and submit.',
 }
 
 // Structured backend API codes (`internal/panel/errors.go`) translated cleanly in both zh and en.

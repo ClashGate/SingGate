@@ -88,6 +88,7 @@ export function CertsPage({
   const [taskElapsed, setTaskElapsed] = useState(0)
   const [failDetailOpen, setFailDetailOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [guideMode, setGuideMode] = useState<CertMode>(settings.cert_mode)
   const pollTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -536,29 +537,18 @@ export function CertsPage({
       <div className="grid grid-cols-1 lg:grid-cols-2 items-start gap-5">
         <Panel id="cert-dns-form-card" aria-labelledby="cert-form-heading"
           className="sg-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 scroll-mt-40 outline-none">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
-                {t('切换模式域名')}
-              </h3>
-              <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
-                {changingHost
-                  ? t('原地址：{host}（更换地址后会重建默认节点并更换订阅）', { host: currentTarget })
-                  : t('留空则保留当前地址；仅切换模式不影响现有节点与订阅。')}
-              </p>
-            </div>
-            <SgButton
-              tone="secondary"
-              size="sm"
-              className="shrink-0"
-              icon={<CircleHelp size={13} />}
-              onClick={() => setGuideOpen(true)}
-            >
-              {t('配置指引')}
-            </SgButton>
+          <div className="min-w-0">
+            <h3 id="cert-form-heading" className="text-base font-bold tracking-tight">
+              {t('切换模式域名')}
+            </h3>
+            <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
+              {changingHost
+                ? t('原地址：{host}（更换地址后会重建默认节点并更换订阅）', { host: currentTarget })
+                : t('留空则保留当前地址；仅切换模式不影响现有节点与订阅。')}
+            </p>
           </div>
 
-          <div>
+          <div className="flex items-end gap-2.5">
             <SgSelect
               id="cert-mode-select"
               name="cert_mode"
@@ -566,11 +556,32 @@ export function CertsPage({
               value={selectedMode}
               disabled={busy || taskRunning}
               onValueChange={(value) => setPreferredMode(value as CertMode)}
+              className="min-w-0 flex-1"
               options={MODES.map((mode) => ({
                 value: mode,
                 label: `${modeName(mode)}${mode === settings.cert_mode ? ` · ${t('当前')}` : ''}`,
               }))}
             />
+            <SgButton
+              tone="secondary"
+              size="md"
+              className="shrink-0 whitespace-nowrap"
+              icon={<CircleHelp size={14} />}
+              onClick={() => {
+                setGuideMode(selectedMode)
+                setGuideOpen(true)
+              }}
+            >
+              {selectedMode === 'ip'
+                ? t('IP 证书指引')
+                : selectedMode === 'port'
+                  ? t('端口模式指引')
+                  : selectedMode === 'dns'
+                    ? t('DNS 指引')
+                    : selectedMode === 'cf-origin'
+                      ? t('Origin CA 指引')
+                      : t('手动证书指引')}
+            </SgButton>
           </div>
 
           <div className="space-y-2">
@@ -678,13 +689,13 @@ export function CertsPage({
       <Modal
         open={guideOpen}
         title={
-          selectedMode === 'manual'
+          guideMode === 'manual'
             ? t('如何使用自己的证书')
-            : selectedMode === 'ip'
+            : guideMode === 'ip'
               ? t('IP 证书需要准备什么')
-              : selectedMode === 'port'
+              : guideMode === 'port'
                 ? t('端口模式需要准备什么')
-                : selectedMode === 'cf-origin'
+                : guideMode === 'cf-origin'
                   ? t('如何使用 Cloudflare Origin CA 证书')
                   : t('如何获取 Cloudflare API Token')
         }
@@ -693,17 +704,48 @@ export function CertsPage({
         onClose={() => setGuideOpen(false)}
       >
         <div className="space-y-4">
-          {selectedMode === 'manual' && (
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('证书方式')}>
+            {MODES.map((mode) => {
+              const active = guideMode === mode
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setGuideMode(mode)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--sg-accent-soft)',
+                          borderColor: 'var(--sg-accent-border)',
+                          color: 'var(--sg-accent-text)',
+                        }
+                      : {
+                          background: 'var(--sg-surface-muted)',
+                          borderColor: 'var(--sg-border)',
+                          color: 'var(--sg-text-secondary)',
+                        }
+                  }
+                >
+                  {modeName(mode)}
+                </button>
+              )
+            })}
+          </div>
+
+          {guideMode === 'manual' && (
             <ol className="sg-cert-steps">
               <li>{t('准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。', { domain: manualGuideTarget })}</li>
               <li>{changingHost
                 ? t('将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。')
                 : t('上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。')}</li>
-              {!changingHost && <li>{t('点击左侧「校验切换信息」校验并启用。到期前替换文件后再次校验即可。')}</li>}
+              {!changingHost && <li>{t('点击「校验切换信息」校验并启用。到期前替换文件后再次校验即可。')}</li>}
             </ol>
           )}
 
-          {selectedMode === 'ip' && (
+          {guideMode === 'ip' && (
             <ol className="sg-cert-steps">
               <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: ipGuideTarget })}</li>
               <li>{t('证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。')}</li>
@@ -711,7 +753,7 @@ export function CertsPage({
             </ol>
           )}
 
-          {selectedMode === 'port' && (
+          {guideMode === 'port' && (
             <ol className="sg-cert-steps">
               <li>{t('{domain} 的 A / AAAA 记录需指向本机公网 IP（删除无关 AAAA 记录）。', { domain: domainGuideTarget })}</li>
               <li>{t('Cloudflare 解析请设为灰云（DNS only）。')}</li>
@@ -719,7 +761,7 @@ export function CertsPage({
             </ol>
           )}
 
-          {selectedMode === 'dns' && (
+          {guideMode === 'dns' && (
             <>
               <ol className="sg-cert-steps">
                 <li>
@@ -740,7 +782,7 @@ export function CertsPage({
                   {t('，授权当前域名所在 Zone 的')}{' '}
                   <code className="px-1.5 py-0.5 rounded sg-code font-mono">Zone.DNS Edit</code>。
                 </li>
-                <li>{t('复制生成的 Token（仅显示一次），粘贴到左侧并提交。')}</li>
+                <li>{t('复制生成的 Token（仅显示一次），粘贴到表单并提交。')}</li>
               </ol>
               <div
                 className="rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"
@@ -755,7 +797,7 @@ export function CertsPage({
             </>
           )}
 
-          {selectedMode === 'cf-origin' && (
+          {guideMode === 'cf-origin' && (
             <>
               <ol className="sg-cert-steps">
                 <li>
