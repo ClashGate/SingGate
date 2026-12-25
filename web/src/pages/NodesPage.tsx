@@ -1,10 +1,12 @@
 import { Panel } from '../components/GlassPanel'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Braces, Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import { fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterMemberView, InboundView } from '../lib/types'
+
+const CLIENT_ENDPOINT_TYPES = new Set(['masque', 'ikev2', 'sstp', 'wireguard', 'openvpn'])
 
 interface NodesPageProps {
   state: ClientState
@@ -65,6 +67,42 @@ export function NodesPage({
     () => new Set(importedNodes.map((n) => `${n.origin}\n${n.node_name}`)),
     [importedNodes],
   )
+
+  const allNodesJSON = useMemo(() => {
+    const endpoints: Record<string, unknown>[] = []
+    const outbounds: Record<string, unknown>[] = []
+    const seenTags = new Set<string>()
+    const pushObj = (raw: unknown) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+      const obj = raw as Record<string, unknown>
+      const tag = typeof obj.tag === 'string' ? obj.tag : ''
+      if (tag && seenTags.has(tag)) return
+      if (tag) seenTags.add(tag)
+      if (CLIENT_ENDPOINT_TYPES.has(String(obj.type || ''))) endpoints.push(obj)
+      else outbounds.push(obj)
+    }
+    for (const item of state.inbounds) {
+      if (item.pending_reload || item.pending_delete || !item.outbound_json) continue
+      try {
+        const parsed = JSON.parse(item.outbound_json)
+        if (Array.isArray(parsed)) parsed.forEach(pushObj)
+        else pushObj(parsed)
+      } catch {
+        // skip malformed node json
+      }
+    }
+    for (const member of clusterMembers) {
+      for (const node of member.nodes ?? []) {
+        if (!importedSet.has(`${member.origin}\n${node.name}`) || !node.outbounds) continue
+        for (const obj of node.outbounds) pushObj(obj)
+      }
+    }
+    if (endpoints.length === 0 && outbounds.length === 0) return ''
+    const payload: Record<string, unknown> = {}
+    if (endpoints.length > 0) payload.endpoints = endpoints
+    if (outbounds.length > 0) payload.outbounds = outbounds
+    return JSON.stringify(payload, null, 2)
+  }, [state.inbounds, clusterMembers, importedSet])
 
   useEffect(() => {
     if (state.cluster_inventory && state.cluster_inventory.length > 0) {
@@ -148,6 +186,16 @@ export function NodesPage({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {allNodesJSON && (
+              <SgButton
+                tone="secondary"
+                size="sm"
+                onClick={() => onCopy(allNodesJSON, 'nodes-all-json')}
+                icon={copiedKey === 'nodes-all-json' ? <Check size={14} /> : <Braces size={14} />}
+              >
+                {copiedKey === 'nodes-all-json' ? t('已复制') : t('复制全部 JSON')}
+              </SgButton>
+            )}
             <SgButton
               id="refresh-nodes-btn"
               tone="secondary"
@@ -189,6 +237,8 @@ export function NodesPage({
               const deleting = busyKey === `del-${item.key}`
               const linkKey = `node-link:${item.id}`
               const linkCopied = copiedKey === linkKey
+              const jsonKey = `node-json:${item.id}`
+              const jsonCopied = copiedKey === jsonKey
               const clashOk = item.clash_compatible !== false
               return (
                 <div
@@ -270,6 +320,16 @@ export function NodesPage({
                           icon={linkCopied ? <Check size={14} /> : <Copy size={14} />}
                         >
                           {linkCopied ? t('已复制') : t('复制链接')}
+                        </SgButton>
+                      )}
+                      {item.outbound_json && !item.pending_reload && (
+                        <SgButton
+                          tone="secondary"
+                          size="sm"
+                          onClick={() => onCopy(item.outbound_json, jsonKey)}
+                          icon={jsonCopied ? <Check size={14} /> : <Braces size={14} />}
+                        >
+                          {jsonCopied ? t('已复制') : t('复制 JSON')}
                         </SgButton>
                       )}
                       <SgButton
@@ -412,6 +472,11 @@ export function NodesPage({
                           const itemBusy = clusterBusy === `${member.origin}:${node.name}`
                           const linkKey = `cluster-link:${member.origin}:${node.name}`
                           const linkCopied = copiedKey === linkKey
+                          const jsonKey = `cluster-json:${member.origin}:${node.name}`
+                          const jsonCopied = copiedKey === jsonKey
+                          const nodeJSON = node.outbounds && node.outbounds.length > 0
+                            ? JSON.stringify(node.outbounds.length === 1 ? node.outbounds[0] : node.outbounds, null, 2)
+                            : ''
                           const clashOk = node.clash_compatible !== false
                           return (
                             <div
@@ -448,6 +513,16 @@ export function NodesPage({
                                     icon={linkCopied ? <Check size={13} /> : <Copy size={13} />}
                                   >
                                     {linkCopied ? t('已复制') : t('复制链接')}
+                                  </SgButton>
+                                )}
+                                {nodeJSON && (
+                                  <SgButton
+                                    tone="secondary"
+                                    size="sm"
+                                    onClick={() => onCopy(nodeJSON, jsonKey)}
+                                    icon={jsonCopied ? <Check size={13} /> : <Braces size={13} />}
+                                  >
+                                    {jsonCopied ? t('已复制') : t('复制 JSON')}
                                   </SgButton>
                                 )}
                                 {node.outbounds && node.outbounds.length > 0 && (

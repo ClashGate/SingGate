@@ -6,9 +6,14 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Source 0.46 on test (`v0.46-test.3` published; `main` at `v0.45`) (2026-12-25)
+## 0. Source 0.46 on test (`v0.46-test.4` published; `main` at `v0.45`) (2026-12-25)
 
-Following Decision 60, Decision 63, and Decision 64, **`test`** is at **v0.46** (`v0.46-test.3` Pre-release), while **`main`** remains on stable **`v0.45`** (`7037aa0`, GitHub `Latest`). What ships in **v0.46-test.3** (on top of `v0.46-test.1`..`2`):
+Following Decision 60, Decision 63, and Decision 64, **`test`** is at **v0.46** (`v0.46-test.4` Pre-release), while **`main`** remains on stable **`v0.45`** (`7037aa0`, GitHub `Latest`). What ships in **v0.46-test.4** (on top of `v0.46-test.1`..`3`):
+- **Per-node & batch Copy JSON on NodesPage (`web/src/pages/NodesPage.tsx`, `web/src/lib/i18n.ts`):**
+  - Added **「复制 JSON」** on both applied local inbound rows (via backend-supplied `outbound_json`) and cluster member node rows (`node.outbounds`), covering protocols without share URIs (ShadowTLS, MASQUE, IKEv2, SSTP, OpenVPN).
+  - Added **「复制全部 JSON」** in the Inbound Nodes header, combining all applied local nodes and imported cluster nodes into a single deduplicated JSON payload split cleanly into `outbounds` and `endpoints` (`masque`, `ikev2`, `sstp`, `wireguard`, `openvpn`).
+
+### Previous `v0.46-test.3` highlights (included in `v0.46-test.4`)
 - **Mode-linked HTTPS certificate guide button & in-modal 5-mode tabs (`web/src/pages/CertsPage.tsx`, `web/src/lib/i18n.ts`):**
   - Moved the certificate guide button directly beside the **「证书方式」** `<SgSelect>` (matching the `How to get` side-by-side layout) with a dynamic mode-specific label (`IP 证书指引` / `端口模式指引` / `DNS 指引` / `Origin CA 指引` / `手动证书指引`).
   - Added 5-mode switcher tabs inside the centered guide `<Modal>` (initialized to the currently selected form mode) and removed stale "左侧" wording from guide steps.

@@ -621,6 +621,8 @@ export const EN_UI: Record<string, string> = {
   '手动证书指引': 'Manual guide',
   '点击「校验切换信息」校验并启用。到期前替换文件后再次校验即可。': 'Click "Verify & switch" to validate and activate. Replace the files and verify again before expiry.',
   '复制生成的 Token（仅显示一次），粘贴到表单并提交。': 'Copy the generated token (shown only once), paste it into the form, and submit.',
+  '复制 JSON': 'Copy JSON',
+  '复制全部 JSON': 'Copy all JSON',
 }
 
 // Structured backend API codes (`internal/panel/errors.go`) translated cleanly in both zh and en.
