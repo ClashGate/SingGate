@@ -49,6 +49,7 @@ func upgradeToken(sender, receiver string) string {
 }
 
 type nodeSummary struct {
+	KindLabel       string              `json:"kind_label,omitempty"`
 	Key             string              `json:"key,omitempty"`
 	Incompatible    bool                `json:"incompatible,omitempty"`
 	Name            string              `json:"name"`

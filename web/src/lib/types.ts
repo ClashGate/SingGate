@@ -244,6 +244,7 @@ export interface MasqueState {
 }
 
 export interface ClusterNodeSummary {
+  kind_label?: string
   incompatible?: boolean
   clash_compatible?: boolean
   name: string

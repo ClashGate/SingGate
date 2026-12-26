@@ -204,7 +204,7 @@ export function NodesPage({
                         className={`sg-node-proto is-${itemState}`}
                         title={stateLabel(item)}
                       >
-                        {item.kind_label}
+                        {item.kind_label || item.kind}
                         <span className="sr-only">: {stateLabel(item)}</span>
                       </span>
                       <span
@@ -434,7 +434,7 @@ export function NodesPage({
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-bold text-sm sg-wrap">{node.name}</span>
                                   <span className={`sg-node-proto ${node.status === 'listening' ? 'is-live' : 'is-down'}`}>
-                                    {node.protocol}
+                                    {node.kind_label || node.protocol}
                                   </span>
                                   <span
                                     className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}

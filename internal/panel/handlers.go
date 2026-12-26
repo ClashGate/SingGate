@@ -124,6 +124,26 @@ type InboundView struct {
 	TrafficDisplay    string `json:"traffic_display"`
 }
 
+func protocolLabel(kind config.ProtocolKind) string {
+	if label := config.ProtocolLabels[kind]; label != "" {
+		return label
+	}
+	return string(kind)
+}
+
+// Resolve labels locally for both cached and freshly fetched member nodes.
+func panelInventory(members []memberView) []memberView {
+	for _, member := range members {
+		if member.Nodes != nil {
+			nodes := *member.Nodes
+			for i := range nodes {
+				nodes[i].KindLabel = protocolLabel(nodes[i].Protocol)
+			}
+		}
+	}
+	return members
+}
+
 func (s *Server) buildClientState(csrf string) ClientState {
 	st, err := config.LoadState(s.paths)
 	if err != nil {
@@ -178,16 +198,12 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			}
 		}
 
-		label := config.ProtocolLabels[inb.Kind]
-		if label == "" {
-			label = string(inb.Kind)
-		}
 		inboundViews = append(inboundViews, InboundView{
 			ID:                inb.ID,
 			Key:               "inb:" + inb.ID,
 			Name:              inb.Name,
 			Kind:              string(inb.Kind),
-			KindLabel:         label,
+			KindLabel:         protocolLabel(inb.Kind),
 			Port:              inb.Port,
 			CongestionControl: inb.CongestionControl,
 			Username:          inb.Username,
@@ -224,16 +240,12 @@ func (s *Server) buildClientState(csrf string) ClientState {
 
 	// Nodes deleted in draft stay visible (struck through) until Apply.
 	for _, gone := range config.PendingDeletedInbounds(st) {
-		label := config.ProtocolLabels[gone.Kind]
-		if label == "" {
-			label = string(gone.Kind)
-		}
 		inboundViews = append(inboundViews, InboundView{
 			ID:               gone.ID,
 			Key:              "gone:" + gone.ID,
 			Name:             gone.Name,
 			Kind:             string(gone.Kind),
-			KindLabel:        label,
+			KindLabel:        protocolLabel(gone.Kind),
 			Port:             gone.Port,
 			ClashCompatible:  config.InboundClashCompatible(gone),
 			Listening:        (gone.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (gone.Port > 0 && coreSt.ListeningPorts[gone.Port]),
@@ -276,7 +288,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		Routing:             st.Routing,
 		Targets:             config.ServerTargetsForCluster(st.Sources, cc),
 		ClusterMemberCount:  clusterMemberCount,
-		ClusterInventory:    clusterInventory,
+		ClusterInventory:    panelInventory(clusterInventory),
 		Masque:              s.loadMasqueState(),
 		RoutingDefaults:     config.DefaultServerRouting(st.Settings.Lang),
 		RuleSetPresets:      config.RuleSetPresets(st.Settings),

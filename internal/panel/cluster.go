@@ -760,7 +760,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	case "all-inventory", "import-node", "unimport-node", "remove", "leave", "leave-all":
 		state := s.buildClientState(sess.CSRF)
 		if req.Action == "all-inventory" {
-			state.ClusterInventory = view.Members
+			state.ClusterInventory = panelInventory(view.Members)
 			if params := view.inventoryFailures(); params != nil {
 				resp["code"] = CodeInventoryPartial
 				resp["params"] = params

@@ -8,7 +8,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Source 0.46 on test (2026-12-26)
 
-Development snapshot after `v0.46-test.5` (`4ea5165`). Stable `main` remains at `v0.45`. Check the test push workflow for the next prerelease.
+Development snapshot after `v0.46-test.6` (`799156b`). Stable `main` remains at `v0.45`. This label-only change is source-only by request. Normal automatic test prereleases remain enabled for subsequent pushes.
+
+- Local and cluster node badges share `config.ProtocolLabels`, falling back to the original protocol identifier when no label exists. Both cached and fresh inventories resolve labels on the receiving panel, without requiring a peer update or cache reset.
 
 - Cluster layout uses two independent desktop columns. Tailscale sits below the add/deploy panel on the left. The single-column mobile order is unchanged. The Nodes page omits redundant sing-box badges for local and cluster nodes, retains Clash compatibility badges and recommends AnyTLS in incompatibility messages. The About page keeps the ClashGate link and uses the owner’s new Mihomo description.
 

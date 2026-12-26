@@ -136,7 +136,7 @@ func (s *Server) meshExportNodes() ([]meshNode, error) {
 				n.CC = "bbr"
 			}
 		}
-		row := meshNode{Port: n.Port, Listening: status.ListeningPorts[n.Port], Key: "node:" + local.ID, Name: n.Name, Kind: n.Kind, KindLabel: n.Kind}
+		row := meshNode{Port: n.Port, Listening: status.ListeningPorts[n.Port], Key: "node:" + local.ID, Name: n.Name, Kind: n.Kind, KindLabel: protocolLabel(local.Kind)}
 		if _, ok := commonOutbound(n); ok && local.Obfs == "" {
 			c := &meshNodeClient{Type: n.Kind, Server: n.Server, Port: n.Port, Username: n.Username, Password: n.Password, Protocol: n.Protocol, SNI: n.SNI, UUID: n.UUID, CC: n.CC, UDP: true}
 			switch n.Kind {

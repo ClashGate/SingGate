@@ -251,3 +251,17 @@ func TestOfflineRemovalAndLegacyCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelInventoryProtocolLabels(t *testing.T) {
+	nodes := []nodeSummary{
+		{Protocol: "tuic"}, {Protocol: "anytls"}, {Protocol: "hysteria2"},
+		{Protocol: "naive"}, {Protocol: "future-v1"},
+	}
+	members := panelInventory([]memberView{{}, {Nodes: &nodes}})
+	for i, want := range []string{"TUIC", "AnyTLS", "Hysteria2", "NaiveProxy", "future-v1"} {
+		got := (*members[1].Nodes)[i]
+		if got.KindLabel != want || got.KindLabel != protocolLabel(got.Protocol) {
+			t.Fatalf("protocol %q: got %q, want %q", got.Protocol, got.KindLabel, want)
+		}
+	}
+}
