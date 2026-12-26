@@ -6,7 +6,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. SSH deployment after v0.46
+## 0. Release 0.47 (2026-12-26)
+
+The owner requested both the test prerelease and the stable main release. Desktop and mobile browser checks used simulated deployment responses. No live SSH deployment was performed.
 
 The SSH deployment dialog confirms the target, locks while running and reports installation and pairing separately. The backend uses the same mesh join as Add existing panel. It reads the structured installer result, with a fallback for the stable v0.46 summary. Credentials are available to the initiating session for up to 15 minutes or until another deployment. A failed join can be retried without reinstalling. CI exercises local panel pairing without a live VPS.
 
@@ -437,6 +439,7 @@ These were decided by the owner in the planning conversation. Do not reopen them
 | 66 | **Full functionality, simple interaction (全量简洁，全量不意味着复杂化).** Preserve the full feature set. Keep common tasks direct, group related options and reveal advanced controls when needed. Personal use informs the interface, not a reduced feature scope. Publish a GitHub Pre-release by default after pushing to `test` (supersedes Decision 41 for this branch). Only promote to `main` or publish stable when explicitly requested. |
 | 67 | **One installer (supersedes Decision 31 on entry points).** Use `main/install.sh` for both README commands and cluster deployment. The source script resolves the stable release directly. Release archives pin their own tag, explicit `--version` selects a release and `--binary` skips panel downloads. Remove the old wrapper without a compatibility alias. |
 | 68 | **Certificate recovery.** Keep HTTPS only. Never edit Nginx, run a separate ACME client, or silently switch IP certificates to DNS. Keep the README short and keep deployment feedback quiet unless installation fails. |
+| 69 | Confirm SSH deployment, then add the panel to the local cluster automatically. Show the panel URL and initial admin password to the initiating session. Keep installation and pairing failures distinct. |
 
 Answered by the planning conversation and accepted by the owner:
 
@@ -638,6 +641,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
+| 0.47 | SSH deployment confirmation and credentials, automatic cluster membership, online/offline summaries and MCP updates | test and main |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):

@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.47',
+    zh: 'SSH 部署完成后自动加入集群，弹窗显示面板地址和初始密码。集群状态简化为在线与离线，MCP 新增集群、证书和待生效变更查询。',
+    en: 'SSH deployment now adds the panel to the cluster and shows its URL and initial password. Member counts show online and offline servers. MCP can inspect members, certificates and pending changes.',
+  },
+  {
     v: '0.46',
     zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 sing-box 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
     en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a sing-box 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.38',
     zh: '重绘唱片标志配色（深曜石蓝盘面配品牌钴蓝圆心），优化默认主题视觉层级、顶栏对齐、首页全宽服务器信息条与分段控件；加固代理长连接、防火墙与安装脚本兼容性，支持触屏拖拽排序。',
     en: 'Redesigned the record logo in deep obsidian-indigo and cobalt blue, polished the default theme layout, toolbar alignment, full-width server info strip and segmented controls, and hardened API proxy streams, firewall checks, installer fallbacks and touch drag reordering.',
-  },
-  {
-    v: '0.35',
-    zh: '内置 MiSans 字体，调亮唱片标志，更换玻璃主题壁纸。设置页重新布局，通知移至顶部居中，修复侧栏和确认框多余的滚动条。',
-    en: 'Bundled MiSans, a brighter record logo and new Glass wallpaper. Reorganized Settings, centered notifications at the top and removed unnecessary scrollbars from the sidebar and confirmation dialogs.',
   },
 ]
 
