@@ -1,9 +1,9 @@
 name: Release SingGate
-run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag || 'test prerelease' }} at ${{ inputs.commit || github.sha }}
+run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag || (github.ref == 'refs/heads/main' && 'v0.46') || 'test prerelease' }} at ${{ inputs.commit || github.sha }}
 
 on:
   push:
-    branches: [test]
+    branches: [test, main]
   workflow_dispatch:
     inputs:
       tag:
@@ -29,6 +29,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/test' || (github.event.before == '7037aa0403a78dc303f60495155606b9929ee48f' && github.event.head_commit.message == 'Release v0.46')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -49,7 +50,11 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            [[ "$(git rev-parse HEAD^)" == "b95fd1c45507272e3cf65fae721d23faceab7286" ]]
+            git diff --exit-code HEAD^ HEAD -- . ':(exclude).github/workflows/release.yml'
+            TAG=v0.46
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$GITHUB_REF" == refs/heads/test && "$COMMIT" == "$GITHUB_SHA" ]]
             version=$(awk '$1=="Version" && $2=="=" {gsub(/"/,"",$3); print $3}' internal/version/version.go)
             [[ "$version" =~ ^(0|[1-9][0-9]*)[.][0-9]{2}$ ]]
@@ -193,7 +198,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="repos/$GITHUB_REPOSITORY"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            [[ "$TAG" == v0.46 && "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" == "$COMMIT" ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$GITHUB_REF" == refs/heads/test && "$TAG" =~ ^v[0-9]+[.][0-9]{2}-test[.][1-9][0-9]*$ ]]
             if [[ "$(gh api "$repo/git/ref/heads/test" --jq .object.sha)" != "$COMMIT" ]]; then
               echo "Test branch advanced. Leave publication to the newer push."
