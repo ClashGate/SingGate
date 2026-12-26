@@ -430,16 +430,9 @@ func (s *Server) peerActionMsg(ctx context.Context, action, token string, msg pe
 			c.Unlock()
 			return empty, errPeer
 		}
-		origin := members[idx].Origin
-		next := append(members[:idx:idx], members[idx+1:]...)
-		err := s.savePeersLocked(next)
-		c.purgeSSOLocked(origin)
+		target := members[idx]
 		c.Unlock()
-		if err == nil {
-			s.sessions.RevokePeerSessions(origin)
-			s.pruneImportedNodes(origin)
-		}
-		return empty, err
+		return empty, s.commitMesh(nil, nil, []peerRecord{target}, false)
 	}
 	c.Unlock()
 	return empty, errPeer
@@ -652,15 +645,10 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 		c.Unlock()
 		return errPeer // mesh links must go through commitMesh
 	}
-	next := append(members[:idx:idx], members[idx+1:]...)
-	e = s.savePeersLocked(next)
-	c.purgeSSOLocked(target.Origin)
 	c.Unlock()
-	if e != nil {
-		return errPeer
+	if err := s.commitMesh(nil, nil, []peerRecord{target}, false); err != nil {
+		return err
 	}
-	s.sessions.RevokePeerSessions(target.Origin)
-	s.pruneImportedNodes(target.Origin)
 	if action == "leave" {
 		notify, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -769,7 +757,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	view.PendingMesh = pendingMesh
 	resp := map[string]any{"ok": true, "cluster": view, "invitation": invite}
 	switch req.Action {
-	case "all-inventory", "import-node", "unimport-node":
+	case "all-inventory", "import-node", "unimport-node", "remove", "leave", "leave-all":
 		state := s.buildClientState(sess.CSRF)
 		if req.Action == "all-inventory" {
 			state.ClusterInventory = view.Members

@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	maxSummaries          = 256
-	maxImportedNodes      = 128
-	importRefreshInterval = 5 * time.Minute
+	maxSummaries             = 256
+	maxImportedNodes         = 128
+	inventoryRefreshInterval = 10 * time.Minute
 )
 
 var errDenied = errors.New("peer access denied")
@@ -189,14 +189,23 @@ func (s *Server) readInventory(ctx context.Context, origin string) (clusterView,
 	if curIdx < 0 || current[curIdx].Outgoing != target.Outgoing {
 		return clusterView{}, errPeer
 	}
+	if ctx.Err() != nil {
+		return clusterView{}, ctx.Err()
+	}
 	status := "unreachable"
 	if panelVersion.MatchString(reply.Version) {
 		current[curIdx].Version = reply.Version
-		current[curIdx].Last = time.Now().Unix()
-		if s.savePeersLocked(current) != nil {
-			return clusterView{}, errPeer
-		}
 		status = "online"
+	}
+	if result != "unreachable" {
+		status = "online"
+	}
+	current[curIdx].Offline = status == "unreachable"
+	if !current[curIdx].Offline {
+		current[curIdx].Last = time.Now().Unix()
+	}
+	if s.savePeersLocked(current) != nil {
+		return clusterView{}, errPeer
 	}
 	mv := makeMemberView(current[curIdx], status)
 	mv.Inventory = result
@@ -237,6 +246,11 @@ func (s *Server) loadInventoryCache(members []peerRecord) []memberView {
 		cached, ok := byOrigin[m.Origin]
 		if !ok {
 			continue
+		}
+		if m.Offline {
+			cached.Status = "unreachable"
+		} else {
+			cached.Status = "online"
 		}
 		if m.NodeName != "" {
 			cached.NodeName = m.NodeName
@@ -292,7 +306,6 @@ func (s *Server) upsertInventoryCache(mv memberView) {
 	if !replaced {
 		file.Members = append(file.Members, mv)
 	}
-	file.UpdatedAt = time.Now().Unix()
 	raw, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return
@@ -323,7 +336,6 @@ func (s *Server) pruneInventoryCache(keep map[string]bool) {
 		return
 	}
 	file.Members = kept
-	file.UpdatedAt = time.Now().Unix()
 	out, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return
@@ -342,6 +354,7 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 	}
 	type itemRes struct {
 		origin    string
+		outgoing  string
 		status    string
 		inventory string
 		nodes     *[]nodeSummary
@@ -350,14 +363,21 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 	}
 	results := make([]itemRes, len(members))
 	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
 	for i, m := range members {
 		wg.Add(1)
 		go func(idx int, target peerRecord) {
 			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				return
+			}
 			reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
 			reply, err := s.refreshPeerSnapshot(reqCtx, target, "")
-			res := itemRes{origin: target.Origin, status: "unreachable", inventory: "unreachable"}
+			res := itemRes{origin: target.Origin, outgoing: target.Outgoing, status: "unreachable", inventory: "unreachable"}
 			if errors.Is(err, errDenied) {
 				res.inventory = "denied"
 				res.status = "online"
@@ -399,7 +419,7 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 	now := time.Now().Unix()
 	for i := range current {
 		r, ok := byOrigin[current[i].Origin]
-		if !ok {
+		if !ok || r.outgoing != current[i].Outgoing {
 			continue
 		}
 		offline := r.status != "online"
@@ -423,21 +443,19 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 		}
 	}
 	if dirty {
-		_ = s.savePeersLocked(current)
+		if err := s.savePeersLocked(current); err != nil {
+			return clusterView{}, err
+		}
 	}
 	views := make([]memberView, 0, len(current))
 	for _, m := range current {
 		r, ok := byOrigin[m.Origin]
-		status := "online"
-		if m.Offline {
-			status = "unreachable"
+		if !ok || r.outgoing != m.Outgoing {
+			continue // a new pairing did not participate in this refresh
 		}
-		mv := makeMemberView(m, status)
-		if ok {
-			mv.Status = r.status
-			mv.Inventory = r.inventory
-			mv.Nodes = r.nodes
-		}
+		mv := makeMemberView(m, r.status)
+		mv.Inventory = r.inventory
+		mv.Nodes = r.nodes
 		views = append(views, mv)
 	}
 	s.saveInventoryCache(views)
@@ -493,7 +511,8 @@ func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord, add
 	}
 	reply.Nodes = &list
 	if err := s.reconcileImportedNodes(target, list, add); err != nil {
-		return peerMessage{}, err
+		// A local apply failure does not make the remote panel offline.
+		return peerMessage{Version: reply.Version, NodeName: reply.NodeName}, err
 	}
 	return reply, nil
 }
@@ -612,43 +631,40 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 	return s.saveImports(st, importSnapshot)
 }
 
-func (s *Server) refreshImportedNodes(ctx context.Context) {
-	st, err := config.LoadState(s.paths)
-	if err != nil || len(st.ImportedNodes) == 0 {
-		return
+// Only a full inventory advances the timestamp. A manual refresh postpones
+// the next sweep. Individual lookups and removals cannot mask stale peers.
+func (s *Server) inventoryDelay(now time.Time) time.Duration {
+	s.invCacheMu.Lock()
+	defer s.invCacheMu.Unlock()
+	raw, err := os.ReadFile(s.paths.ClusterInventoryJSON)
+	var stamp struct {
+		UpdatedAt int64 `json:"updated_at"`
 	}
-	origins := make(map[string]bool)
-	for _, node := range st.ImportedNodes {
-		origins[node.Origin] = true
+	if err != nil || json.Unmarshal(raw, &stamp) != nil || stamp.UpdatedAt <= 0 {
+		return 0
 	}
-	s.cluster.Lock()
-	peers, err := s.peersLocked()
-	s.cluster.Unlock()
-	if err != nil {
-		return
+	age := now.Sub(time.Unix(stamp.UpdatedAt, 0))
+	if age < 0 || age >= inventoryRefreshInterval {
+		return 0
 	}
-	for _, target := range peers {
-		if ctx.Err() != nil {
-			return
-		}
-		if origins[target.Origin] {
-			request, cancel := context.WithTimeout(ctx, 12*time.Second)
-			_, _ = s.refreshPeerSnapshot(request, target, "")
-			cancel()
-		}
-	}
+	return inventoryRefreshInterval - age
 }
 
-func (s *Server) startImportedNodeRefresh(ctx context.Context) {
+func (s *Server) startInventoryRefresh(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(importRefreshInterval)
-		defer ticker.Stop()
+		timer := time.NewTimer(30 * time.Second)
+		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				s.refreshImportedNodes(ctx)
+			case <-timer.C:
+				delay := s.inventoryDelay(time.Now())
+				if delay == 0 {
+					_, _ = s.readAllInventory(ctx)
+					delay = inventoryRefreshInterval
+				}
+				timer.Reset(delay)
 			}
 		}
 	}()
@@ -717,7 +733,6 @@ type importChange int
 const (
 	importSnapshot importChange = iota
 	removeImport
-	pruneDisconnected
 )
 
 func (s *Server) saveImports(st config.State, change importChange) error {
@@ -744,9 +759,8 @@ func (s *Server) saveImports(st config.State, change importChange) error {
 	st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargetsForCluster(st.LiveSources, cc))
 	st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	// For managed imports, commit the state only after the core accepts the
-	// server config. A disconnected peer must still leave subscriptions even
-	// when the core is unavailable. Custom configs stay under user control.
-	if st.CustomActive() || change == pruneDisconnected {
+	// server config. Custom configs stay under user control.
+	if st.CustomActive() {
 		err = config.SaveState(s.paths, st)
 	} else {
 		err = s.reloadClusterLocked(st, cc, true)
@@ -756,9 +770,6 @@ func (s *Server) saveImports(st config.State, change importChange) error {
 	}
 	s.saveClientCopy(raw)
 	s.saveClashCopy(st)
-	if !st.CustomActive() && change == pruneDisconnected {
-		return s.reloadClusterLocked(st, cc, false)
-	}
 	return nil
 }
 
@@ -782,33 +793,9 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 		}
 		kept = append(kept, n)
 	}
+	if len(kept) == len(st.ImportedNodes) {
+		return nil
+	}
 	st.ImportedNodes = kept
 	return s.saveImports(st, removeImport)
-}
-
-func (s *Server) pruneImportedNodes(origin string) {
-	if origin == "" {
-		return
-	}
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	s.cluster.Lock()
-	defer s.cluster.Unlock()
-	st, err := config.LoadState(s.paths)
-	if err != nil || len(st.ImportedNodes) == 0 {
-		return
-	}
-	kept := make([]config.ImportedNode, 0, len(st.ImportedNodes))
-	changed := false
-	for _, n := range st.ImportedNodes {
-		if n.Origin == origin {
-			changed = true
-			continue
-		}
-		kept = append(kept, n)
-	}
-	if changed {
-		st.ImportedNodes = kept
-		_ = s.saveImports(st, pruneDisconnected)
-	}
 }

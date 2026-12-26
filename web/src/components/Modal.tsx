@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
@@ -27,6 +27,7 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
   closeRef.current = onClose
   const titleId = useId()
   const liquid = useLiquidTheme()
+  const reduceMotion = useReducedMotion()
 
   useEffect(() => {
     if (!open || liquid) return
@@ -114,7 +115,7 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
       {open && (
         <motion.div
           className="sg-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.14 }}
           onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
         >
           <motion.div
@@ -123,8 +124,8 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 5, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 3, scale: 0.99 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
             className={`sg-modal-panel w-full ${maxWidth} rounded-2xl outline-none flex flex-col`}
           >
             <div className="sg-modal-header flex items-start justify-between gap-3">

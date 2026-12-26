@@ -278,7 +278,9 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if err := config.SaveState(b.paths, currentB); err != nil {
 		t.Fatal(err)
 	}
-	a.refreshImportedNodes(context.Background())
+	if _, err := a.readAllInventory(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	subW = httptest.NewRecorder()
 	a.ServeHTTP(subW, subReq)
 	if !strings.Contains(subW.Body.String(), "fixture-rotated-password") {
@@ -291,14 +293,22 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if err := config.SaveState(b.paths, currentB); err != nil {
 		t.Fatal(err)
 	}
-	a.refreshImportedNodes(context.Background())
+	if _, err := a.readAllInventory(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	renamed, _ := config.LoadState(a.paths)
 	if len(renamed.ImportedNodes) != 1 || renamed.ImportedNodes[0].NodeName != "Renamed" || !strings.HasPrefix(renamed.ImportedNodes[0].Tag, "b.example.org-Hysteria2") {
 		t.Fatal("applied rename broke subscription identity")
 	}
 	currentB.Live[0].Name = "Hysteria2"
 	delete(peers, "b.example.org")
-	a.refreshImportedNodes(context.Background())
+	if _, err := a.readAllInventory(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	panelState := a.buildClientState("test")
+	if len(panelState.ClusterInventory) != 1 || panelState.ClusterInventory[0].Status != "unreachable" || len(panelState.ImportedNodes) != 1 {
+		t.Fatal("offline peer or its local import disappeared from the panel")
+	}
 	stAfterOffline, _ := config.LoadState(a.paths)
 	if len(stAfterOffline.ImportedNodes) != 1 {
 		t.Fatal("offline member caused pruning")

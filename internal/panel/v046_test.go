@@ -173,3 +173,81 @@ func TestInventoryFailureCounts(t *testing.T) {
 		t.Fatal("healthy inventory reported as partial")
 	}
 }
+
+func TestInventoryRefreshWindow(t *testing.T) {
+	s := Server{paths: config.NewPaths(t.TempDir())}
+	if s.inventoryDelay(time.Now()) != 0 {
+		t.Fatal("empty cache must refresh")
+	}
+	m := memberView{Origin: "https://peer.example.org", Inventory: "ok", Status: "online"}
+	s.saveInventoryCache([]memberView{m})
+	now := time.Now()
+	if delay := s.inventoryDelay(now); delay < 9*time.Minute || delay > 10*time.Minute {
+		t.Fatalf("unexpected refresh delay %v", delay)
+	}
+	if s.inventoryDelay(now.Add(10*time.Minute)) != 0 {
+		t.Fatal("expired snapshot suppressed refresh")
+	}
+	peers := []peerRecord{{Origin: m.Origin, Offline: true}}
+	if got := s.loadInventoryCache(peers); len(got) != 1 || got[0].Status != "unreachable" {
+		t.Fatal("cached online flag hid an offline peer")
+	}
+}
+
+func TestOfflineRemovalAndLegacyCleanup(t *testing.T) {
+	s, paths, _, _ := setupTestServer(t)
+	st, err := config.LoadState(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := peerRecord{Origin: "https://a.example.org", Offline: true, Outgoing: config.TokenHex(32), IncomingHash: config.TokenHex(32)}
+	b := peerRecord{Origin: "https://b.example.org", Outgoing: config.TokenHex(32), IncomingHash: config.TokenHex(32)}
+	if err := s.savePeersLocked([]peerRecord{a, b}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"manual", "first", "second", "other"} {
+		origin := a.Origin
+		if name == "other" {
+			origin = b.Origin
+		}
+		st.ImportedNodes = append(st.ImportedNodes, config.ImportedNode{
+			Origin: origin, NodeName: name, Tag: "import-" + name, Protocol: st.Live[0].Kind,
+			Outbounds: config.BuildClientOutbounds(st.Live[0], st.Settings),
+		})
+	}
+	if err := config.SaveState(paths, st); err != nil {
+		t.Fatal(err)
+	}
+	s.saveInventoryCache([]memberView{{Origin: a.Origin, Status: "unreachable"}, {Origin: b.Origin, Status: "online"}})
+	if err := s.unimportMemberNode(a.Origin, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(members, imports int) {
+		t.Helper()
+		view, err := s.clusterStatus()
+		if err != nil || len(view.Members) != members || len(view.Imported) != imports {
+			t.Fatalf("members %d, imports %d, error %v", len(view.Members), len(view.Imported), err)
+		}
+	}
+	check(2, 3)
+	reload := s.ops.ReloadCore
+	s.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errPeer }
+	if err := s.detach(context.Background(), "remove", a.Origin); err == nil {
+		t.Fatal("failed reload reported success")
+	}
+	check(2, 3)
+	s.ops.ReloadCore = reload
+	if err := s.detach(context.Background(), "remove", a.Origin); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 1)
+	if cached := s.loadInventoryCache([]peerRecord{a, b}); len(cached) != 1 || cached[0].Origin != b.Origin {
+		t.Fatal("removed member left in cache")
+	}
+	for _, path := range []string{paths.ConfigJSON, filepath.Join(paths.ClientDir, "singbox.json"), filepath.Join(paths.ClientDir, "clash.yaml")} {
+		raw, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(raw), "import-other") || strings.Contains(string(raw), "import-first") || strings.Contains(string(raw), "import-second") || strings.Contains(string(raw), "import-manual") {
+			t.Fatalf("unexpected imports in %s: %v", path, err)
+		}
+	}
+}

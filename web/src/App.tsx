@@ -867,6 +867,15 @@ export function App() {
   ]
 
   if (booting) {
+    if (theme === 'default') {
+      return (
+        <div role="status" aria-label={t('加载中…')} className="sg-boot">
+          <img src="/brand/singgate.svg?record3" width="38" height="38" alt="" />
+          <span>SingGate</span>
+          <div aria-hidden="true" />
+        </div>
+      )
+    }
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Spinner size={22} />

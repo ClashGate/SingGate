@@ -323,7 +323,7 @@ func (s *Server) ListenAndServe(ctx context.Context, listenAddr string) error {
 	s.StartTrafficPoller(ctx)
 	s.StartUpdateWatcher(ctx)
 	if s.httpsMode {
-		s.startImportedNodeRefresh(ctx)
+		s.startInventoryRefresh(ctx)
 	}
 
 	httpSrv := &http.Server{

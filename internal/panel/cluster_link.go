@@ -254,8 +254,12 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 	if err != nil {
 		return err
 	}
-	if st.CustomActive() && !config.ManagedDefault(s.paths, st, st.DefaultConfig, old.compileOptions()) {
-		return errPeer
+	if st.CustomActive() {
+		before := old.compileOptions()
+		before.Imported = st.ImportedNodes
+		if !config.ManagedDefault(s.paths, st, st.DefaultConfig, before) {
+			return errPeer
+		}
 	}
 	next := peerStore{Inbound: old.Inbound, Members: slices.Clone(old.Members), Removed: map[string]int64{}}
 	now := time.Now().Unix()
@@ -291,7 +295,10 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 			// A concurrent forget already removed this same link.
 			return nil
 		}
-		if i < 0 || next.Members[i].Outgoing != p.Outgoing || p.Instance == "" {
+		// Legacy links have no instance ID. Revalidate both credentials after
+		// reacquiring the locks so a stale request cannot remove a new pairing.
+		if i < 0 || next.Members[i].Outgoing != p.Outgoing || next.Members[i].IncomingHash != p.IncomingHash ||
+			next.Members[i].Instance != p.Instance || (tombstone && p.Instance == "") {
 			return errPeer
 		}
 		next.Members = slices.Delete(next.Members, i, i+1)
@@ -327,7 +334,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 		s.cluster.purgeSSOLocked(p.Origin)
 		s.sessions.RevokePeerSessions(p.Origin)
 		for hash, ticket := range s.meshTickets {
-			if ticket.broker == p.Instance || ticket.instance == p.Instance {
+			if p.Instance != "" && (ticket.broker == p.Instance || ticket.instance == p.Instance) {
 				delete(s.meshTickets, hash)
 			}
 		}
@@ -511,7 +518,7 @@ func (s *Server) leaveMesh(ctx context.Context, sender *peerRecord) (int, error)
 	}
 	var drop []peerRecord
 	for _, p := range peers {
-		if p.Instance != "" {
+		if sender == nil || p.Instance != "" {
 			drop = append(drop, p)
 		}
 	}
@@ -520,16 +527,18 @@ func (s *Server) leaveMesh(ctx context.Context, sender *peerRecord) (int, error)
 			return 0, err
 		}
 	}
-	if sender == nil {
-		for _, p := range peers {
-			if p.Instance == "" {
-				if err = s.detach(ctx, "leave", p.Origin); err != nil {
-					return 0, err
-				}
+	failed := s.notifyMesh(ctx, id, drop, "", skip)
+	for _, p := range drop {
+		if p.Instance == "" {
+			notify, cancel := context.WithTimeout(ctx, 2*time.Second)
+			_, err := s.callPeer(notify, p.Origin, "unlink", p.Outgoing, "")
+			cancel()
+			if err != nil {
+				failed++
 			}
 		}
 	}
-	return s.notifyMesh(ctx, id, drop, "", skip), nil
+	return failed, nil
 }
 
 func (s *Server) updatePeerProbe(origin, outgoing string, offline bool, ver, remoteName string) {

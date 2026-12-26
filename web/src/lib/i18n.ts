@@ -152,7 +152,7 @@ export const EN_UI: Record<string, string> = {
   '部分成员未能自动互联，恢复在线后可点成员的「检查」重试。': 'Some members could not be linked. Use Check on each member once they are online to retry.',
   '操作失败，请检查双方 HTTPS、版本和面板地址。': 'Could not complete this action. Check both panels’ addresses, HTTPS, and versions.',
   '对方面板地址': 'Other panel address',
-  '面板不可达': 'Panel unreachable',
+  '离线': 'Offline',
   '确认远程升级此成员的面板与内核？': 'Start a remote upgrade of this member’s panel and core?',
   '已向成员发送升级指令，稍后可刷新健康状态确认新版本。': 'Upgrade command sent to member; refresh health shortly to confirm the new version.',
   '集群成员': 'Cluster members',

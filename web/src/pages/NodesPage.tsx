@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Braces, Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
-import type { ClientState, InboundView } from '../lib/types'
+import type { ClientState, ClusterMemberView, InboundView } from '../lib/types'
 
 interface NodesPageProps {
   state: ClientState
@@ -35,7 +35,7 @@ export function NodesPage({
   onDeleteInbound,
   onRefreshInbounds,
 }: NodesPageProps) {
-  const clusterMembers = state.cluster_inventory ?? []
+  const inventory = state.cluster_inventory ?? []
   const clusterLoading = busyKey === 'cluster-inventory'
   const memberCount = state.cluster_member_count ?? 0
   const attemptedCount = useRef(0)
@@ -59,25 +59,44 @@ export function NodesPage({
     [importedNodes],
   )
 
+  // Imports live locally. A missing snapshot must never hide the remove action.
+  const clusterMembers: ClusterMemberView[] = [...inventory]
+  for (const { origin } of importedNodes) {
+    if (!clusterMembers.some(member => member.origin === origin)) {
+      clusterMembers.push({ origin, status: 'paired', sharing: false })
+    }
+  }
+
   const nodes = state.all_nodes
   const hasNodes = !!(nodes?.outbounds?.length || nodes?.endpoints?.length)
 
   // A newly paired member can be missing even when older members are cached.
   // Try once per incomplete snapshot. Manual retry remains available on failure.
   useEffect(() => {
-    if (clusterMembers.length >= memberCount) {
+    if (inventory.length >= memberCount) {
       attemptedCount.current = 0
     } else if (!busyKey && attemptedCount.current !== memberCount) {
       attemptedCount.current = memberCount
       onClusterAction({ action: 'all-inventory' }, 'cluster-inventory', '')
     }
-  }, [memberCount, clusterMembers.length, busyKey, onClusterAction])
+  }, [memberCount, inventory.length, busyKey, onClusterAction])
 
   function toggleClusterNode(origin: string, nodeName: string, imported: boolean) {
     onClusterAction(
       { action: imported ? 'unimport-node' : 'import-node', origin, node_name: nodeName },
       `cluster:${origin}:${nodeName}`,
       imported ? t('已移除节点') : t('已添加节点'),
+    )
+  }
+
+  function removeButton(origin: string, name: string) {
+    const removing = busyKey === `cluster:${origin}:${name}`
+    return (
+      <SgButton tone="danger" size="sm" disabled={!!busyKey}
+        icon={removing ? <Spinner size={13} /> : undefined}
+        onClick={() => toggleClusterNode(origin, name, true)}>
+        {removing ? t('移除中…') : t('移除节点')}
+      </SgButton>
     )
   }
 
@@ -327,6 +346,8 @@ export function NodesPage({
                 const healthy = member.status !== 'unreachable' && member.inventory === 'ok'
                 const allNodes = member.nodes ?? []
                 const compatNodes = allNodes.filter((n) => !n.incompatible)
+                const localOnly = importedNodes.filter(n => n.origin === member.origin &&
+                  (!healthy || !compatNodes.some(node => node.name === n.node_name)))
                 const hasHiddenIncompatible = allNodes.length > compatNodes.length
                 return (
                   <div
@@ -369,12 +390,18 @@ export function NodesPage({
                         </span>
                       ) : (
                         <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>
-                          {t('暂无法获取节点')}
+                          {member.status === 'unreachable' ? t('离线') : t('暂无法获取节点')}
                         </span>
                       )}
                     </div>
 
-                    {!healthy ? (
+                    {localOnly.map(node => (
+                      <div key={node.tag} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-sm font-semibold sg-wrap">{node.node_name}</span>
+                        {removeButton(member.origin, node.node_name)}
+                      </div>
+                    ))}
+                    {!healthy && localOnly.length > 0 ? null : !healthy ? (
                       <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
                         {member.inventory === 'denied'
                           ? t('对方未授权读取节点清单')
@@ -448,28 +475,16 @@ export function NodesPage({
                                     {jsonCopied ? t('已复制') : t('复制 JSON')}
                                   </SgButton>
                                 )}
-                                {node.outbounds && node.outbounds.length > 0 && (
-                                  isImported ? (
-                                    <SgButton
-                                      tone="danger"
-                                      size="sm"
-                                      disabled={!!busyKey}
-                                      icon={itemBusy ? <Spinner size={13} /> : undefined}
-                                      onClick={() => void toggleClusterNode(member.origin, node.name, true)}
-                                    >
-                                      {itemBusy ? t('移除中…') : t('移除节点')}
-                                    </SgButton>
-                                  ) : (
-                                    <SgButton
-                                      tone="primary"
-                                      size="sm"
-                                      disabled={!!busyKey}
-                                      icon={itemBusy ? <Spinner size={13} /> : undefined}
-                                      onClick={() => void toggleClusterNode(member.origin, node.name, false)}
-                                    >
-                                      {itemBusy ? t('添加中…') : t('添加节点')}
-                                    </SgButton>
-                                  )
+                                {isImported ? removeButton(member.origin, node.name) : !!node.outbounds?.length && (
+                                  <SgButton
+                                    tone="primary"
+                                    size="sm"
+                                    disabled={!!busyKey}
+                                    icon={itemBusy ? <Spinner size={13} /> : undefined}
+                                    onClick={() => void toggleClusterNode(member.origin, node.name, false)}
+                                  >
+                                    {itemBusy ? t('添加中…') : t('添加节点')}
+                                  </SgButton>
                                 )}
                               </div>
                             </div>

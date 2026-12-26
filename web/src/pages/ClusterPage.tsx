@@ -172,6 +172,19 @@ export function ClusterPage({
     return () => { current = false }
   }, [csrf, onNotify, t])
 
+  // Reuse the panel poll for background status changes without probing peers here.
+  useEffect(() => {
+    const inventory = state.cluster_inventory
+    if (!inventory?.length) return
+    setView(current => current && {
+      ...current,
+      members: current.members.map(member => {
+        const fresh = inventory.find(item => item.origin === member.origin)
+        return fresh ? { ...member, status: fresh.status } : member
+      }),
+    })
+  }, [state.cluster_inventory])
+
   async function run(action: Action, targetOrigin = '', extra?: { node_name?: string }) {
     const target = action === 'add' ? origin.trim() : targetOrigin
     const loginWindow = action === 'open' ? window.open('', '_blank') : null
@@ -201,7 +214,8 @@ export function ClusterPage({
       const cluster = response.cluster
       setView(cluster)
       if (['add', 'remove', 'leave', 'leave-all', 'mesh-sync'].includes(action)) {
-        void fetchState().then(ingest).catch(() => {})
+        if (response.state) ingest(response.state)
+        else void fetchState().then(ingest).catch(() => {})
       }
       if (action === 'add') {
         setOrigin('')
@@ -619,7 +633,7 @@ export function ClusterPage({
                             className="px-2 py-0.5 rounded-md text-[11px] font-semibold border"
                             style={{ background: 'var(--sg-warn-bg)', borderColor: 'var(--sg-warn-border)', color: 'var(--sg-warn)' }}
                           >
-                            {t('面板不可达')}
+                            {t('离线')}
                           </span>
                         )}
                       </div>
