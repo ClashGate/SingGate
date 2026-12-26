@@ -144,7 +144,7 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 	// Use the same published release as the README. Propagate curl failures
 	// even when the shell on the receiving end of the pipe gets empty input.
 	remoteCmd := "bash -o pipefail -c " + shellQuote(
-		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-latest.sh | bash -s -- "+strings.Join(installFlags, " "))
+		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash -s -- "+strings.Join(installFlags, " "))
 	if cfToken != "" {
 		// Pass Cloudflare token via stdin/env instead of remote argv.
 		remoteCmd = "IFS= read -r SG_CF_TOKEN && export SG_CF_TOKEN && " + remoteCmd

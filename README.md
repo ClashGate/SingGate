@@ -33,7 +33,7 @@
 在 Linux VPS 的 Bash 中以 root 身份运行。自动安装最新正式 Release。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-latest.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
 手动安装可从 [最新 Release](https://github.com/ClashGate/SingGate/releases/latest) 下载安装包和校验文件，详见 [INSTALL.md](INSTALL.md)。

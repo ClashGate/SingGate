@@ -2,7 +2,7 @@
 
 ## One-click install
 
-Use the [one-click command in the README](README.md#一键安装) to install the latest stable Release. It resolves the release tag before running the installer. To verify archives manually, follow the steps below.
+Use the [one-click command in the README](README.md#一键安装) to install the latest stable Release. The single `install.sh` entry resolves the latest stable SingGate tag before setup. To select a specific release, append `-s -- --version v0.45` to the final `bash` in the command. An installer extracted from a release archive defaults to that archive’s version. Using `--binary` skips the SingGate release lookup and download. To verify archives manually, follow the steps below.
 
 ## Manual archive verification
 

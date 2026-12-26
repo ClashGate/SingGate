@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # SingGate v0.46 one-click installer
 #
-#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/v0.46/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
 # Installs sing-box (>= 1.14) + SingGate (Go binary with embedded React panel).
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
 SG_VERSION="0.46"
+# Release packaging pins this to the archive tag. Source installs follow stable.
+SG_PACKAGED_TAG=""
+SG_RELEASE_TAG="${SG_RELEASE_TAG:-$SG_PACKAGED_TAG}"
 REPO_OWNER="${REPO_OWNER:-ClashGate}"
 REPO_NAME="${REPO_NAME:-SingGate}"
 REPO_SLUG="${REPO_SLUG:-$REPO_OWNER/$REPO_NAME}"
@@ -181,15 +184,36 @@ parse_args() {
       --staging)   TLS_ENV="staging"; shift ;;
       --production) TLS_ENV="production"; shift ;;
       --acme-server) ACME_SERVER="$2"; shift 2 ;;
+      --version)   SG_RELEASE_TAG="${2:?--version requires a release tag}"; shift 2 ;;
       --binary)    LOCAL_BINARY="$2"; shift 2 ;;
       --singbox-version) SINGBOX_VERSION="$2"; shift 2 ;;
       --lang)      SG_LANG=$(_norm_lang "$2"); shift 2 ;;
       -h|--help)
-        printf 'SingGate v%s installer\n' "$SG_VERSION"
+        printf 'SingGate installer [--version vX.YY[-test.N] | --binary PATH]\n'
         exit 0 ;;
       *) shift ;;
     esac
   done
+}
+
+resolve_singgate_release() {
+  if [[ -n $LOCAL_BINARY ]]; then
+    [[ -f $LOCAL_BINARY ]] || die "$(L "本地二进制不存在：$LOCAL_BINARY" "Local binary not found: $LOCAL_BINARY")"
+    return 0
+  fi
+  local tag="$SG_RELEASE_TAG" latest base="https://github.com/$REPO_SLUG/releases"
+  if [[ -z $tag ]]; then
+    latest=$(curl -fsSL --proto '=https' --retry 2 --connect-timeout 15 --max-time 45 \
+      -o /dev/null -w '%{url_effective}' "$base/latest") ||
+      die "$(L '无法获取 SingGate 最新正式版' 'Failed to resolve the latest stable SingGate release')"
+    tag="${latest##*/}"
+    if [[ $latest != "$base/tag/$tag" || ! $tag =~ ^v[0-9]+[.][0-9]+([.][0-9]+)?$ ]]; then
+      die "$(L '无法确认 SingGate 正式版标签' 'Unexpected SingGate stable release URL')"
+    fi
+  elif [[ ! $tag =~ ^v?[0-9]+[.][0-9]+([.][0-9]+)?(-test([.][1-9][0-9]*)?)?$ ]]; then
+    die "$(L '无效的 SingGate 版本号' 'Invalid SingGate release tag')"
+  fi
+  SG_VERSION="${tag#v}"
 }
 
 # ------------------------------------------------------------------ environment checks
@@ -437,8 +461,7 @@ install_binaries() {
     install -m 755 "$LOCAL_BINARY" "$SELF_BIN"
   else
     tmp=$(mktemp -d /tmp/sg-bin.XXXXXX)
-    local dl_tag="${SG_RELEASE_TAG:-v${SG_VERSION}}"
-    url="https://github.com/${REPO_SLUG}/releases/download/${dl_tag}/singgate-linux-${arch}.tar.gz"
+    url="https://github.com/${REPO_SLUG}/releases/download/v${SG_VERSION}/singgate-linux-${arch}.tar.gz"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "$url" | tar -xz -C "$tmp" \
       || { rm -rf "$tmp"; die "$(L "下载 SingGate 失败：$url" "Failed to download SingGate: $url")"; }
     local sg_found
@@ -451,7 +474,7 @@ install_binaries() {
     rm -rf "$tmp"
   fi
   ln -sfn "$SELF_BIN" "$SELF_LINK"
-  if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+  if [[ -n $LOCAL_BINARY && -f ${BASH_SOURCE[0]:-} ]]; then
     install -m 755 "${BASH_SOURCE[0]}" "$ROOT_DIR/install.sh" 2>/dev/null || true
   fi
   info "singgate v${SG_VERSION} -> $SELF_BIN"
@@ -567,9 +590,16 @@ main() {
   parse_args "$@"
   pick_language
   check_os
+  # Resolve before a reinstall can remove a working configuration.
+  local deps_ready=0
+  if [[ -z $LOCAL_BINARY && -z $SG_RELEASE_TAG ]] && ! command -v curl >/dev/null 2>&1; then
+    install_deps
+    deps_ready=1
+  fi
+  resolve_singgate_release
   interactive_setup
   check_existing
-  install_deps
+  ((deps_ready)) || install_deps
   detect_ip
   preflight_checks
   install_binaries

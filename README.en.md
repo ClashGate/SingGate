@@ -33,7 +33,7 @@
 Run as root in Bash on your Linux VPS. Installs the latest stable Release.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install-latest.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 ```
 
 For manual installation, download the archive and checksums from the [latest Release](https://github.com/ClashGate/SingGate/releases/latest) and follow [INSTALL.md](INSTALL.md).

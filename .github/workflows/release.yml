@@ -124,7 +124,7 @@ jobs:
                   (ltrimstr("v") | split("-")[0] | split(".") | map(tonumber)),
                   (if contains("-") then (split("-")[1] | split(".") | [0, (if .[0] == "alpha" then 1 elif .[0] == "beta" then 2 else 3 end), (.[1] | tonumber)]) else [1, 0, 0] end)
                 ]) | last')
-          sed -i "s/^SG_VERSION=.*/SG_VERSION=\"${TAG#v}\"/;s/^SINGBOX_VERSION=.*/SINGBOX_VERSION=\"${core#v}\"/" install.sh
+          sed -i "s/^SG_VERSION=.*/SG_VERSION=\"${TAG#v}\"/;s/^SG_PACKAGED_TAG=.*/SG_PACKAGED_TAG=\"$TAG\"/;s/^SINGBOX_VERSION=.*/SINGBOX_VERSION=\"${core#v}\"/" install.sh
 
       - name: Package both architectures and generate checksums
         shell: bash
