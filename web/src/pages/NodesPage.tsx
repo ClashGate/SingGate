@@ -1,21 +1,16 @@
 import { Panel } from '../components/GlassPanel'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Braces, Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
-import { fetchState, postApi } from '../lib/api'
-import type { ClientState, ClusterMemberView, InboundView } from '../lib/types'
-
-const CLIENT_ENDPOINT_TYPES = new Set(['masque', 'ikev2', 'sstp', 'wireguard', 'openvpn'])
+import type { ClientState, InboundView } from '../lib/types'
 
 interface NodesPageProps {
   state: ClientState
-  csrf: string
   busyKey: string
   copiedKey: string
   t: (k: string, params?: Record<string, string | number>) => string
-  ingest: (next: ClientState) => void
-  onNotify: (message: string, ok: boolean) => void
+  onClusterAction: (body: Record<string, unknown>, key: string, success: string) => void
   onCopy: (text: string, key: string) => void
   onOpenAddModal: () => void
   onOpenEditModal: (item: InboundView) => void
@@ -30,24 +25,20 @@ function nodeState(item: InboundView): 'live' | 'pending' | 'down' {
 
 export function NodesPage({
   state,
-  csrf,
   busyKey,
   copiedKey,
   t,
-  ingest,
-  onNotify,
+  onClusterAction,
   onCopy,
   onOpenAddModal,
   onOpenEditModal,
   onDeleteInbound,
   onRefreshInbounds,
 }: NodesPageProps) {
-  const cachedInventory = state.cluster_inventory
-  const hasCachedInventory = !!(cachedInventory && cachedInventory.length > 0)
-  const [clusterMembers, setClusterMembers] = useState<ClusterMemberView[]>(() => cachedInventory ?? [])
-  const [clusterLoading, setClusterLoading] = useState(false)
-  const [clusterLoaded, setClusterLoaded] = useState(hasCachedInventory)
-  const [clusterBusy, setClusterBusy] = useState('')
+  const clusterMembers = state.cluster_inventory ?? []
+  const clusterLoading = busyKey === 'cluster-inventory'
+  const memberCount = state.cluster_member_count ?? 0
+  const attemptedCount = useRef(0)
 
   const counts = useMemo(() => {
     const values = { live: 0, pending: 0, down: 0 }
@@ -68,95 +59,26 @@ export function NodesPage({
     [importedNodes],
   )
 
-  const allNodesJSON = useMemo(() => {
-    const endpoints: Record<string, unknown>[] = []
-    const outbounds: Record<string, unknown>[] = []
-    const seenTags = new Set<string>()
-    const pushObj = (raw: unknown) => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
-      const obj = raw as Record<string, unknown>
-      const tag = typeof obj.tag === 'string' ? obj.tag : ''
-      if (tag && seenTags.has(tag)) return
-      if (tag) seenTags.add(tag)
-      if (CLIENT_ENDPOINT_TYPES.has(String(obj.type || ''))) endpoints.push(obj)
-      else outbounds.push(obj)
-    }
-    for (const item of state.inbounds) {
-      if (item.pending_reload || item.pending_delete || !item.outbound_json) continue
-      try {
-        const parsed = JSON.parse(item.outbound_json)
-        if (Array.isArray(parsed)) parsed.forEach(pushObj)
-        else pushObj(parsed)
-      } catch {
-        // skip malformed node json
-      }
-    }
-    for (const member of clusterMembers) {
-      for (const node of member.nodes ?? []) {
-        if (!importedSet.has(`${member.origin}\n${node.name}`) || !node.outbounds) continue
-        for (const obj of node.outbounds) pushObj(obj)
-      }
-    }
-    if (endpoints.length === 0 && outbounds.length === 0) return ''
-    const payload: Record<string, unknown> = {}
-    if (endpoints.length > 0) payload.endpoints = endpoints
-    if (outbounds.length > 0) payload.outbounds = outbounds
-    return JSON.stringify(payload, null, 2)
-  }, [state.inbounds, clusterMembers, importedSet])
+  const nodes = state.all_nodes
+  const hasNodes = !!(nodes?.outbounds?.length || nodes?.endpoints?.length)
 
+  // A newly paired member can be missing even when older members are cached.
+  // Try once per incomplete snapshot. Manual retry remains available on failure.
   useEffect(() => {
-    if (state.cluster_inventory && state.cluster_inventory.length > 0) {
-      setClusterMembers(state.cluster_inventory)
-      setClusterLoaded(true)
-    } else if ((state.cluster_member_count ?? 0) === 0) {
-      setClusterMembers([])
-      setClusterLoaded(true)
+    if (clusterMembers.length >= memberCount) {
+      attemptedCount.current = 0
+    } else if (!busyKey && attemptedCount.current !== memberCount) {
+      attemptedCount.current = memberCount
+      onClusterAction({ action: 'all-inventory' }, 'cluster-inventory', '')
     }
-  }, [state.cluster_inventory, state.cluster_member_count])
+  }, [memberCount, clusterMembers.length, busyKey, onClusterAction])
 
-  const loadClusterNodes = useCallback(async () => {
-    setClusterLoading(true)
-    try {
-      const res = await postApi('/api/cluster', { action: 'all-inventory' }, csrf, 25000)
-      if (res.ok && res.cluster) {
-        setClusterMembers(res.cluster.members ?? [])
-        void fetchState().then(ingest).catch(() => {})
-      }
-    } catch {
-      // ignore transient cluster fetch failure
-    } finally {
-      setClusterLoading(false)
-      setClusterLoaded(true)
-    }
-  }, [csrf, ingest])
-
-  useEffect(() => {
-    if ((state.cluster_member_count ?? 0) > 0 && !hasCachedInventory) {
-      void loadClusterNodes()
-    }
-  }, [state.cluster_member_count, hasCachedInventory, loadClusterNodes])
-
-  async function toggleClusterNode(origin: string, nodeName: string, imported: boolean) {
-    const key = `${origin}:${nodeName}`
-    setClusterBusy(key)
-    try {
-      const res = await postApi(
-        '/api/cluster',
-        { action: imported ? 'unimport-node' : 'import-node', origin, node_name: nodeName },
-        csrf,
-        25000,
-      )
-      if (res.ok) {
-        onNotify(imported ? t('已移除节点') : t('已添加节点'), true)
-        void fetchState().then(ingest).catch(() => {})
-      } else {
-        onNotify(t('操作失败'), false)
-      }
-    } catch {
-      onNotify(t('操作失败'), false)
-    } finally {
-      setClusterBusy('')
-    }
+  function toggleClusterNode(origin: string, nodeName: string, imported: boolean) {
+    onClusterAction(
+      { action: imported ? 'unimport-node' : 'import-node', origin, node_name: nodeName },
+      `cluster:${origin}:${nodeName}`,
+      imported ? t('已移除节点') : t('已添加节点'),
+    )
   }
 
   return (
@@ -186,11 +108,12 @@ export function NodesPage({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {allNodesJSON && (
+            {hasNodes && (
               <SgButton
                 tone="secondary"
                 size="sm"
-                onClick={() => onCopy(allNodesJSON, 'nodes-all-json')}
+                disabled={!!busyKey}
+                onClick={() => onCopy(JSON.stringify(nodes, null, 2), 'nodes-all-json')}
                 icon={copiedKey === 'nodes-all-json' ? <Check size={14} /> : <Braces size={14} />}
               >
                 {copiedKey === 'nodes-all-json' ? t('已复制') : t('复制全部 JSON')}
@@ -374,15 +297,15 @@ export function NodesPage({
             <SgButton
               tone="secondary"
               size="sm"
-              disabled={clusterLoading}
+              disabled={!!busyKey}
               icon={clusterLoading ? <Spinner size={13} /> : <RefreshCw size={13} />}
-              onClick={() => void loadClusterNodes()}
+              onClick={() => onClusterAction({ action: 'all-inventory' }, 'cluster-inventory', t('操作成功'))}
             >
               {clusterLoading ? t('刷新中…') : t('刷新')}
             </SgButton>
           </div>
 
-          {clusterLoading && !clusterLoaded ? (
+          {clusterLoading && !clusterMembers.length ? (
             <div className="py-6 text-center text-sm inline-flex items-center justify-center gap-2 w-full" style={{ color: 'var(--sg-text-muted)' }}>
               <Spinner size={14} />
               <span>{t('正在获取集群成员节点…')}</span>
@@ -469,7 +392,7 @@ export function NodesPage({
                       <div className="divide-y divide-[var(--sg-border)]">
                         {compatNodes.map((node) => {
                           const isImported = importedSet.has(`${member.origin}\n${node.name}`)
-                          const itemBusy = clusterBusy === `${member.origin}:${node.name}`
+                          const itemBusy = busyKey === `cluster:${member.origin}:${node.name}`
                           const linkKey = `cluster-link:${member.origin}:${node.name}`
                           const linkCopied = copiedKey === linkKey
                           const jsonKey = `cluster-json:${member.origin}:${node.name}`
@@ -530,7 +453,7 @@ export function NodesPage({
                                     <SgButton
                                       tone="danger"
                                       size="sm"
-                                      disabled={itemBusy}
+                                      disabled={!!busyKey}
                                       icon={itemBusy ? <Spinner size={13} /> : undefined}
                                       onClick={() => void toggleClusterNode(member.origin, node.name, true)}
                                     >
@@ -540,7 +463,7 @@ export function NodesPage({
                                     <SgButton
                                       tone="primary"
                                       size="sm"
-                                      disabled={itemBusy}
+                                      disabled={!!busyKey}
                                       icon={itemBusy ? <Spinner size={13} /> : undefined}
                                       onClick={() => void toggleClusterNode(member.origin, node.name, false)}
                                     >

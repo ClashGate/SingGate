@@ -727,10 +727,14 @@ func CompileClientSingboxConfig(settings Settings, liveInbounds []Inbound) ([]by
 	return CompileRoutedClient(settings, liveInbounds, ClientRouting{})
 }
 
-// CompileRoutedClient always emits the fixed ACL4SSR client template. The
-// policy argument and persisted ClientRouting fields are retained only for
-// state-file and wire compatibility; legacy custom values are ignored.
-func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRouting, imported ...ImportedNode) ([]byte, error) {
+// ClientNodes is the node-only portion of a subscription, without policy groups.
+type ClientNodes struct {
+	Outbounds []map[string]any `json:"outbounds,omitempty"`
+	Endpoints []map[string]any `json:"endpoints,omitempty"`
+}
+
+// BuildClientNodes keeps exports and subscriptions on the same tag and detour rules.
+func BuildClientNodes(settings Settings, liveInbounds []Inbound, imported []ImportedNode) (ClientNodes, []string) {
 	nodeTags := make([]string, 0, len(liveInbounds)+len(imported))
 	nodeOutbounds := make([]map[string]any, 0, len(liveInbounds)+len(imported))
 	usedTags := map[string]bool{
@@ -825,6 +829,22 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		nodeOutbounds = append(nodeOutbounds, cloned...)
 	}
 
+	var nodes ClientNodes
+	for _, o := range nodeOutbounds {
+		if typ, _ := o["type"].(string); IsClientEndpointType(typ) {
+			nodes.Endpoints = append(nodes.Endpoints, o)
+		} else {
+			nodes.Outbounds = append(nodes.Outbounds, o)
+		}
+	}
+	return nodes, nodeTags
+}
+
+// CompileRoutedClient always emits the fixed ACL4SSR client template. The
+// policy argument and persisted ClientRouting fields are retained only for
+// state-file and wire compatibility; legacy custom values are ignored.
+func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRouting, imported ...ImportedNode) ([]byte, error) {
+	nodes, nodeTags := BuildClientNodes(settings, liveInbounds, imported)
 	autoNodes := nodeTags
 	if len(autoNodes) == 0 {
 		autoNodes = []string{clientOutboundDirect}
@@ -850,14 +870,7 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		clientSelector(clientGroupClean, []string{clientOutboundReject, clientOutboundDirect}, nil),
 		clientSelector(clientGroupFinal, []string{clientGroupProxy, clientGroupDirect, clientGroupAuto}, nodeTags),
 	}
-	var clientEndpoints []map[string]any
-	for _, o := range nodeOutbounds {
-		if typ, _ := o["type"].(string); IsClientEndpointType(typ) {
-			clientEndpoints = append(clientEndpoints, o)
-		} else {
-			outbounds = append(outbounds, o)
-		}
-	}
+	outbounds = append(outbounds, nodes.Outbounds...)
 	outbounds = append(outbounds,
 		map[string]any{"type": "block", "tag": clientOutboundReject},
 		map[string]any{"type": "direct", "tag": clientOutboundDirect},
@@ -1003,8 +1016,8 @@ func CompileRoutedClient(settings Settings, liveInbounds []Inbound, _ ClientRout
 		"outbounds": outbounds,
 		"route":     route,
 	}
-	if len(clientEndpoints) > 0 {
-		cfg["endpoints"] = clientEndpoints
+	if len(nodes.Endpoints) > 0 {
+		cfg["endpoints"] = nodes.Endpoints
 	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

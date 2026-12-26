@@ -134,7 +134,8 @@ export const EN_UI: Record<string, string> = {
   '已复制 MCP 地址': 'MCP address copied',
   '已复制 MCP 密钥': 'MCP key copied',
   '运行状态面板': 'Runtime dashboard',
-  '打开 sing-box-dashboard': 'Open sing-box-dashboard',
+  '已配置': 'Configured',
+  '未配置': 'Not configured',
   'sing-box 控制面板': 'sing-box dashboard',
   '复制地址': 'Copy address',
   '复制密钥': 'Copy secret',
@@ -240,8 +241,9 @@ export const EN_UI: Record<string, string> = {
   '已运行 {d} 天 {h} 小时': 'Up {d}d {h}h',
   '已运行 {h} 小时 {m} 分钟': 'Up {h}h {m}m',
   '已运行 {m} 分钟': 'Up {m} min',
+  '本地订阅备份未更新（{files}）。请检查磁盘空间和目录权限，再到节点页刷新节点。': 'Local subscription backups could not be updated ({files}). Check disk space and directory permissions, then refresh nodes on the Nodes page.',
   '流量': 'Traffic',
-  '最近 15 秒的平均速度': 'Average speed over the last 15 seconds',
+  '最近 {n} 秒的平均速度': 'Average speed over the last {n} seconds',
   '版本': 'Versions',
   '内核': 'Core',
   '面板': 'Panel',
@@ -668,6 +670,10 @@ export const API_MESSAGES: Record<string, { zh: string; en: string }> = {
   inbound_reset: {
     zh: '已重置节点「{name}」凭证，请点顶部「应用配置」生效',
     en: 'Credentials reset for “{name}”. Click “Apply config” at the top to activate.',
+  },
+  inventory_partial: {
+    zh: '集群中有 {failed}/{total} 台成员未能刷新节点，请查看成员状态。',
+    en: 'Node refresh failed for {failed} of {total} cluster members. Check their status.',
   },
   inbounds_refreshed: {
     zh: '已刷新集群节点并重新检测协议兼容性',

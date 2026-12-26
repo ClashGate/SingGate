@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -193,5 +194,35 @@ func TestMCPApplyRejectsCustomMode(t *testing.T) {
 	}
 	if _, err := srv.callMCPTool("apply_config", nil); err == nil {
 		t.Fatal("MCP applied a managed draft over custom configuration")
+	}
+}
+
+func TestImportReloadFailurePreservesStateAndClientCopy(t *testing.T) {
+	srv, paths, _, _ := setupTestServer(t)
+	st, err := config.LoadState(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.ImportedNodes = []config.ImportedNode{{
+		Origin: "https://peer.example.org", NodeName: "remote", Tag: "peer-remote",
+		Protocol: config.ProtoHysteria2, Outbounds: config.BuildClientOutbounds(st.Live[0], st.Settings),
+	}}
+	if err := config.AtomicWrite(paths.ConfigJSON, []byte("previous"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	srv.saveClientCopy([]byte("previous client"))
+	reloadErr := errors.New("simulated reload failure")
+	srv.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", reloadErr }
+	if err := srv.saveImports(st, importSnapshot); !errors.Is(err, reloadErr) {
+		t.Fatalf("expected reload failure, got %v", err)
+	}
+	after, err := config.LoadState(paths)
+	if err != nil || len(after.ImportedNodes) != 0 {
+		t.Fatalf("failed import persisted: %v", err)
+	}
+	for path, want := range map[string]string{paths.ConfigJSON: "previous", filepath.Join(paths.ClientDir, "singbox.json"): "previous client"} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("failed import changed %s: %v", path, err)
+		}
 	}
 }

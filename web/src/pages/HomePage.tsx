@@ -1,6 +1,6 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Eye, EyeOff, Server } from 'lucide-react'
+import { Check, Eye, EyeOff, Gauge, Link2, Server } from 'lucide-react'
 import { SgButton, SgLinkButton, SgTabs } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState } from '../lib/types'
@@ -123,6 +123,7 @@ export function HomePage({
         >
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
+              <span className="sg-home-icon sg-rail-icon is-blue" aria-hidden="true"><Link2 size={15} /></span>
               <h2 className="text-base font-bold">{t('订阅链接')}</h2>
             </div>
             <SgTabs
@@ -232,12 +233,13 @@ export function HomePage({
         >
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
+              <span className="sg-home-icon sg-rail-icon is-blue" aria-hidden="true"><Gauge size={15} /></span>
               <h2 className="text-base font-bold">{t('sing-box 控制面板')}</h2>
               <span
                 className={`sg-pill ${state.zb_url ? 'is-live' : 'is-warn'}`}
                 title={t('运行状态面板')}
               >
-                {state.zb_url ? t('运行中') : t('未运行')}
+                {state.zb_url ? t('已配置') : t('未配置')}
               </span>
             </div>
             <div className="sg-btn-row">
@@ -249,7 +251,7 @@ export function HomePage({
                   tone="primary"
                   size="sm"
                 >
-                  {t('打开 sing-box-dashboard')}
+                  {t('打开面板')}
                 </SgLinkButton>
               )}
               {state.zb_url && (

@@ -1,7 +1,7 @@
 import { copyText } from './lib/clipboard'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Network,
   Route,
@@ -202,15 +202,16 @@ function LanguageMenu({
 }
 
 export function App() {
+  const reduceMotion = useReducedMotion()
   const [booting, setBooting] = useState(true)
   const [authed, setAuthed] = useState(false)
-  const [metaVersion, setMetaVersion] = useState('0.45')
+  const [metaVersion, setMetaVersion] = useState('0.46')
   const [metaCoreVer, setMetaCoreVer] = useState('')
   const [state, setState] = useState<ClientState | null>(null)
   const [activeTab, setActiveTab] = useState<TabKey>(() => tabFromPath(window.location.pathname))
   const [lang, setLang] = useState<LangCode>(() => loadSavedLang('zh'))
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme())
-  const [busyKey, setBusyKey] = useState('')
+  const [busyKey, renderBusyKey] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
   // A detached panel upgrade is being tracked; the page reloads when it lands.
   const [upgrading, setUpgrading] = useState(false)
@@ -258,10 +259,13 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null)
 
   // Speed calculation between 15s state polls
-  const [trafficRate, setTrafficRate] = useState<{ up: string; down: string } | null>(null)
+  const [trafficRate, setTrafficRate] = useState<{ up: string; down: string; seconds: number } | null>(null)
   const trafficSampleRef = useRef<{ up: number; down: number; at: number } | null>(null)
   const busyKeyRef = useRef('')
-  busyKeyRef.current = busyKey
+  const setBusyKey = useCallback((key: string) => {
+    busyKeyRef.current = key
+    renderBusyKey(key)
+  }, [])
 
   const t = useCallback(
     (zhKey: string, params?: Record<string, string | number>) => translate(lang, zhKey, params),
@@ -331,6 +335,7 @@ export function App() {
           setTrafficRate(null)
         } else {
           setTrafficRate({
+            seconds: Math.round(dt),
             up: fmtBytes((up - prev.up) / dt),
             down: fmtBytes((down - prev.down) / dt),
           })
@@ -339,6 +344,19 @@ export function App() {
     }
   }, [])
 
+  // Never carry a revealed QR, edit form or confirmation into a new session.
+  useEffect(() => {
+    if (authed) return
+    trafficSampleRef.current = null
+    setTrafficRate(null)
+    setAddModalOpen(false)
+    setPwModalOpen(false)
+    setEditNode(null)
+    setCopiedKey('')
+    setQrModal({ open: false, title: '', caption: '', value: '' })
+    setConfirm(prev => ({ ...prev, open: false, onConfirm: null, message: '' }))
+  }, [authed])
+
   // Initial session bootstrap
   useEffect(() => {
     let alive = true
@@ -346,7 +364,7 @@ export function App() {
       try {
         const sess = await fetchSession()
         if (!alive) return
-        setMetaVersion(sess.version || '0.45')
+        setMetaVersion(sess.version || '0.46')
         setMetaCoreVer(sess.core_version || '')
         const chosenLang = loadSavedLang(sess.default_lang || 'zh')
         setLang(chosenLang)
@@ -485,7 +503,7 @@ export function App() {
   }, [showToast, t])
 
   const runMutation = useCallback(
-    async (url: string, body: Record<string, unknown>, key: string): Promise<boolean> => {
+    async (url: string, body: Record<string, unknown>, key: string, success?: string): Promise<boolean> => {
       if (busyKeyRef.current) {
         showToast(t('上一个操作还在进行，请稍候'), false)
         return false
@@ -495,7 +513,8 @@ export function App() {
         const res = await postApi(url, body, state?.csrf)
         if (res.state) ingestState(res.state)
         const msg = res.code ? tCode(res.code, res.params) : res.ok ? t('操作成功') : t('操作失败')
-        showToast(msg, res.ok, res.detail || '')
+        const complete = res.ok && res.code !== 'inventory_partial'
+        showToast(complete ? success ?? msg : msg, complete, res.detail || '')
         return res.ok
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -516,6 +535,10 @@ export function App() {
     },
     [ingestState, showToast, state?.csrf, t, tCode]
   )
+
+  const runClusterAction = useCallback((body: Record<string, unknown>, key: string, success: string) => {
+    void runMutation('/api/cluster', body, key, success)
+  }, [runMutation])
 
   const handleUnauthorized = useCallback(() => {
     setAuthed(false)
@@ -1029,6 +1052,10 @@ export function App() {
                 onClick={() => selectTab(item.tab)}
                 className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
               >
+                {theme === 'default' && active && (
+                  <motion.span layoutId="nav-indicator" className="sg-nav-indicator" aria-hidden="true"
+                    transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }} />
+                )}
                 {glass && active && (
                   <motion.span layoutId="current-section" className="sg-nav-lens" data-glass-host=""
                     transition={{ type: 'spring', stiffness: 400, damping: 31 }} aria-hidden="true">
@@ -1125,6 +1152,15 @@ export function App() {
             })}
           </nav>
 
+          {!!state.backup_failures?.length && (
+            <div role="alert" className="rounded-xl border px-4 py-3 text-sm sg-wrap"
+              style={{ color: 'var(--sg-warn)', borderColor: 'var(--sg-warn-border)', background: 'var(--sg-warn-bg)' }}>
+              {t('本地订阅备份未更新（{files}）。请检查磁盘空间和目录权限，再到节点页刷新节点。', {
+                files: state.backup_failures.join(', '),
+              })}
+            </div>
+          )}
+
           {/* Home 3-Column Status Rail */}
           {activeTab === 'home' && (
             <div className="space-y-3">
@@ -1172,7 +1208,7 @@ export function App() {
                     {trafficRate && (
                       <bdi
                         dir="ltr"
-                        title={t('最近 15 秒的平均速度')}
+                        title={t('最近 {n} 秒的平均速度', { n: trafficRate.seconds })}
                         className="sg-rail-rate"
                       >
                         ↓ {trafficRate.down}/s · ↑ {trafficRate.up}/s
@@ -1197,7 +1233,7 @@ export function App() {
                       <span className="sg-rail-label">{t('版本')}</span>
                     </span>
                   </div>
-                  <div className="sg-ver-stack sm:col-span-2 lg:col-span-1">
+                  <div className="sg-ver-stack">
                     {/* Per-component update shortcuts (ClashGate 1.36 status rail) */}
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('内核')}</span>
@@ -1265,7 +1301,7 @@ export function App() {
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: reduceMotion ? 0 : 0.18 }}
                 id="pending-reload-diff-panel"
                 className="sg-pending"
                 data-glass-host={glass ? '' : undefined}
@@ -1319,7 +1355,7 @@ export function App() {
               initial={{ opacity: 0, y: glass ? 15 : 5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: glass ? 0.32 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: reduceMotion ? 0 : glass ? 0.32 : 0.16, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === 'home' && (
                 <HomePage
@@ -1363,12 +1399,10 @@ export function App() {
               {!state.custom_active && activeTab === 'nodes' && (
                 <NodesPage
                   state={state}
-                  csrf={state.csrf}
                   busyKey={busyKey}
                   copiedKey={copiedKey}
                   t={t}
-                  ingest={ingestState}
-                  onNotify={showToast}
+                  onClusterAction={runClusterAction}
                   onCopy={handleCopy}
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onOpenEditModal={setEditNode}

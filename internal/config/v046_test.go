@@ -60,3 +60,26 @@ func TestMasqueClientExitCompilesToEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestClientNodeExportKeepsImportedChainsAndEndpoints(t *testing.T) {
+	chain := []map[string]any{
+		{"tag": "same", "type": "shadowsocks", "detour": "outer"},
+		{"tag": "outer", "type": "shadowtls"},
+	}
+	imports := []ImportedNode{{Tag: "a-same", Outbounds: chain}, {Tag: "b-same", Outbounds: chain}}
+	for _, kind := range []string{"masque-client", "ikev2-client", "sstp-client", "wireguard", "openvpn-client", "tailscale"} {
+		imports = append(imports, ImportedNode{Tag: kind, Outbounds: []map[string]any{{"tag": "same", "type": kind}}})
+	}
+	nodes, tags := BuildClientNodes(Settings{}, nil, imports)
+	if len(tags) != len(imports) || len(nodes.Outbounds) != 4 || len(nodes.Endpoints) != 6 {
+		t.Fatalf("unexpected export: %+v, tags %v", nodes, tags)
+	}
+	for i, tag := range []string{"a-same", "b-same"} {
+		if nodes.Outbounds[2*i]["tag"] != tag || nodes.Outbounds[2*i]["detour"] != tag+"-1" || nodes.Outbounds[2*i+1]["tag"] != tag+"-1" {
+			t.Fatalf("broken chain: %+v", nodes.Outbounds)
+		}
+	}
+	if chain[0]["tag"] != "same" || chain[0]["detour"] != "outer" {
+		t.Fatal("export mutated stored inventory")
+	}
+}

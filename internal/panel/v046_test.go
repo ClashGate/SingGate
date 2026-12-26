@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,6 +10,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -92,5 +95,81 @@ func TestMasqueStateAndEndpointBuilder(t *testing.T) {
 	var resp map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp["ok"] != true {
 		t.Fatalf("expected ok response when already running, got %s", rec.Body.String())
+	}
+}
+
+func TestInventoryIsolation(t *testing.T) {
+	var s Server
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	finish, err := s.beginInventory(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.beginInventory(ctx, "b")
+	if err != nil {
+		t.Fatal("independent peer blocked", err)
+	}
+	other()
+	wait, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer stop()
+	if _, err := s.beginInventory(wait, "a"); err != context.DeadlineExceeded {
+		t.Fatalf("expected same-peer wait timeout, got %v", err)
+	}
+	finish()
+	next, err := s.beginInventory(ctx, "a")
+	if err != nil {
+		t.Fatal("peer not released", err)
+	}
+	next()
+}
+
+func TestBackupWarningsAndRecovery(t *testing.T) {
+	s, paths, _, _ := setupTestServer(t)
+	st, err := config.LoadState(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Block both destinations even when the test runs as root.
+	for _, name := range []string{"singbox.json", "clash.yaml"} {
+		if err := os.MkdirAll(filepath.Join(paths.ClientDir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.refreshClientCopies(st)
+	state := s.buildClientState("test")
+	if strings.Join(state.BackupFailures, ",") != "singbox.json,clash.yaml" {
+		t.Fatalf("missing warnings: %v", state.BackupFailures)
+	}
+	raw, err := json.Marshal(state)
+	if err != nil || strings.Contains(string(raw), "all_outbounds_json") || !strings.Contains(string(raw), "all_nodes") {
+		t.Fatal("unexpected state export")
+	}
+	for i, name := range []string{"singbox.json", "clash.yaml"} {
+		path := filepath.Join(paths.ClientDir, name)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		s.refreshClientCopies(st)
+		if got := s.failedClientCopies(); len(got) != 1-i || (i == 0 && got[0] != "clash.yaml") {
+			t.Fatalf("incorrect warning after recovering %s: %v", name, got)
+		}
+		if data, err := os.ReadFile(path); err != nil || len(data) == 0 {
+			t.Fatalf("missing recovered %s: %v", name, err)
+		}
+	}
+}
+
+func TestInventoryFailureCounts(t *testing.T) {
+	var v clusterView
+	for _, status := range []string{"ok", "denied", "unreachable", "incompatible"} {
+		v.Members = append(v.Members, memberView{Inventory: status})
+	}
+	if p := v.inventoryFailures(); p["failed"] != 3 || p["total"] != 4 {
+		t.Fatalf("unexpected counts: %v", p)
+	}
+	v.Members = v.Members[:1]
+	if v.inventoryFailures() != nil {
+		t.Fatal("healthy inventory reported as partial")
 	}
 }

@@ -1445,6 +1445,7 @@ html[data-theme="dark"] .sg-callout.is-warn {
 /* ClashGate-style home cards and status rail */
 .sg-home {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -2352,18 +2353,27 @@ html[data-theme="liquid"] .sg-modal-content {
 }
 
 @media (max-width: 639px) {
-  html[data-theme="liquid"] .sg-topbar {
+  .sg-topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
   }
 
-  html[data-theme="liquid"] .sg-actions { display: contents; }
-  html[data-theme="liquid"] .sg-actions > :first-child { grid-area: 2 / 1 / 3 / 2; }
-  html[data-theme="liquid"] .sg-actions > :nth-child(2) { grid-area: 2 / 2 / 3 / 4; }
-  html[data-theme="liquid"] .sg-actions > :nth-child(-n+2),
-  html[data-theme="liquid"] .sg-actions > :nth-child(-n+2) button { width: 100%; }
+  .sg-actions { display: contents; }
+  .sg-actions > :first-child { grid-area: 2 / 1 / 3 / 2; }
+  .sg-actions > :nth-child(2) { grid-area: 2 / 2 / 3 / 4; }
+  .sg-actions > :nth-child(-n+2),
+  .sg-actions > :nth-child(-n+2) button { width: 100%; }
+
+  .sg-actions > :nth-child(-n+2) { white-space: normal; padding-inline: 8px; }
+  .sg-home .sg-card { min-width: 0; }
+  .sg-home .sg-host-value { white-space: normal; overflow-wrap: anywhere; text-align: end; }
+  .sg-home .sg-card-label:has(code) { flex-wrap: wrap; }
+  .sg-home .sg-btn-row { width: 100%; }
+  .sg-home .sg-btn-row > * { min-width: 0; }
+  .sg-home .sg-btn-row button { white-space: normal; }
+  .sg-topbar .sg-wordmark { overflow: hidden; text-overflow: ellipsis; }
 
   html[data-theme="liquid"] [role="dialog"][aria-modal="true"] {
     overflow: hidden;
@@ -3057,3 +3067,53 @@ html[data-theme="liquid"] [data-glass-popup] [role="option"][data-highlighted] {
   color: var(--sg-text-muted);
 }
 #settings-grid .sg-setting-copy { flex: 1 1 160px; min-width: 0; }
+
+/* Keep long rates and both version rows inside their own grid tracks. */
+.sg-rail-cell {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(26px, auto) minmax(32px, auto) auto;
+}
+.sg-ver-stack { grid-row: 2 / 4; align-self: center; min-width: 0; }
+.sg-rail-head, .sg-rail-sub { flex-wrap: wrap; row-gap: 4px; }
+.sg-rail-title { flex-shrink: 0; max-width: 100%; }
+.sg-rail-rate { max-width: 100%; white-space: normal; font-variant-numeric: tabular-nums; }
+.sg-home-icon { display: none; }
+html:not([data-theme]) .sg-home-icon { display: inline-flex; }
+html:not([data-theme]) .sg-side .sg-nav { position: relative; }
+.sg-nav-indicator {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 3px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--sg-accent);
+}
+html:not([data-theme]) .sg-rail-cell:not(.tone-warn, .tone-bad) {
+  background: radial-gradient(ellipse at 100% 0%, var(--rail-tint, #f1f5fd), transparent 72%), white;
+}
+html:not([data-theme]) .sg-rail-cell.tone-ok { --rail-tint: #e6f8f2; }
+html:not([data-theme]) .sg-rail-cell:has(.is-blue) { --rail-tint: #e5f1ff; }
+html:not([data-theme]) .sg-ver-k { color: var(--sg-text-secondary); }
+html:not([data-theme]) .sg-home-zb {
+  background: linear-gradient(180deg, #f5f8ff, white 48%);
+}
+html:not([data-theme]) .sg-home .sg-card:focus-within {
+  border-color: var(--sg-accent-border);
+  box-shadow: 0 0 0 3px var(--sg-accent-soft);
+}
+@media (min-width: 1024px) {
+  html:not([data-theme]) .sg-shell main { padding-top: 28px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-theme]) .sg-rail-cell {
+    animation: sg-rail-enter 320ms cubic-bezier(.2,.75,.3,1) backwards;
+  }
+  html:not([data-theme]) .sg-rail-cell:nth-child(2) { animation-delay: 45ms; }
+  html:not([data-theme]) .sg-rail-cell:nth-child(3) { animation-delay: 90ms; }
+  html:not([data-theme]) .sg-home .sg-rail-icon { transition: transform 180ms ease; }
+  html:not([data-theme]) .sg-home .sg-card:hover .sg-rail-icon { transform: translateY(-2px); }
+}
+@keyframes sg-rail-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}

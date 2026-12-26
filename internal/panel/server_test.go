@@ -224,6 +224,9 @@ func TestDraftIsolationSubscriptionAndApply(t *testing.T) {
 	if len(addResp.State.Inbounds) != 2 {
 		t.Fatalf("expected 2 inbounds after dedup, got %d", len(addResp.State.Inbounds))
 	}
+	if batch, err := json.Marshal(addResp.State.AllNodes); err != nil || strings.Contains(string(batch), "MyTUIC") || len(addResp.State.AllNodes.Outbounds) == 0 {
+		t.Fatalf("batch must include only applied nodes: %s (%v)", batch, err)
+	}
 	for _, iv := range addResp.State.Inbounds {
 		if iv.Name == "MyTUIC" && (iv.ShareURI != "" || iv.OutboundJSON != "" || !iv.PendingReload) {
 			t.Fatalf("draft node must not leak share URI or outbound JSON before Apply: %+v", iv)

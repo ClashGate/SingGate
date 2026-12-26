@@ -552,6 +552,7 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 		return empty, err
 	}
 	s.saveClientCopy(client)
+	s.saveClashCopy(st)
 	s.sessions.RevokeAll()
 	return peerMessage{Version: version.Version, PortChanges: changes}, nil
 }

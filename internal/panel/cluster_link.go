@@ -321,9 +321,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 			keep[m.Origin] = true
 		}
 		s.pruneInventoryCache(keep)
-		if raw, e := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); e == nil {
-			s.saveClientCopy(raw)
-		}
+		s.refreshClientCopies(st)
 	}
 	for _, p := range drop {
 		s.cluster.purgeSSOLocked(p.Origin)

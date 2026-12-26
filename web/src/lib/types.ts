@@ -187,11 +187,12 @@ export interface ClientState {
   cert_failure?: CertFailure | null
   host_info: HostInfo
   inbounds: InboundView[]
+  all_nodes?: { endpoints?: unknown[]; outbounds?: unknown[] }
   imported_nodes?: ClusterImportedNode[]
   cluster_member_count?: number
   cluster_inventory?: ClusterMemberView[]
   masque?: MasqueState
-  all_outbounds_json: string
+  backup_failures?: string[]
   pending_count: number
   pending_items: PendingItem[]
   updates: UpdatesView

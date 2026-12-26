@@ -35,6 +35,7 @@ const (
 	CodeInboundEdited      = "inbound_edited"
 	CodeInboundDeleted     = "inbound_deleted"
 	CodeInboundReset       = "inbound_reset"
+	CodeInventoryPartial   = "inventory_partial"
 	CodeInboundsRefreshed  = "inbounds_refreshed"
 	CodeSchemaFailed       = "schema_failed"
 	CodeConfigApplied      = "config_applied"
@@ -108,11 +109,11 @@ const (
 	CodeCoreBinaryBroken       = "core_binary_broken"
 	CodeCoreTooOld             = "core_too_old"
 	CodeCoreConfigCheckFailed  = "core_config_check_failed"
-	CodeInvalidNetwork        = "invalid_network"
-	CodeInvalidTunnelToken    = "invalid_tunnel_token"
-	CodeInvalidTunnelProtocol = "invalid_tunnel_protocol"
-	CodeInvalidTailscale      = "invalid_tailscale"
-	CodeCoreRestartFailed     = "core_restart_failed"
+	CodeInvalidNetwork         = "invalid_network"
+	CodeInvalidTunnelToken     = "invalid_tunnel_token"
+	CodeInvalidTunnelProtocol  = "invalid_tunnel_protocol"
+	CodeInvalidTailscale       = "invalid_tailscale"
+	CodeCoreRestartFailed      = "core_restart_failed"
 )
 
 // AllMessageCodes enumerates every API message code for i18n parity verification.
@@ -150,6 +151,7 @@ var AllMessageCodes = []string{
 	CodeInboundEdited,
 	CodeInboundDeleted,
 	CodeInboundReset,
+	CodeInventoryPartial,
 	CodeInboundsRefreshed,
 	CodeSchemaFailed,
 	CodeConfigApplied,

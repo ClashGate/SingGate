@@ -861,10 +861,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	if clientRaw, err := config.CompileRoutedClient(cur.Settings, cur.Live, cur.LiveClientRouting, cur.ImportedNodes...); err == nil {
-		s.saveClientCopy(clientRaw)
-	}
-	s.saveClashCopy(cur)
+	s.refreshClientCopies(cur)
 	if useCertsNew {
 		_ = os.RemoveAll(s.paths.CertsNewDir)
 	}

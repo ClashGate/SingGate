@@ -1,9 +1,9 @@
 package panel
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,7 +42,8 @@ type ClientState struct {
 	ClusterMemberCount  int                    `json:"cluster_member_count"`
 	ClusterInventory    []memberView           `json:"cluster_inventory,omitempty"`
 	Masque              MasqueState            `json:"masque"`
-	AllOutboundsJSON    string                 `json:"all_outbounds_json"`
+	AllNodes            config.ClientNodes     `json:"all_nodes"`
+	BackupFailures      []string               `json:"backup_failures,omitempty"`
 	Sources             []sourceView           `json:"sources"`
 	PendingCount        int                    `json:"pending_count"`
 	PendingItems        []config.PendingItem   `json:"pending_items"`
@@ -54,15 +55,15 @@ type ClientState struct {
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
 type PublicSettings struct {
-	CertMode             config.CertMode `json:"cert_mode"`
-	Domain               string          `json:"domain"`
-	ServerIP             string          `json:"server_ip"`
-	TLSEnv               config.TLSEnv   `json:"tls_env"`
-	PanelPort            int             `json:"panel_port"`
-	HasCFToken           bool            `json:"has_cf_token"`
-	AutoUpdate           bool            `json:"auto_update"`
-	MCPEnabled           bool            `json:"mcp_enabled"`
-	RemoteControlEnabled bool            `json:"remote_control_enabled"`
+	CertMode             config.CertMode         `json:"cert_mode"`
+	Domain               string                  `json:"domain"`
+	ServerIP             string                  `json:"server_ip"`
+	TLSEnv               config.TLSEnv           `json:"tls_env"`
+	PanelPort            int                     `json:"panel_port"`
+	HasCFToken           bool                    `json:"has_cf_token"`
+	AutoUpdate           bool                    `json:"auto_update"`
+	MCPEnabled           bool                    `json:"mcp_enabled"`
+	RemoteControlEnabled bool                    `json:"remote_control_enabled"`
 	NodeName             string                  `json:"node_name,omitempty"`
 	NodeNameSet          bool                    `json:"node_name_set,omitempty"`
 	CustomServerEnabled  bool                    `json:"custom_server_enabled"`
@@ -149,7 +150,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	inboundViews := make([]InboundView, 0, len(st.Inbounds)+len(st.Live))
-	liveOutbounds := make([]map[string]any, 0, len(st.Live))
+	exportable := make([]config.Inbound, 0, len(st.Live))
 	draftListening := 0
 
 	for _, inb := range st.Inbounds {
@@ -173,9 +174,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			if liveNode, ok := liveByID[inb.ID]; ok {
 				shareURI = config.BuildShareURI(liveNode, st.Settings)
 				outboundJSON = config.BuildClientOutboundJSON(liveNode, st.Settings)
-				if outs := config.BuildClientOutbounds(liveNode, st.Settings); len(outs) > 0 {
-					liveOutbounds = append(liveOutbounds, outs...)
-				}
+				exportable = append(exportable, liveNode)
 			}
 		}
 
@@ -244,12 +243,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		})
 	}
 
-	allOutboundsJSON := ""
-	if len(liveOutbounds) > 0 {
-		if raw, err := json.MarshalIndent(liveOutbounds, "", "  "); err == nil {
-			allOutboundsJSON = string(raw)
-		}
-	}
+	allNodes, _ := config.BuildClientNodes(st.Settings, exportable, st.ImportedNodes)
 
 	totalTraffic := traffic.TotalUp + traffic.TotalDown
 	defaultLang := st.Settings.Lang
@@ -285,16 +279,16 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		ClusterInventory:    clusterInventory,
 		Masque:              s.loadMasqueState(),
 		RoutingDefaults:     config.DefaultServerRouting(st.Settings.Lang),
-		RuleSetPresets:  config.RuleSetPresets(st.Settings),
-		Version:         version.Running,
-		CoreVersion:     coreSt.Version,
-		CSRF:            csrf,
-		DefaultLang:     defaultLang,
-		PanelURL:        config.PanelBaseURL(st.Settings),
-		SubURL:          config.SubscriptionURL(st.Settings, auth.SubToken),
-		SubImportURL:    config.SubscriptionImportURL(st.Settings, auth.SubToken),
-		ClashSubURL:     config.ClashSubscriptionURL(st.Settings, auth.SubToken),
-		ClashImportURL:  config.ClashSubscriptionImportURL(st.Settings, auth.SubToken),
+		RuleSetPresets:      config.RuleSetPresets(st.Settings),
+		Version:             version.Running,
+		CoreVersion:         coreSt.Version,
+		CSRF:                csrf,
+		DefaultLang:         defaultLang,
+		PanelURL:            config.PanelBaseURL(st.Settings),
+		SubURL:              config.SubscriptionURL(st.Settings, auth.SubToken),
+		SubImportURL:        config.SubscriptionImportURL(st.Settings, auth.SubToken),
+		ClashSubURL:         config.ClashSubscriptionURL(st.Settings, auth.SubToken),
+		ClashImportURL:      config.ClashSubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
 			CertMode:             st.Settings.CertMode,
 			Domain:               st.Settings.Domain,
@@ -322,17 +316,18 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			TrafficTotalBytes: totalTraffic,
 			TrafficDisplay:    config.FormatBytes(totalTraffic),
 		},
-		Cert:             certInfo,
-		CertFailure:      certFailure,
-		HostInfo:         hostInfo,
-		Inbounds:         inboundViews,
-		ImportedNodes:    s.importedViews(),
-		AllOutboundsJSON: allOutboundsJSON,
-		Sources:          sourceViews(st.Sources),
-		PendingCount:     len(pendingItems),
-		PendingItems:     pendingItems,
-		Updates:          s.buildUpdatesView(coreSt.Version),
-		RepoURL:          version.RepoURL,
+		Cert:           certInfo,
+		CertFailure:    certFailure,
+		HostInfo:       hostInfo,
+		Inbounds:       inboundViews,
+		ImportedNodes:  importedNodeViews(st.ImportedNodes),
+		AllNodes:       allNodes,
+		BackupFailures: s.failedClientCopies(),
+		Sources:        sourceViews(st.Sources),
+		PendingCount:   len(pendingItems),
+		PendingItems:   pendingItems,
+		Updates:        s.buildUpdatesView(coreSt.Version),
+		RepoURL:        version.RepoURL,
 		ZbURL: func() string {
 			if !dashboardServiceConfigured(s.paths, st.Settings) {
 				return ""
@@ -578,7 +573,11 @@ func (b inboundInput) settings() config.AddInboundInput {
 // Clash/Mihomo protocol compatibility for all local and imported nodes.
 func (s *Server) handleRefreshInbounds(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	// Refresh cluster member node cache and imported nodes outside stateMu (involves peer HTTP I/O).
-	_, _ = s.readAllInventory(r.Context())
+	view, err := s.readAllInventory(r.Context())
+	if err != nil {
+		s.respondMutation(w, r, false, CodePeerFailed, nil, "", sess.CSRF)
+		return
+	}
 
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
@@ -601,12 +600,13 @@ func (s *Server) handleRefreshInbounds(w http.ResponseWriter, r *http.Request, _
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
-	if raw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
-		s.saveClientCopy(raw)
-	}
-	s.saveClashCopy(st)
+	s.refreshClientCopies(st)
 	s.stateMu.Unlock()
 
+	if params := view.inventoryFailures(); params != nil {
+		s.respondMutation(w, r, true, CodeInventoryPartial, params, "", sess.CSRF)
+		return
+	}
 	s.respondMutation(w, r, true, CodeInboundsRefreshed, nil, "", sess.CSRF)
 }
 
@@ -923,14 +923,51 @@ func maskSecrets(raw string, settings config.Settings) string {
 	return fmt.Sprint(out)
 }
 
+// Local copies are secondary to the committed live config. Keep per-file
+// warnings visible across polls until that specific copy succeeds.
+func (s *Server) writeClientCopy(name string, raw []byte, err error) {
+	if err == nil {
+		err = os.MkdirAll(s.paths.ClientDir, 0700)
+	}
+	if err == nil {
+		err = config.AtomicWrite(filepath.Join(s.paths.ClientDir, name), raw, 0600)
+	}
+	s.copyMu.Lock()
+	defer s.copyMu.Unlock()
+	if err == nil {
+		delete(s.copyFailures, name)
+		return
+	}
+	if s.copyFailures == nil {
+		s.copyFailures = make(map[string]bool)
+	}
+	s.copyFailures[name] = true
+	log.Printf("client backup %s failed (%T)", name, err)
+}
+
+func (s *Server) failedClientCopies() []string {
+	s.copyMu.Lock()
+	defer s.copyMu.Unlock()
+	var names []string
+	for _, name := range []string{"singbox.json", "clash.yaml"} {
+		if s.copyFailures[name] {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func (s *Server) saveClientCopy(raw []byte) {
-	_ = os.MkdirAll(s.paths.ClientDir, 0700)
-	_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "singbox.json"), raw, 0600)
+	s.writeClientCopy("singbox.json", raw, nil)
 }
 
 func (s *Server) saveClashCopy(st config.State) {
-	if raw, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...); err == nil {
-		_ = os.MkdirAll(s.paths.ClientDir, 0700)
-		_ = config.AtomicWrite(filepath.Join(s.paths.ClientDir, "clash.yaml"), raw, 0600)
-	}
+	raw, err := config.CompileClientClashConfig(st.Settings, st.Live, st.ImportedNodes...)
+	s.writeClientCopy("clash.yaml", raw, err)
+}
+
+func (s *Server) refreshClientCopies(st config.State) {
+	raw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
+	s.writeClientCopy("singbox.json", raw, err)
+	s.saveClashCopy(st)
 }

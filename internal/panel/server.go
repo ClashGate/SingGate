@@ -108,6 +108,8 @@ type recentAddEntry struct {
 
 // Server serves the SingGate HTTPS panel, REST API, and subscription endpoint.
 type Server struct {
+	copyMu        sync.Mutex
+	copyFailures  map[string]bool
 	cluster       clusterState
 	invCacheMu    sync.Mutex
 	masqueMu      sync.Mutex
@@ -122,7 +124,7 @@ type Server struct {
 	meshIdentityMu  sync.Mutex
 	meshTickets     map[string]meshTicket // guarded by cluster mutex
 	stateMu         sync.Mutex
-	inventorySyncMu sync.Mutex
+	inventoryActive sync.Map // peer origin -> chan struct{} closed after reconciliation
 	modeMu          sync.RWMutex // serialize mode transitions against managed mutations
 	recentAdds      map[string]recentAddEntry
 	certTaskMu      sync.Mutex

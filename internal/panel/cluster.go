@@ -88,6 +88,19 @@ type clusterView struct {
 	Imported    []importedNodeView `json:"imported,omitempty"`
 }
 
+func (v clusterView) inventoryFailures() map[string]any {
+	failed := 0
+	for _, member := range v.Members {
+		if member.Inventory != "ok" {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return map[string]any{"failed": failed, "total": len(v.Members)}
+}
+
 func makeMemberView(p peerRecord, status string) memberView {
 	mv := memberView{
 		Origin:   p.Origin,
@@ -656,7 +669,7 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	return nil
 }
 
-func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	fail := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodePeerFailed}) }
 	var req struct {
 		Action     string `json:"action"`
@@ -755,6 +768,18 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	}
 	view.PendingMesh = pendingMesh
 	resp := map[string]any{"ok": true, "cluster": view, "invitation": invite}
+	switch req.Action {
+	case "all-inventory", "import-node", "unimport-node":
+		state := s.buildClientState(sess.CSRF)
+		if req.Action == "all-inventory" {
+			state.ClusterInventory = view.Members
+			if params := view.inventoryFailures(); params != nil {
+				resp["code"] = CodeInventoryPartial
+				resp["params"] = params
+			}
+		}
+		resp["state"] = state
+	}
 	if len(changes) > 0 {
 		resp["port_changes"] = changes
 	}

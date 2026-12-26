@@ -380,6 +380,9 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 		}(i, m)
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return clusterView{}, err
+	}
 
 	byOrigin := make(map[string]itemRes, len(results))
 	for _, r := range results {
@@ -441,11 +444,35 @@ func (s *Server) readAllInventory(ctx context.Context) (clusterView, error) {
 	return clusterView{Members: views, Pending: buildClusterView(nil, c.current(), nil, "", nil).Pending, Imported: s.importedViews()}, nil
 }
 
-// Serialize snapshot fetch and reconciliation so concurrent refreshes cannot
-// apply older credentials after newer ones. Do not hold a state lock over I/O.
+// Keep requests for one peer ordered without letting a slow peer consume
+// the timeout budget of the entire inventory. Never hold stateMu over I/O.
+func (s *Server) beginInventory(ctx context.Context, origin string) (func(), error) {
+	done := make(chan struct{})
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		active, loaded := s.inventoryActive.LoadOrStore(origin, done)
+		if !loaded {
+			return func() {
+				s.inventoryActive.Delete(origin)
+				close(done)
+			}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-active.(chan struct{}):
+		}
+	}
+}
+
 func (s *Server) refreshPeerSnapshot(ctx context.Context, target peerRecord, add string) (peerMessage, error) {
-	s.inventorySyncMu.Lock()
-	defer s.inventorySyncMu.Unlock()
+	finish, lockErr := s.beginInventory(ctx, target.Origin)
+	if lockErr != nil {
+		return peerMessage{}, lockErr
+	}
+	defer finish()
 	token := inventoryToken(digestKey(target.Outgoing), target.IncomingHash)
 	var reply peerMessage
 	var err error
@@ -582,7 +609,7 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 		return nil
 	}
 	st.ImportedNodes = kept
-	return s.saveImports(st, true)
+	return s.saveImports(st, importSnapshot)
 }
 
 func (s *Server) refreshImportedNodes(ctx context.Context) {
@@ -648,8 +675,12 @@ func (s *Server) importedViews() []importedNodeView {
 	if err != nil || len(st.ImportedNodes) == 0 {
 		return nil
 	}
-	out := make([]importedNodeView, 0, len(st.ImportedNodes))
-	for _, n := range st.ImportedNodes {
+	return importedNodeViews(st.ImportedNodes)
+}
+
+func importedNodeViews(nodes []config.ImportedNode) []importedNodeView {
+	out := make([]importedNodeView, 0, len(nodes))
+	for _, n := range nodes {
 		out = append(out, importedNodeView{
 			Origin:          n.Origin,
 			NodeName:        n.NodeName,
@@ -681,12 +712,20 @@ func (s *Server) importMemberNode(ctx context.Context, origin, name string) erro
 	return err
 }
 
-func (s *Server) saveImports(st config.State, validate bool) error {
+type importChange int
+
+const (
+	importSnapshot importChange = iota
+	removeImport
+	pruneDisconnected
+)
+
+func (s *Server) saveImports(st config.State, change importChange) error {
 	raw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
 		return err
 	}
-	if validate {
+	if change == importSnapshot {
 		tmp := s.paths.ConfigJSON + ".import-check"
 		if err = config.AtomicWrite(tmp, raw, 0600); err != nil {
 			return err
@@ -697,20 +736,28 @@ func (s *Server) saveImports(st config.State, validate bool) error {
 		}
 	}
 	store, storeErr := s.readPeerStoreLocked()
-	cc := config.ClusterCompile{Imported: st.ImportedNodes}
-	if storeErr == nil {
-		cc = store.compileOptions()
-		cc.Imported = st.ImportedNodes
+	if storeErr != nil {
+		return storeErr
 	}
+	cc := store.compileOptions()
+	cc.Imported = st.ImportedNodes
 	st.LiveRouting = config.SanitizeRouting(st.LiveRouting, config.ServerTargetsForCluster(st.LiveSources, cc))
 	st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))
-	if err = config.SaveState(s.paths, st); err != nil {
+	// For managed imports, commit the state only after the core accepts the
+	// server config. A disconnected peer must still leave subscriptions even
+	// when the core is unavailable. Custom configs stay under user control.
+	if st.CustomActive() || change == pruneDisconnected {
+		err = config.SaveState(s.paths, st)
+	} else {
+		err = s.reloadClusterLocked(st, cc, true)
+	}
+	if err != nil {
 		return err
 	}
 	s.saveClientCopy(raw)
 	s.saveClashCopy(st)
-	if !st.CustomActive() {
-		_ = s.reloadClusterLocked(st, cc, false)
+	if !st.CustomActive() && change == pruneDisconnected {
+		return s.reloadClusterLocked(st, cc, false)
 	}
 	return nil
 }
@@ -736,7 +783,7 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 		kept = append(kept, n)
 	}
 	st.ImportedNodes = kept
-	return s.saveImports(st, false)
+	return s.saveImports(st, removeImport)
 }
 
 func (s *Server) pruneImportedNodes(origin string) {
@@ -762,6 +809,6 @@ func (s *Server) pruneImportedNodes(origin string) {
 	}
 	if changed {
 		st.ImportedNodes = kept
-		_ = s.saveImports(st, false)
+		_ = s.saveImports(st, pruneDisconnected)
 	}
 }
