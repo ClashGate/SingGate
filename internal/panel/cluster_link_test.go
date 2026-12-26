@@ -185,6 +185,10 @@ func TestExistingPanelRollsBackBothEndsOnLocalCoreFailure(t *testing.T) {
 	if b.meshSync(ctx) != 0 || len(b.clusterCompileOptions().Users) != 0 {
 		t.Fatal("failed to reconcile departure")
 	}
+	store, err := b.readPeerStoreLocked()
+	if err != nil || len(store.Removed) != 0 {
+		t.Fatal("a revoked link was broadcast as a departure", err)
+	}
 }
 
 func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
@@ -264,5 +268,63 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 	}
 	if err = b.switchCustom(v.Revision, true, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMeshMissedLeaveAndOrphanRepair(t *testing.T) {
+	ctx := context.Background()
+	peers := localPeers{}
+	makePeer := func(host string) (*Server, string) {
+		s, p, pw, _ := setupTestServer(t)
+		st, _ := config.LoadState(p)
+		st.Settings.Domain, st.Settings.PanelPort = host, 443
+		if err := config.SaveState(p, st); err != nil {
+			t.Fatal(err)
+		}
+		s.httpsMode = true
+		s.cluster.transport = peers
+		peers[host] = s
+		return s, pw
+	}
+	a, _ := makePeer("a.example.org")
+	b, pw := makePeer("b.example.org")
+	c, _ := makePeer("c.example.org")
+	for _, pair := range []struct {
+		from *Server
+		host string
+	}{{a, "b"}, {a, "c"}, {b, "c"}} {
+		if _, err := pair.from.meshPair(ctx, "https://"+pair.host+".example.org", pw, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	delete(peers, "c.example.org")
+	if misses, err := b.leaveMesh(ctx, nil); err != nil || misses != 1 {
+		t.Fatal(misses, err)
+	}
+	delete(peers, "b.example.org")
+	peers["c.example.org"] = c
+	if n := c.meshSync(ctx); n != 0 || len(c.clusterCompileOptions().Users) != 1 {
+		t.Fatal("missed leave was not recovered", n)
+	}
+	raw, err := os.ReadFile(c.paths.ConfigJSON)
+	if err != nil || bytes.Contains(raw, []byte("b.example.org|Cluster")) || !bytes.Contains(raw, []byte("a.example.org|Cluster")) {
+		t.Fatal("wrong live exits", err)
+	}
+	if _, err := c.leaveMesh(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(c.paths.ConfigJSON, raw, 0640); err != nil {
+		t.Fatal(err)
+	}
+	reloads := 0
+	c.ops.ReloadCore = func(config.Paths, []int) (string, error) { reloads++; return "", nil }
+	for range 2 {
+		if n := c.meshSync(ctx); n != 0 {
+			t.Fatal("empty reconciliation", n)
+		}
+	}
+	raw, err = os.ReadFile(c.paths.ConfigJSON)
+	if err != nil || bytes.Contains(raw, []byte("|Cluster")) || bytes.Contains(raw, []byte("cluster-in")) || reloads != 1 {
+		t.Fatal("stale config or unnecessary reload", reloads, err)
 	}
 }

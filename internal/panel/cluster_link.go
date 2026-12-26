@@ -40,15 +40,16 @@ type meshMember struct {
 type meshReply struct {
 	Nodes *[]meshNode `json:"nodes,omitempty"`
 	meshMember
-	OK      bool          `json:"ok"`
-	Mesh    int           `json:"anytls_cluster"`
-	Product string        `json:"product"`
-	Version string        `json:"version"`
-	Code    string        `json:"code"`
-	Token   string        `json:"token,omitempty"`
-	Ticket  string        `json:"ticket,omitempty"`
-	Node    *clusterRelay `json:"node,omitempty"`
-	Members []meshMember  `json:"members"`
+	OK      bool             `json:"ok"`
+	Mesh    int              `json:"anytls_cluster"`
+	Product string           `json:"product"`
+	Version string           `json:"version"`
+	Code    string           `json:"code"`
+	Token   string           `json:"token,omitempty"`
+	Ticket  string           `json:"ticket,omitempty"`
+	Node    *clusterRelay    `json:"node,omitempty"`
+	Members []meshMember     `json:"members"`
+	Removed map[string]int64 `json:"removed,omitempty"`
 }
 
 type meshTicket struct {
@@ -254,6 +255,9 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 	if err != nil {
 		return err
 	}
+	if add == nil && len(drop) == 0 {
+		return s.reconcileMeshLocked(st, old)
+	}
 	if st.CustomActive() {
 		before := old.compileOptions()
 		before.Imported = st.ImportedNodes
@@ -419,7 +423,9 @@ func (s *Server) meshPair(ctx context.Context, target, pwd, ticket, expected str
 func (s *Server) meshRollback(ctx context.Context, id meshMember, p peerRecord) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
-	_, _ = s.meshHTTP(ctx, p.Origin, "leave", meshFields(id, p))
+	form := meshFields(id, p)
+	form.Set("rollback", "1")
+	_, _ = s.meshHTTP(ctx, p.Origin, "leave", form)
 }
 
 func (s *Server) meshOfferTicket(ctx context.Context, target, joiner peerRecord) (string, error) {
@@ -522,10 +528,8 @@ func (s *Server) leaveMesh(ctx context.Context, sender *peerRecord) (int, error)
 			drop = append(drop, p)
 		}
 	}
-	if len(drop) > 0 {
-		if err = s.commitMesh(nil, nil, drop, false); err != nil {
-			return 0, err
-		}
+	if err = s.commitMesh(nil, nil, drop, false); err != nil {
+		return 0, err
 	}
 	failed := s.notifyMesh(ctx, id, drop, "", skip)
 	for _, p := range drop {
@@ -583,6 +587,12 @@ func (s *Server) meshSync(ctx context.Context) int {
 		return v
 	}
 	failures := 0
+	// Also repair a missed apply when the last peer has already disappeared.
+	if s.commitMesh(nil, nil, nil, false) != nil {
+		failures++
+	}
+	removed := map[string]int64{}
+	var unreachable []peerRecord
 	known := map[string]bool{id.Instance: true}
 	records := snapshot()
 	for _, m := range records {
@@ -605,15 +615,24 @@ func (s *Server) meshSync(ctx context.Context) int {
 		if errors.Is(err, errMeshKey) {
 			// Only an authenticated HTTPS endpoint explicitly revoking the
 			// link can trigger cleanup. Keep ordinary offline members.
-			if s.commitMesh(nil, nil, []peerRecord{m}, true) != nil {
+			// Revocation can mean we were expelled. Never tell other peers that the caller left.
+			if s.commitMesh(nil, nil, []peerRecord{m}, false) != nil {
 				failures++
 			}
 			continue
 		}
 		if err != nil {
 			s.updatePeerProbe(m.Origin, m.Outgoing, true, "", "")
-			failures++
+			unreachable = append(unreachable, m)
 			continue
+		}
+		if m.Product != "clashgate" {
+			now := time.Now().Unix()
+			for inst, at := range rep.Removed {
+				if meshID(inst) && at > now-30*86400 && at <= now+60 {
+					removed[inst] = max(removed[inst], at)
+				}
+			}
 		}
 		repName := rep.NodeName
 		if repName == "" {
@@ -656,6 +675,19 @@ func (s *Server) meshSync(ctx context.Context) int {
 				records = append(records, p)
 			}
 		}
+	}
+	// An absent entry in a partial view is not evidence of departure.
+	// Only act on an explicit removal newer than the unavailable link.
+	var departed []peerRecord
+	for _, peer := range unreachable {
+		if at := removed[peer.Instance]; peer.Product != "clashgate" && at > 0 && at >= peer.Since {
+			departed = append(departed, peer)
+		} else {
+			failures++
+		}
+	}
+	if len(departed) != 0 && s.commitMesh(nil, nil, departed, true) != nil {
+		failures += len(departed)
 	}
 	for i, a := range records {
 		if views[a.Instance] == nil {
@@ -799,6 +831,16 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "status":
 		reply.Members = s.meshMembers(instance)
+		if p.Product != "clashgate" {
+			c.Lock()
+			store, err := s.readPeerStoreLocked()
+			c.Unlock()
+			if err != nil {
+				fail(500, "unavailable")
+				return
+			}
+			reply.Removed = store.Removed
+		}
 	case "sso":
 		c.Lock()
 		current, err := s.peersLocked()
@@ -927,7 +969,7 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 				fail(500, "apply_failed")
 				return
 			}
-		} else if s.commitMesh(nil, nil, []peerRecord{p}, false) != nil {
+		} else if s.commitMesh(nil, nil, []peerRecord{p}, form.Get("rollback") != "1") != nil {
 			fail(500, "apply_failed")
 			return
 		}

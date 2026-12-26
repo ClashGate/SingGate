@@ -6,7 +6,13 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Shared desktop dialogs on test (2026-12-27)
+## 0. Cluster departure repair on test (2026-12-27)
+
+Test-only iteration for v0.47-test.4. Keep main and Latest unchanged. A voluntary leave notifies peers concurrently. Native peers share explicit removal times via authenticated status for 30 days. A peer that missed a leave can remove the unavailable link on Check even if the departing server has shut down. An offline peer without a matching record stays. A rejected key drops only that link. Neither rollback nor rejection proves that the other panel left. Cross-product membership does not create relays.
+
+Check also compares managed AnyTLS entries against the peer store, including with zero members, and removes orphaned imports. Use the existing validated reload and rollback path only on drift. Keep desktop priority. The panel and configuration Go suites passed locally, including a three-panel missed notification, preservation of an unrelated link, final orphan cleanup and a second check without reload. No live VPS changes.
+
+### Shared desktop dialogs on test (2026-12-27)
 
 Test-only iteration for v0.47-test.3. Keep main and Latest at v0.47. The shared Modal owns the record, heading and spacing. TaskProgress renders elapsed time and an indeterminate bar. Use progress inside an existing modal for a locked submission or TaskDialog for foreground requests lasting over 300 ms. Keep background refresh silent. Certificate signing can be minimized after submission and status reads cannot overlap. In-app navigation with unsaved edits uses ConfirmDialog. Browser unload warnings remain native.
 
@@ -659,6 +665,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
+| 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |
 | 0.47-test.2 | Branded cluster dialogs, operation feedback and SSH status recovery | Test only |
 | 0.47 | SSH deployment confirmation and credentials, automatic cluster membership, online/offline summaries and MCP updates | v0.47-test.1 and v0.47 published |
