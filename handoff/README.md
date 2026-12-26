@@ -8,7 +8,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Cluster dialogs on test (2026-12-27)
 
-Test-only iteration for v0.47-test.2. Keep v0.47 as the stable release. Cluster dialogs use the SingGate record, a target summary, localized activity text and elapsed time. Confirm membership changes and upgrades before starting. Keep automatic inventory refresh silent. Upgrade progress describes request submission only. SSH shows submission, installation and joining separately, retries stalled status reads and directs the operator to singgate info if a tracked task disappears.
+Published [v0.47-test.2](https://github.com/ClashGate/SingGate/releases/tag/v0.47-test.2) from `cc2d3e9` on test. [Build and publication](https://github.com/ClashGate/SingGate/actions/runs/51986731029) passed. Keep v0.47 as the stable release. Cluster dialogs use the SingGate record, a target summary, localized activity text and elapsed time. Confirm membership changes and upgrades before starting. Keep automatic inventory refresh silent. Upgrade progress describes request submission only. SSH shows submission, installation and joining separately, retries stalled status reads and directs the operator to singgate info if a tracked task disappears.
 
 Verified the web build and translation coverage. Mocked Chromium checks covered removal confirmation, long addresses, upgrade progress and Escape locking at 1100 px (light), 375 px (dark with reduced motion) and 430 px (liquid fallback without WebGL). The WebGL confirmation was visually inspected only. No live server operations.
 
@@ -375,7 +375,9 @@ How packaging and update detection work:
 
 ---
 
-## 1. Owner decisions (2026-12-21)
+## 1. Owner decisions (updated 2026-12-27)
+
+- **Desktop first (2026-12-27).** Defer phone-specific layouts, interactions and mobile acceptance testing until the owner explicitly resumes mobile work. Keep existing responsive behavior. Earlier small-viewport checks are historical and do not establish a mobile support requirement.
 
 These were decided by the owner in the planning conversation. Do not reopen them without the owner.
 
