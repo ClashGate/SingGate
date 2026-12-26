@@ -207,15 +207,12 @@ export function NodesPage({
                         {item.kind_label}
                         <span className="sr-only">: {stateLabel(item)}</span>
                       </span>
-                      <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
-                        sing-box
-                      </span>
                       <span
                         className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
                         title={
                           clashOk
                             ? t('支持 Clash / Mihomo 客户端')
-                            : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                            : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略，推荐使用 AnyTLS')
                         }
                       >
                         Clash
@@ -413,7 +410,7 @@ export function NodesPage({
                       </div>
                     ) : compatNodes.length === 0 ? (
                       <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                        {t('所有节点均不兼容')}
+                        {t('所有节点均不兼容，推荐使用 AnyTLS')}
                       </div>
                     ) : (
                       <div className="divide-y divide-[var(--sg-border)]">
@@ -439,15 +436,12 @@ export function NodesPage({
                                   <span className={`sg-node-proto ${node.status === 'listening' ? 'is-live' : 'is-down'}`}>
                                     {node.protocol}
                                   </span>
-                                  <span className="sg-compat-tag" title={t('支持 sing-box 客户端')}>
-                                    sing-box
-                                  </span>
                                   <span
                                     className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
                                     title={
                                       clashOk
                                         ? t('支持 Clash / Mihomo 客户端')
-                                        : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略')
+                                        : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略，推荐使用 AnyTLS')
                                     }
                                   >
                                     Clash
@@ -492,7 +486,7 @@ export function NodesPage({
                         })}
                         {hasHiddenIncompatible && (
                           <div className="px-4 py-2.5 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-                            {t('其他节点不兼容')}
+                            {t('其他节点不兼容，推荐使用 AnyTLS')}
                           </div>
                         )}
                       </div>

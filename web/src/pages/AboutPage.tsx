@@ -173,7 +173,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                   github.com/ClashGate/ClashGate
                 </span>
                 <span className="block text-xs mt-1.5 leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('SingGate 的姊妹项目，使用 Mihomo 内核')}
+                  {t('采用 Mihomo 核心简单安全的代理服务端')}
                 </span>
               </span>
             </a>

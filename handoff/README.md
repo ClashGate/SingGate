@@ -8,7 +8,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Source 0.46 on test (2026-12-26)
 
-Development snapshot after `v0.46-test.4` (`0368bae`). The first automatic prerelease is expected to be `v0.46-test.5`. Check GitHub Actions for publication status. Stable `main` remains at `v0.45`.
+Development snapshot after `v0.46-test.5` (`4ea5165`). Stable `main` remains at `v0.45`. Check the test push workflow for the next prerelease.
+
+- Cluster layout uses two independent desktop columns. Tailscale sits below the add/deploy panel on the left. The single-column mobile order is unchanged. The Nodes page omits redundant sing-box badges for local and cluster nodes, retains Clash compatibility badges and recommends AnyTLS in incompatibility messages. The About page keeps the ClashGate link and uses the owner’s new Mihomo description.
 
 - Batch JSON now uses the subscription compiler's node grouping, reserved tags, endpoint types and ShadowTLS detours. It includes saved imports even when the remote inventory is unavailable. Draft changes and pending removals stay out of this export. The single-node buttons still copy the individual source objects.
 - Managed imports, removals and snapshot changes now commit through the existing validated reload and rollback path before publishing client copies. Custom mode remains manual. Member removal now uses the validated reload path for both legacy and mesh peers. On failure, the panel reports the error and rolls back membership so the user can retry.
