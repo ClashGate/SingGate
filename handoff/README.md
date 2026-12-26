@@ -8,15 +8,19 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Release 0.47 (2026-12-26)
 
-The owner requested both the test prerelease and the stable main release. Desktop and mobile browser checks used simulated deployment responses. No live SSH deployment was performed.
+Published [v0.47-test.1](https://github.com/ClashGate/SingGate/releases/tag/v0.47-test.1) from `5514863` and [v0.47](https://github.com/ClashGate/SingGate/releases/tag/v0.47) from `54f524b`. Both use the same application source. The stable release is Latest. The release-only trigger was removed after publication. Push normal changes to test for numbered prereleases and publish stable only on request.
+
+- [Test build](https://github.com/ClashGate/SingGate/actions/runs/51952326541) and [stable build](https://github.com/ClashGate/SingGate/actions/runs/51952555818) passed the installer and certificate checks, version guards, deployment and mesh tests, MCP regression tests, embedded UI build and Linux amd64/arm64 checksum verification. These were targeted tests.
+- Browser checks used simulated deployment responses at 1320 and 390 px. They covered cancellation, locking during execution, credential reveal, reopening the result, updating the member list, and continuing a failed join. A live VPS installation, live CA renewal and an external MCP client session were not exercised.
+- For a deployment made with an older panel, look for the original result in the deployment log before upgrading. If unavailable, run `singgate info` on the target to see the panel address. Only `singgate reset-password` generates a replacement password and revokes existing sessions. Use Add existing panel to finish pairing without reinstalling.
 
 The SSH deployment dialog confirms the target, locks while running and reports installation and pairing separately. The backend uses the same mesh join as Add existing panel. It reads the structured installer result, with a fallback for the stable v0.46 summary. Credentials are available to the initiating session for up to 15 minutes or until another deployment. A failed join can be retried without reinstalling. CI exercises local panel pairing without a live VPS.
 
 The member summary counts online and offline members only. Mesh failure counts represent operations, so report partial sync only after an action. MCP now negotiates protocol versions, checks origins, handles ping and notifications, validates ports, preserves request IDs and exposes cluster, certificate, pending change and dual subscription queries. Keep the existing disable/re-enable token policy.
 
-### Release 0.46 (2026-12-26)
+### Historical release 0.46 (2026-12-26)
 
-Release candidate after `v0.46-test.7`. The owner requested both test and stable publication. Earlier status entries below are historical.
+Released `v0.46` from `d86efbc` after `v0.46-test.8`. The initial SSH / MCP changes also shipped as `v0.46-test.9` before promotion to 0.47. Earlier status entries below are historical.
 
 - The installer uses TCP 80 first, then 443 for native TLS-ALPN-01. Port selection survives reloads. Interactive installs can switch to Cloudflare DNS with a domain and token. Cluster deployment reports both ports busy only on failure.
 - Every 12 hours the panel checks local expiry. Within 24 hours of expiry or after expiration it can change a blocked challenge port. The core owns issuance and retries. The CLI offers recovery for invalid certificates and supports `singgate cert-repair`. Only changing the address or mode via the separate certificate wizard can reset nodes and subscriptions. Live CA issuance and long-term recovery on a VPS require independent verification.
@@ -641,7 +645,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
-| 0.47 | SSH deployment confirmation and credentials, automatic cluster membership, online/offline summaries and MCP updates | test and main |
+| 0.47 | SSH deployment confirmation and credentials, automatic cluster membership, online/offline summaries and MCP updates | v0.47-test.1 and v0.47 published |
 | later | Deferred items only (Section 4 experimental features; ru/fa RTL and telemetry indefinitely deferred per decision 26) | — |
 
 Version history (fill in as versions ship):
