@@ -1,7 +1,9 @@
 name: Release SingGate
-run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag }} at ${{ inputs.commit }}
+run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag || 'test prerelease' }} at ${{ inputs.commit || github.sha }}
 
 on:
+  push:
+    branches: [test]
   workflow_dispatch:
     inputs:
       tag:
@@ -23,8 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: ${{ inputs.tag }}
-  COMMIT: ${{ inputs.commit }}
+  COMMIT: ${{ inputs.commit || github.sha }}
 
 jobs:
   build:
@@ -33,11 +34,36 @@ jobs:
     permissions:
       contents: read
     outputs:
+      tag: ${{ steps.coordinates.outputs.tag }}
       artifact: ${{ steps.packages.outputs.artifact-id }}
     steps:
-      - name: Require the matching branch and explicit release coordinates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and validate release coordinates
+        id: coordinates
         shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/test && "$COMMIT" == "$GITHUB_SHA" ]]
+            version=$(awk '$1=="Version" && $2=="=" {gsub(/"/,"",$3); print $3}' internal/version/version.go)
+            [[ "$version" =~ ^(0|[1-9][0-9]*)[.][0-9]{2}$ ]]
+            prefix="v$version-test"
+            tags=$(git tag --list "$prefix.*")
+            revision=0
+            while IFS= read -r tag; do
+              n=${tag#"$prefix."}
+              if [[ "$n" =~ ^[1-9][0-9]*$ ]] && (( n > revision )); then
+                revision=$n
+              fi
+            done <<< "$tags"
+            TAG="$prefix.$((revision + 1))"
+          fi
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             [[ "$TAG" =~ ^v(0|[1-9][0-9]*)[.][0-9]{2}$ ]]
           elif [[ "$GITHUB_REF" == refs/heads/test ]]; then
@@ -48,11 +74,8 @@ jobs:
           fi
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Pin source and check version
         shell: bash
@@ -126,7 +149,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: packages
         with:
-          name: singgate-${{ inputs.tag }}-${{ github.run_attempt }}
+          name: singgate-${{ steps.coordinates.outputs.tag }}-${{ github.run_attempt }}
           path: |
             dist/singgate-linux-amd64.tar.gz
             dist/singgate-linux-arm64.tar.gz
@@ -137,6 +160,8 @@ jobs:
 
   publish:
     needs: build
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
     if: ${{ !inputs.build_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -162,6 +187,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/test && "$TAG" =~ ^v[0-9]+[.][0-9]{2}-test[.][1-9][0-9]*$ ]]
+            if [[ "$(gh api "$repo/git/ref/heads/test" --jq .object.sha)" != "$COMMIT" ]]; then
+              echo "Test branch advanced. Leave publication to the newer push."
+              exit 0
+            fi
+          fi
           gh api "$repo/git/matching-refs/tags/$TAG" |
             jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)'
           gh api --paginate "$repo/releases?per_page=100" |
