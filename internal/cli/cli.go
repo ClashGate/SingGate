@@ -68,6 +68,8 @@ func Run(args []string, distFS fs.FS) error {
 		return cmdUpdate(paths, pr)
 	case "update-finish":
 		return cmdUpdateFinish(paths, pr, rest)
+	case "cert-repair":
+		return cmdCertRepair(paths, pr)
 	case "cert":
 		arg := ""
 		if len(rest) > 0 {
@@ -289,6 +291,7 @@ func runPreviewServer(distFS fs.FS, listen string) error {
 }
 
 func runMenu(paths config.Paths, pr printer) error {
+	offerCertRepair(paths, pr)
 	for {
 		fmt.Println()
 		if pr.lang == "en" {
@@ -376,6 +379,7 @@ Usage: singgate [subcommand]
   reset-password    reset the panel password (random)
   restart           validate config and restart the sing-box core
   log               show recent service logs
+  cert-repair       repair the current certificate
   cert [domain]     switch certificate mode or change domain / IP
   update            update sing-box core and SingGate panel
   switch-channel stable|test  switch both components immediately
@@ -396,6 +400,7 @@ Usage: singgate [subcommand]
   reset-password    重置面板密码（随机生成）
   restart           校验配置并重启 sing-box 内核
   log               查看最近服务日志
+  cert-repair       修复当前证书
   cert [domain]     切换证书模式或更换域名 / IP
   update            更新 sing-box 内核与 SingGate 面板
   switch-channel stable|test  立即切换面板与内核的更新通道

@@ -212,6 +212,7 @@ func InspectCert(p Paths, settings Settings) CertInfo {
 	info := CertInfo{
 		IsIP:     isIP,
 		WarnDays: warnDays,
+		ACMEPort: settings.ValidationPort(),
 	}
 
 	certPath, keyPath, err := DiscoverCertFiles(p, settings)
@@ -662,7 +663,7 @@ func ClassifyCertFailure(logOut string, mode CertMode) string {
 		return "cert_rate_limited"
 	case strings.Contains(low, "cloudflare") && (strings.Contains(low, "403") || strings.Contains(low, "401") || strings.Contains(low, "unauthorized") || strings.Contains(low, "invalid")):
 		return "cert_cf_token_bad"
-	case strings.Contains(low, "address already in use") && strings.Contains(low, ":80"):
+	case strings.Contains(low, "address already in use") && (strings.Contains(low, ":80") || strings.Contains(low, ":443")):
 		return "cert_port80_busy"
 	case strings.Contains(low, "connection refused") || strings.Contains(low, "timeout during connect") || strings.Contains(low, "port 80"):
 		return "cert_port80_unreachable"

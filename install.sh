@@ -23,6 +23,7 @@ SELF_LINK="/usr/local/bin/singgate"
 
 CERT_MODE="ip"
 CERT_MODE_SET=0
+ACME_PORT=0
 DOMAIN=""
 CF_TOKEN="${SG_CF_TOKEN:-}"
 unset SG_CF_TOKEN
@@ -250,8 +251,8 @@ interactive_setup() {
   if ((!CERT_MODE_SET)); then
     printf '\n\033[1mSingGate v%s\033[0m\n\n' "$SG_VERSION" >/dev/tty
     printf '%s\n' "$(L '请选择 HTTPS 证书方式：' 'Choose HTTPS certificate mode:')" >/dev/tty
-    printf '  1) %s\n' "$(L 'IP 证书模式（默认）：免域名、免 Cloudflare，直接用本机公网 IP 申请（需放行 TCP 80）' 'IP certificate (default): no domain or Cloudflare needed; uses public IP (requires TCP 80)')" >/dev/tty
-    printf '  2) %s\n' "$(L '端口模式：使用域名通过 HTTP-01 自动申请（需将域名解析到本机并放行 TCP 80）' 'Port mode: domain HTTP-01 via port 80 (point DNS here and open TCP 80)')" >/dev/tty
+    printf '  1) %s\n' "$(L 'IP 证书模式（默认）：免域名、免 Cloudflare，直接用本机公网 IP 申请（优先 TCP 80，占用时尝试 443）' 'IP certificate (default): no domain or Cloudflare needed; uses public IP (TCP 80, or 443 if busy)')" >/dev/tty
+    printf '  2) %s\n' "$(L '端口模式：域名解析到本机，优先 TCP 80，占用时尝试 443' 'Port mode: point DNS here, TCP 80 or 443')" >/dev/tty
     printf '  3) %s\n' "$(L 'DNS API 模式：使用 Cloudflare API Token（无需 80 端口，支持 *.泛域名）' 'DNS API mode: Cloudflare API Token (no port 80 needed, supports *.wildcards)')" >/dev/tty
     printf '  4) %s\n' "$(L '手动证书模式：使用自备证书文件（/etc/singgate/certs/）' 'Manual certificate: bring your own cert files (/etc/singgate/certs/)')" >/dev/tty
     local c
@@ -339,6 +340,34 @@ detect_ip() {
   DOMAIN=$(normalize_host "$DOMAIN")
 }
 
+offer_dns() {
+  warn "$(L '可改用 DNS API 申请域名证书，需要域名和 Cloudflare API Token。' 'DNS API requires a domain and Cloudflare API token. It cannot issue an IP certificate.')"
+  has_tty || return 1
+  local answer
+  answer=$(ask "$(L '切换到 DNS API 模式？[Y/n] ' 'Switch to DNS API mode? [Y/n] ')" y)
+  [[ $answer == [yY] || $answer == [yY][eE][sS] ]] || return 1
+  if [[ $CERT_MODE == ip ]]; then DOMAIN=""; fi
+  CERT_MODE=dns
+  CERT_MODE_SET=1
+  ACME_PORT=0
+  interactive_setup
+}
+
+select_acme_port() {
+  local port listeners
+  for port in 80 443; do
+    listeners=$(ss -Hltn "sport = :$port") || die "$(L '无法检查 TCP 端口' 'Cannot inspect TCP ports')"
+    if [[ -z $listeners ]]; then
+      ACME_PORT=$port
+      if has_tty; then info "$(L "证书申请与续期需放行 TCP $port" "Allow TCP $port for issuance and renewal")"; fi
+      return 0
+    fi
+  done
+  if ! has_tty; then echo SG_ACME_PORTS_BUSY >&2; fi
+  warn "$(L 'TCP 80 和 443 均已占用。' 'TCP ports 80 and 443 are both in use.')"
+  offer_dns || die "$(L '无法进行端口验证' 'No validation port available')"
+}
+
 preflight_checks() {
   log "$(L '检查端口与证书前置条件' 'Running certificate preflight checks')"
   case "$CERT_MODE" in
@@ -347,14 +376,9 @@ preflight_checks() {
       if [[ -z $ACME_SERVER ]] && ! is_public_ip "$DOMAIN"; then
         die "$(L "不支持内网或保留 IP：$DOMAIN" "Private/reserved IP not supported: $DOMAIN")"
       fi
-      local busy
-      busy=$(ss -Hltnp 'sport = :80' 2>/dev/null || true)
-      [[ -z $busy ]] || die "$(L '80 端口已被其他程序占用，IP 证书需要 80 端口完成 HTTP-01 验证' 'Port 80 is busy; IP certificate needs TCP 80 for HTTP-01')" ;;
+      ;;
     port)
       [[ $DOMAIN =~ $DOMAIN_RE ]] || die "$(L "域名格式不正确：$DOMAIN" "Invalid domain: $DOMAIN")"
-      local busy
-      busy=$(ss -Hltnp 'sport = :80' 2>/dev/null || true)
-      [[ -z $busy ]] || die "$(L '80 端口已被其他程序占用，请释放 80 端口或改用 DNS API 模式' 'Port 80 is busy; free TCP 80 or use DNS API mode')"
       if [[ -z $ACME_SERVER ]]; then
         local ips v6 mine6 bad6="" a
         ips=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
@@ -598,10 +622,11 @@ main() {
   fi
   resolve_singgate_release
   interactive_setup
-  check_existing
   ((deps_ready)) || install_deps
   detect_ip
+  if [[ $CERT_MODE == ip || $CERT_MODE == port ]]; then select_acme_port; fi
   preflight_checks
+  check_existing
   install_binaries
   prepare_manual_cert
 
@@ -611,47 +636,57 @@ main() {
   chmod 600 "$summary_file"
   trap 'rm -f "$summary_file"' EXIT
 
-  local init_args=(
-    --cert-mode "$CERT_MODE"
-    --domain "$DOMAIN"
-    --server-ip "$SERVER_IP"
-    --tls "$TLS_ENV"
-    --lang "$SG_LANG"
-    --out-secrets "$summary_file"
-  )
-  [[ -n $PANEL_PORT ]] && init_args+=(--panel-port "$PANEL_PORT")
-  [[ -n $ACME_SERVER ]] && init_args+=(--acme-server "$ACME_SERVER")
+  while :; do
+    local init_args=(
+      --cert-mode "$CERT_MODE"
+      --domain "$DOMAIN"
+      --server-ip "$SERVER_IP"
+      --tls "$TLS_ENV"
+      --lang "$SG_LANG"
+      --out-secrets "$summary_file"
+    )
+    [[ -n $PANEL_PORT ]] && init_args+=(--panel-port "$PANEL_PORT")
+    [[ -n $ACME_SERVER ]] && init_args+=(--acme-server "$ACME_SERVER")
 
-  SG_CF_TOKEN="$CF_TOKEN" "$SELF_BIN" install-init "${init_args[@]}" \
-    || { cleanup_failed_install; die "$(L '初始化配置失败' 'Failed to initialize config')"; }
-  chown root:sing-box "$ROOT_DIR/config.json" 2>/dev/null || true
-  chmod 640 "$ROOT_DIR/config.json"
+    SG_ACME_PORT="$ACME_PORT" SG_CF_TOKEN="$CF_TOKEN" "$SELF_BIN" install-init "${init_args[@]}" \
+      || { cleanup_failed_install; die "$(L '初始化配置失败' 'Failed to initialize config')"; }
+    chown root:sing-box "$ROOT_DIR/config.json" 2>/dev/null || true
+    chmod 640 "$ROOT_DIR/config.json"
 
-  local p_port n_port fw_specs=()
-  p_port=$(json_num panel_port "$summary_file")
-  n_port=$(json_num node_port "$summary_file")
-  [[ $CERT_MODE == ip || $CERT_MODE == port ]] && fw_specs+=(80/tcp)
-  fw_specs+=("${p_port}/tcp" "${n_port}/udp")
+    local p_port n_port fw_specs=()
+    p_port=$(json_num panel_port "$summary_file")
+    n_port=$(json_num node_port "$summary_file")
+    if ((ACME_PORT)); then fw_specs+=("${ACME_PORT}/tcp"); fi
+    fw_specs+=("${p_port}/tcp" "${n_port}/udp")
 
-  log "$(L '配置系统服务与防火墙' 'Configuring systemd services and firewall')"
-  write_systemd_units
-  open_firewall_ports "${fw_specs[@]}"
+    log "$(L '配置系统服务与防火墙' 'Configuring systemd services and firewall')"
+    write_systemd_units
+    if ((ACME_PORT)); then open_firewall_ports "${ACME_PORT}/tcp"; fi
 
-  # Start sing-box core and wait until a real HTTPS certificate is issued (never use temp/self-signed certs).
-  log "$(L '启动 sing-box 并等待证书签发' 'Starting sing-box and waiting for HTTPS certificate')"
-  systemctl enable --now singgate-core >/dev/null 2>&1 \
-    || { cleanup_failed_install; journalctl -u singgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
+    # Start sing-box core and wait until a real HTTPS certificate is issued (never use temp/self-signed certs).
+    log "$(L '启动 sing-box 并等待证书签发' 'Starting sing-box and waiting for HTTPS certificate')"
+    systemctl enable --now singgate-core >/dev/null 2>&1 \
+      || { cleanup_failed_install; journalctl -u singgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
 
-  if [[ $CERT_MODE != manual ]]; then
-    local cert_out=""
-    if ! cert_out=$("$SELF_BIN" wait-cert --timeout 120 2>&1); then
-      cleanup_failed_install
-      if [[ -n $CF_TOKEN ]]; then cert_out=${cert_out//"$CF_TOKEN"/***} ; fi
-      printf '%s\n' "$cert_out" | tail -n 15 >&2
-      die "$(L 'HTTPS 证书申请失败，安装已停止（未残留配置，修复后可直接重跑安装命令）' 'HTTPS certificate issuance failed; installation aborted cleanly so you can fix and re-run')"
+    if [[ $CERT_MODE != manual ]]; then
+      local cert_out=""
+      if ! cert_out=$("$SELF_BIN" wait-cert --timeout 120 2>&1); then
+        cleanup_failed_install
+        if [[ -n $CF_TOKEN ]]; then cert_out=${cert_out//"$CF_TOKEN"/***} ; fi
+        printf '%s\n' "$cert_out" | tail -n 15 >&2
+        if ((ACME_PORT)) && offer_dns; then
+          TOTAL=$((TOTAL + 3))
+          preflight_checks
+          continue
+        fi
+        die "$(L 'HTTPS 证书申请失败，安装已停止（未残留配置，修复后可直接重跑安装命令）' 'HTTPS certificate issuance failed; installation aborted cleanly so you can fix and re-run')"
+      fi
+      info "$(L 'HTTPS 证书已就绪' 'HTTPS certificate is ready')"
     fi
-    info "$(L 'HTTPS 证书已就绪' 'HTTPS certificate is ready')"
-  fi
+
+    break
+  done
+  open_firewall_ports "${p_port}/tcp" "${n_port}/udp"
 
   log "$(L '启动管理面板并校验服务状态' 'Starting panel and verifying services')"
   systemctl enable --now singgate >/dev/null 2>&1 \

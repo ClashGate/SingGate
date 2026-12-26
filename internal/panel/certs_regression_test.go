@@ -193,3 +193,41 @@ func TestCertDomainAuthWriteFailureRestoresOriginalState(t *testing.T) {
 		t.Fatal("original credentials changed")
 	}
 }
+
+func TestCertificateRecovery(t *testing.T) {
+	srv, p, _, token := setupTestServer(t)
+	old := []byte("original")
+	if err := os.WriteFile(p.ConfigJSON, old, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	ops := srv.ops
+	ops.PortIsAvailable = func(int, []string) bool { return false }
+	if err := RepairCertificate(p, ops, true); !errors.Is(err, ErrValidationPortsBusy) {
+		t.Fatalf("expected port conflict, got %v", err)
+	}
+	ops.PortIsAvailable = func(port int, _ []string) bool { return port == 443 }
+	ops.WaitForCert = func(config.Paths, config.Settings, time.Duration) (config.CertInfo, string, error) {
+		return config.CertInfo{}, "", errors.New("timeout")
+	}
+	if err := RepairCertificate(p, ops, false); err == nil {
+		t.Fatal("expected repair failure")
+	}
+	if got, err := os.ReadFile(p.ConfigJSON); err != nil || !bytes.Equal(got, old) {
+		t.Fatalf("failed to roll back: %v", err)
+	}
+	if err := RepairCertificate(p, ops, true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := config.LoadState(p)
+	if err != nil || st.Settings.ValidationPort() != 443 || len(st.Live) != 1 || st.Live[0].Password != "initial-password-1" {
+		t.Fatalf("unexpected state after recovery: %v", err)
+	}
+	auth, err := config.LoadPanelAuth(p)
+	if err != nil || auth.SubToken != token {
+		t.Fatal("subscription changed")
+	}
+	raw, err := os.ReadFile(p.ConfigJSON)
+	if err != nil || !bytes.Contains(raw, []byte("disable_http_challenge")) || bytes.Contains(raw, []byte("disable_tls_alpn_challenge")) {
+		t.Fatalf("wrong ACME challenge: %v", err)
+	}
+}

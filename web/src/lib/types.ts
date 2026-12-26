@@ -75,6 +75,7 @@ export interface CertInfo {
   days_left: number | null
   hours_left: number | null
   is_ip: boolean
+  acme_port?: number
   warn_days: number
   error?: string
 }

@@ -135,7 +135,7 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 
 	var installFlags []string
 	installFlags = append(installFlags, "--cert-mode", shellQuote(certMode))
-	if domain != "" {
+	if certMode != "ip" && domain != "" {
 		installFlags = append(installFlags, "--domain", shellQuote(domain))
 	}
 	if panelPort >= 1 && panelPort <= 65535 {
@@ -171,7 +171,12 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 		logText = logText[len(logText)-8192:]
 	}
 	if err != nil {
-		s.finishDeploy(false, logText, err.Error())
+		reason := err.Error()
+		if strings.Contains(logText, "SG_ACME_PORTS_BUSY\n") {
+			reason = "cert_ports_busy"
+			logText = strings.ReplaceAll(logText, "SG_ACME_PORTS_BUSY\n", "")
+		}
+		s.finishDeploy(false, logText, reason)
 		return
 	}
 	s.finishDeploy(true, logText, "")

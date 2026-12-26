@@ -510,6 +510,7 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 
 	settings := config.Settings{
 		CertMode:       cm,
+		ACMETLSALPN:    (cm == config.CertModeIP || cm == config.CertModePort) && os.Getenv("SG_ACME_PORT") == "443",
 		Domain:         dom,
 		ServerIP:       strings.TrimSpace(*serverIP),
 		TLSEnv:         te,
@@ -672,8 +673,8 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 
 	pr.printf("当前证书：%s（%s）", config.BaseDomain(st.Settings), certModeLabel(st.Settings.CertMode, pr))
 	pr.printf("请选择新的证书方式：")
-	pr.printf("  1) IP 证书（HTTP-01，无需域名，占用 80 端口）")
-	pr.printf("  2) 端口模式（HTTP-01，单域名，需解析到本机并开放 80 端口）")
+	pr.printf("  1) IP 证书（无需域名，TCP 80 或 443）")
+	pr.printf("  2) 端口模式（单域名，需解析到本机并开放 TCP 80 或 443）")
 	pr.printf("  3) Cloudflare DNS（DNS-01，支持泛域名，无需 80 端口）")
 	pr.printf("  4) 手动证书（自行上传 fullchain.pem 与 privkey.pem）")
 
@@ -777,11 +778,9 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		}
 	}
 
-	if (mode == config.CertModeIP || mode == config.CertModePort) &&
-		st.Settings.CertMode != config.CertModeIP && st.Settings.CertMode != config.CertModePort {
-		if !config.PortIsAvailable(80, []string{"tcp"}) {
-			return errors.New(pr.t("TCP 80 端口当前已被占用，无法进行 HTTP-01 验证"))
-		}
+	validationPort, available := st.Settings.SelectValidationPort(mode, config.PortIsAvailable)
+	if !available {
+		return errors.New(pr.t("TCP 80 和 443 均被占用，请使用域名和 DNS API"))
 	}
 
 	useCertsNew := false
@@ -851,6 +850,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 
 	candSettings := st.Settings
 	candSettings.CertMode = mode
+	candSettings.ACMETLSALPN = validationPort == 443
 	candSettings.Domain = target
 	if mode == config.CertModeIP {
 		candSettings.ServerIP = target
@@ -881,7 +881,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		return err
 	}
 	if mode == config.CertModeIP || mode == config.CertModePort {
-		config.OpenFirewall([]string{"80/tcp"})
+		config.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
 	}
 	expectedLive := config.ExpectedCorePorts(st, clusterPort)
 	if out, err := config.ReloadOrRestartCore(paths, expectedLive); err != nil {
@@ -1110,4 +1110,55 @@ func certModeLabel(m config.CertMode, pr printer) string {
 	default:
 		return string(m)
 	}
+}
+
+func offerCertRepair(paths config.Paths, pr printer) {
+	st, err := config.LoadState(paths)
+	if err != nil {
+		return
+	}
+	info := config.InspectCert(paths, st.Settings)
+	if info.Valid {
+		return
+	}
+	if info.NotAfter > 0 && info.NotAfter <= time.Now().Unix() {
+		pr.printf("HTTPS 证书已过期，面板可能无法正常访问。")
+	} else {
+		pr.printf("未找到有效的 HTTPS 证书。")
+	}
+	if st.Settings.ValidationPort() != 0 && !config.PortIsAvailable(80, []string{"tcp"}) && !config.PortIsAvailable(443, []string{"tcp"}) {
+		listeners := config.QueryCoreStatus(paths).ListeningPorts
+		if !listeners[80] && !listeners[443] {
+			pr.printf("TCP 80 和 443 均被占用，请使用域名和 DNS API")
+		}
+	}
+	pr.printf("1. 自动修复证书（推荐）\n2. 更换证书模式\n3. 稍后处理")
+	var repairErr error
+	switch pr.prompt("请选择 [1-3]：") {
+	case "1":
+		repairErr = cmdCertRepair(paths, pr)
+	case "2":
+		repairErr = cmdCert(paths, pr, "")
+	}
+	if repairErr != nil {
+		fmt.Println(repairErr)
+	}
+}
+
+func cmdCertRepair(paths config.Paths, pr printer) error {
+	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
+	err := panel.RepairCertificate(paths, panel.DefaultCoreOps(), false)
+	switch {
+	case errors.Is(err, panel.ErrValidationPortsBusy):
+		return errors.New(pr.t("TCP 80 和 443 均被占用，请使用域名和 DNS API"))
+	case errors.Is(err, panel.ErrExternalCertificate):
+		return errors.New(pr.t("请更新手动证书或自定义配置后重启服务。"))
+	case err != nil:
+		return fmt.Errorf("%s %w", pr.t("修复失败，请运行 singgate log 查看原因。"), err)
+	}
+	if err := exec.Command("systemctl", "restart", config.PanelService).Run(); err != nil {
+		return fmt.Errorf("systemctl restart singgate: %w", err)
+	}
+	pr.printf("证书校验通过，请重新打开面板。")
+	return nil
 }

@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -305,7 +306,7 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 		return
 	}
 
-	// Preflight for HTTP-01 modes (port / ip)
+	// Preflight for port-based modes (port / ip)
 	if mode == config.CertModePort {
 		if resolved, matched := s.ops.CheckDNS(target, st.Settings); !matched {
 			detail := strings.Join(resolved, ", ")
@@ -313,12 +314,9 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 			return
 		}
 	}
-	if (mode == config.CertModePort || mode == config.CertModeIP) &&
-		st.Settings.CertMode != config.CertModePort && st.Settings.CertMode != config.CertModeIP {
-		if !s.ops.PortIsAvailable(80, []string{"tcp"}) {
-			s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
-			return
-		}
+	if _, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable); !available {
+		s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
+		return
 	}
 
 	if !s.beginCertTask("mode") {
@@ -406,6 +404,12 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 
 	candSettings := st.Settings
 	candSettings.CertMode = mode
+	validationPort, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable)
+	if !available {
+		s.finishCertTask(false, CodeCertPort80Busy, nil, "")
+		return
+	}
+	candSettings.ACMETLSALPN = validationPort == 443
 	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		candSettings.CFToken = cfToken
 	}
@@ -434,7 +438,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 	}
 
 	if mode == config.CertModeIP || mode == config.CertModePort {
-		s.ops.OpenFirewall([]string{"80/tcp"})
+		s.ops.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
 	}
 
 	expectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
@@ -469,6 +473,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		return
 	}
 	cur.Settings.CertMode = mode
+	cur.Settings.ACMETLSALPN = candSettings.ACMETLSALPN
 	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		cur.Settings.CFToken = cfToken
 	}
@@ -602,12 +607,9 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 
-	if (mode == config.CertModePort || mode == config.CertModeIP) &&
-		st.Settings.CertMode != config.CertModePort && st.Settings.CertMode != config.CertModeIP {
-		if !s.ops.PortIsAvailable(80, []string{"tcp"}) {
-			s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
-			return
-		}
+	if _, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable); !available {
+		s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
+		return
 	}
 
 	// For manual mode, verify certs.new/ (preferred) or certs/ matches the target domain before starting.
@@ -686,6 +688,12 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	// Step 1: Obtain / verify the new certificate FIRST before touching state.json or panel.json.
 	candSettings := st.Settings
 	candSettings.CertMode = mode
+	validationPort, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable)
+	if !available {
+		s.finishCertTask(false, CodeCertPort80Busy, nil, "")
+		return
+	}
+	candSettings.ACMETLSALPN = validationPort == 443
 	candSettings.Domain = target
 	if mode == config.CertModeIP {
 		candSettings.ServerIP = target
@@ -722,7 +730,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	}
 
 	if mode == config.CertModeIP || mode == config.CertModePort {
-		s.ops.OpenFirewall([]string{"80/tcp"})
+		s.ops.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
 	}
 
 	expectedLivePorts := config.ExpectedCorePorts(st, clusterPort)
@@ -778,6 +786,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	}
 
 	cur.Settings.CertMode = mode
+	cur.Settings.ACMETLSALPN = candSettings.ACMETLSALPN
 	cur.Settings.Domain = target
 	if mode == config.CertModeIP {
 		cur.Settings.ServerIP = target

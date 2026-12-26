@@ -62,6 +62,7 @@ type Settings struct {
 	Domain         string   `json:"domain"`
 	ServerIP       string   `json:"server_ip"`
 	TLSEnv         TLSEnv   `json:"tls_env"`
+	ACMETLSALPN    bool     `json:"acme_tls_alpn,omitempty"`
 	ACMEServer     string   `json:"acme_server,omitempty"`
 	CFToken        string   `json:"cf_token,omitempty"`
 	Email          string   `json:"email,omitempty"`
@@ -230,6 +231,7 @@ type CertInfo struct {
 	DaysLeft  *int   `json:"days_left"`
 	HoursLeft *int   `json:"hours_left"`
 	IsIP      bool   `json:"is_ip"`
+	ACMEPort  int    `json:"acme_port,omitempty"`
 	WarnDays  int    `json:"warn_days"`
 	Error     string `json:"error,omitempty"`
 }

@@ -324,6 +324,7 @@ func (s *Server) ListenAndServe(ctx context.Context, listenAddr string) error {
 	s.StartUpdateWatcher(ctx)
 	if s.httpsMode {
 		s.startInventoryRefresh(ctx)
+		go s.watchCertificate(ctx)
 	}
 
 	httpSrv := &http.Server{

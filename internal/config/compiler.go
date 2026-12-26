@@ -105,8 +105,12 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				"provider":  "cloudflare",
 				"api_token": settings.CFToken,
 			}
-		default: // ip or port (HTTP-01 on port 80; port 443 is not ours)
-			acmeProvider["disable_tls_alpn_challenge"] = true
+		default:
+			if settings.ValidationPort() == 443 {
+				acmeProvider["disable_http_challenge"] = true
+			} else {
+				acmeProvider["disable_tls_alpn_challenge"] = true
+			}
 		}
 		cfg["certificate_providers"] = []map[string]any{acmeProvider}
 	}

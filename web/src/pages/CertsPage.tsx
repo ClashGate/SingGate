@@ -191,7 +191,7 @@ export function CertsPage({
           ? t('Cloudflare Origin CA（15 年）')
           : settings.cert_mode === 'manual'
             ? t('手动证书')
-            : t('端口模式（HTTP-01）')
+            : t('端口模式')
 
   const domainDisplay = currentTarget
     ? `https://${currentTarget.includes(':') && !currentTarget.startsWith('[') ? `[${currentTarget}]` : currentTarget}`
@@ -518,7 +518,7 @@ export function CertsPage({
 
         <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-[var(--sg-border)] pt-4">
           {[
-            { label: t('当前模式'), value: modeLabel },
+            { label: t('当前模式'), value: cert.acme_port ? `${modeLabel} · TCP ${cert.acme_port}` : modeLabel },
             { label: t('颁发者'), value: cert.issuer || '—' },
             { label: t('过期时间'), value: cert.expires || '—' },
             { label: t('剩余天数'), value: days !== null ? t('{n} 天', { n: days }) : '—', warn: isExpiring },
@@ -749,7 +749,7 @@ export function CertsPage({
             <ol className="sg-cert-steps">
               <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: ipGuideTarget })}</li>
               <li>{t('证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。')}</li>
-              <li>{t('放行防火墙 / 安全组 TCP 80 端口，且本机 80 端口未被占用（到期自动续期同样需要）。')}</li>
+              <li>{t('证书申请和续期需要放行选用的 TCP 端口（80 或 443）。')}</li>
             </ol>
           )}
 
@@ -757,7 +757,7 @@ export function CertsPage({
             <ol className="sg-cert-steps">
               <li>{t('{domain} 的 A / AAAA 记录需指向本机公网 IP（删除无关 AAAA 记录）。', { domain: domainGuideTarget })}</li>
               <li>{t('Cloudflare 解析请设为灰云（DNS only）。')}</li>
-              <li>{t('放行防火墙 / 安全组 TCP 80 端口，且本机 80 端口未被占用（到期自动续期同样需要）。')}</li>
+              <li>{t('证书申请和续期需要放行选用的 TCP 端口（80 或 443）。')}</li>
             </ol>
           )}
 

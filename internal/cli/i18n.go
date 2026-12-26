@@ -8,6 +8,13 @@ import (
 
 // CLILang holds zh or en translations for CLI messages.
 var cliEN = map[string]string{
+	"HTTPS 证书已过期，面板可能无法正常访问。": "The HTTPS certificate has expired. The panel may be inaccessible.",
+	"未找到有效的 HTTPS 证书。": "No valid HTTPS certificate found.",
+	"1. 自动修复证书（推荐）\n2. 更换证书模式\n3. 稍后处理": "1. Repair certificate (recommended)\n2. Change certificate mode\n3. Later",
+	"请选择 [1-3]：": "Select [1-3]: ",
+	"请更新手动证书或自定义配置后重启服务。": "Update the manual certificate or custom configuration and restart the service.",
+	"修复失败，请运行 singgate log 查看原因。": "Repair failed. Run singgate log for details.",
+	"证书校验通过，请重新打开面板。": "Certificate verified. Reopen the panel.",
 	"请先退出自定义服务端模式": "Exit custom server mode first",
 
 	"尚未安装，请先运行一键安装命令":              "Not installed yet. Run the one-click install command first.",
@@ -69,8 +76,8 @@ var cliEN = map[string]string{
 	"面板存在未应用的草稿，请先在面板应用或丢弃后再更换证书": "Unapplied panel drafts detected. Apply or discard them in the panel first.",
 	"当前证书：%s（%s）":                                 "Current certificate: %s (%s)",
 	"请选择新的证书方式：":                                  "Choose a new certificate mode:",
-	"  1) IP 证书（HTTP-01，无需域名，占用 80 端口）":           "  1) IP certificate (HTTP-01, no domain needed, uses port 80)",
-	"  2) 端口模式（HTTP-01，单域名，需解析到本机并开放 80 端口）":      "  2) Port mode (HTTP-01, single domain pointing here, port 80 open)",
+	"  1) IP 证书（无需域名，TCP 80 或 443）":           "  1) IP certificate (no domain needed, TCP 80 or 443)",
+	"  2) 端口模式（单域名，需解析到本机并开放 TCP 80 或 443）":      "  2) Port mode (single domain pointing here, TCP 80 or 443)",
 	"  3) Cloudflare DNS（DNS-01，支持泛域名，无需 80 端口）":  "  3) Cloudflare DNS (DNS-01, supports wildcard, no port 80 needed)",
 	"  4) 手动证书（自行上传 fullchain.pem 与 privkey.pem）": "  4) Manual certificate (upload fullchain.pem and privkey.pem)",
 	"请选择 [1-4]：":     "Choose [1-4]: ",
@@ -84,7 +91,7 @@ var cliEN = map[string]string{
 	"正在验证 Cloudflare API Token…":                                "Verifying Cloudflare API Token...",
 	"Cloudflare Token 校验失败：%s":                                  "Cloudflare Token verification failed: %s",
 	"域名 %s 未解析到本机公网 IP（当前解析：%s）":                                "Domain %s does not resolve to this server's public IP (resolved: %s).",
-	"TCP 80 端口当前已被占用，无法进行 HTTP-01 验证":                           "TCP port 80 is already in use; cannot run HTTP-01 validation.",
+	"TCP 80 和 443 均被占用，请使用域名和 DNS API":                           "TCP 80 and 443 are busy. Use a domain and DNS API.",
 	"请将新证书放入 %s（或 %s）并命名为 fullchain.pem 和 privkey.pem，然后按回车继续…": "Place fullchain.pem and privkey.pem in %s (or %s), then continue...",
 	"手动证书校验失败：%s":                                               "Manual certificate validation failed: %s",
 	"将切换到：%s（%s）":                                               "Switching to: %s (%s)",

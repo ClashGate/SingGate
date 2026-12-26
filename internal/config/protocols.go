@@ -263,7 +263,35 @@ func FirewallSpecsForInbound(inb Inbound) []string {
 	return out
 }
 
-// CollectFirewallSpecs returns deduplicated port/proto specs for the panel, ACME port 80 (when needed), DERP, and inbounds.
+// ValidationPort keeps the chosen challenge stable across reloads and renewals.
+func (s Settings) ValidationPort() int {
+	if s.CertMode != CertModeIP && s.CertMode != CertModePort {
+		return 0
+	}
+	if s.ACMETLSALPN {
+		return 443
+	}
+	return 80
+}
+
+// SelectValidationPort probes only when entering a port-based certificate mode.
+// During renewal the current listener may belong to sing-box itself.
+func (s Settings) SelectValidationPort(mode CertMode, available func(int, []string) bool) (int, bool) {
+	if mode != CertModeIP && mode != CertModePort {
+		return 0, true
+	}
+	if port := s.ValidationPort(); port != 0 {
+		return port, true
+	}
+	for _, port := range []int{80, 443} {
+		if available(port, []string{"tcp"}) {
+			return port, true
+		}
+	}
+	return 0, false
+}
+
+// CollectFirewallSpecs returns deduplicated port/proto specs for the panel, ACME, DERP, and inbounds.
 func CollectFirewallSpecs(settings Settings, inbounds []Inbound) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -273,8 +301,8 @@ func CollectFirewallSpecs(settings Settings, inbounds []Inbound) []string {
 			out = append(out, spec)
 		}
 	}
-	if settings.CertMode == CertModeIP || settings.CertMode == CertModePort {
-		add("80/tcp")
+	if port := settings.ValidationPort(); port != 0 {
+		add(fmt.Sprintf("%d/tcp", port))
 	}
 	if settings.PanelPort > 0 {
 		add(fmt.Sprintf("%d/tcp", settings.PanelPort))

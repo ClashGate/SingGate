@@ -315,6 +315,11 @@ export function ClusterPage({
         if (controller.signal.aborted) return
         setDeployOffline(false)
         setDeployStatus(task)
+        if (task.done && task.ok) {
+          setSshPass('')
+          setSshKey('')
+          setSshCFToken('')
+        }
         if (task.running) timer = window.setTimeout(poll, 2500)
       } catch {
         if (controller.signal.aborted) return
@@ -347,9 +352,6 @@ export function ClusterPage({
         onNotify(res.running ? t('已有部署任务正在进行，本次请求未启动') : t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
         return
       }
-      setSshPass('')
-      setSshKey('')
-      setSshCFToken('')
       setDeployStatus({ running: true, host: sshHost.trim() })
     } catch {
       onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
@@ -451,7 +453,12 @@ export function ClusterPage({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-xs font-semibold min-w-0">
                 <span className="block mb-1.5">{t('服务器地址')}</span>
-                <SgInput className="w-full" placeholder="203.0.113.10" value={sshHost} onChange={event => setSshHost(event.target.value)} />
+                <SgInput className="w-full" placeholder="203.0.113.10" value={sshHost} onChange={event => {
+                  setSshHost(event.target.value)
+                  setSshPass('')
+                  setSshKey('')
+                  setSshCFToken('')
+                }} />
               </label>
               <label className="block text-xs font-semibold min-w-0">
                 <span className="block mb-1.5">{t('SSH 端口')}</span>
@@ -478,7 +485,7 @@ export function ClusterPage({
                 onValueChange={(value) => setSshCertMode(value as 'ip' | 'port' | 'dns')}
                 options={[
                   { value: 'ip', label: 'IP' },
-                  { value: 'port', label: 'Port (HTTP-01)' },
+                  { value: 'port', label: t('端口模式') },
                   { value: 'dns', label: 'Cloudflare DNS' },
                 ]}
               />
@@ -518,7 +525,7 @@ export function ClusterPage({
             </SgButton>
             {deployOffline && <p role="status" className="sg-callout is-warn">{t('暂时无法获取部署状态，正在重试')}</p>}
             {deployStatus?.host && <p className="text-xs">{t('部署目标')} · {deployStatus.host}</p>}
-            {deployStatus?.done && (
+            {deployStatus?.done && deployStatus.host === sshHost.trim() && (
               <p
                 role="status"
                 className="rounded-xl border px-3 py-2 text-xs font-medium"
@@ -529,10 +536,12 @@ export function ClusterPage({
                 }
               >
                 {deployStatus.ok ? t('SSH 部署完成') : t('SSH 部署失败')}
-                {!deployStatus.ok && deployStatus.error && <span> · {deployStatus.error}</span>}
+                {!deployStatus.ok && deployStatus.error && <span> · {deployStatus.error === 'cert_ports_busy'
+                    ? t('80 和 443 端口均已被占用，建议使用 DNS API 模式。')
+                    : deployStatus.error}</span>}
               </p>
             )}
-            {deployStatus?.log && (
+            {deployStatus?.log && deployStatus.host === sshHost.trim() && (
               <details>
                 <summary className="text-xs cursor-pointer">{t('部署日志（可能包含凭据）')}</summary>
                 <pre
