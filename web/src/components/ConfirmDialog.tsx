@@ -7,6 +7,7 @@ export interface ConfirmState {
   message: string
   confirmText: string
   tone: 'default' | 'danger' | 'warn'
+  onCancel?: () => void
   onConfirm: (() => void) | null
 }
 
@@ -17,6 +18,10 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
+  const cancel = () => {
+    onClose()
+    dialog.onCancel?.()
+  }
   const handleConfirm = () => {
     const fn = dialog.onConfirm
     onClose()
@@ -24,16 +29,16 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
   }
 
   return (
-    <Modal open={dialog.open} title={dialog.title || t('确认操作')} closeLabel={t('关闭')} onClose={onClose}>
+    <Modal open={dialog.open} title={dialog.title || t('确认操作')} closeLabel={t('关闭')} onClose={cancel}>
       <p className="text-sm leading-relaxed sg-wrap" style={{ color: 'var(--sg-text-secondary)' }}>
         {dialog.message}
       </p>
-      <div className="flex items-center justify-end gap-2.5 mt-6">
-        <SgButton tone="secondary" size="sm" onClick={onClose}>
+      <div className="sg-dialog-actions">
+        <SgButton tone="secondary" size="sm" onClick={cancel} data-autofocus={dialog.tone === 'danger' || undefined}>
           {t('取消')}
         </SgButton>
         <SgButton
-          data-autofocus
+          data-autofocus={dialog.tone !== 'danger' || undefined}
           tone={dialog.tone === 'danger' ? 'danger' : 'primary'}
           size="sm"
           onClick={handleConfirm}

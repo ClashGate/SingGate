@@ -46,8 +46,8 @@ import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
 import { LoginSky } from './components/LoginSky'
 import { LiquidBackdrop } from './components/LiquidBackdrop'
-import { ClusterProgress, ClusterTarget } from './components/ClusterProgress'
-import { Modal } from './components/Modal'
+import { TaskProgress, ClusterTarget } from './components/TaskProgress'
+import { Modal, TaskDialog } from './components/Modal'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
@@ -215,10 +215,12 @@ export function App() {
   const [busyKey, renderBusyKey] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
   // A detached panel upgrade is being tracked; the page reloads when it lands.
+  const [upgradeMessage, setUpgradeMessage] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const upgradingRef = useRef(false)
   const resumeCheckedRef = useRef(false)
-  const unsavedGuardRef = useRef<(() => boolean) | null>(null)
+  const unsavedGuardRef = useRef<(() => string) | null>(null)
   const activeTabRef = useRef(activeTab)
   activeTabRef.current = activeTab
 
@@ -392,26 +394,32 @@ export function App() {
     }
   }, [ingestState])
 
+  const confirmLeave = useCallback((proceed: () => void, onCancel?: () => void) => {
+    const message = unsavedGuardRef.current?.()
+    if (!message) return false
+    setConfirm({ open: true, title: t('有未保存修改'), message, onCancel,
+      confirmText: t('放弃修改'), tone: 'danger', onConfirm: proceed })
+    return true
+  }, [t])
+
   // Browser back/forward navigation
   useEffect(() => {
     const onPop = () => {
       const next = tabFromPath(window.location.pathname)
-      if (next !== activeTabRef.current && unsavedGuardRef.current && !unsavedGuardRef.current()) {
-        window.history.pushState(null, '', TAB_PATHS[activeTabRef.current])
-        return
+      const proceed = () => {
+        const locked = tabLockedMessage(next)
+        const target = locked ? 'home' : next
+        setActiveTab(target)
+        if (locked) showToast(locked, false)
+        if (window.location.pathname !== TAB_PATHS[target]) window.history.replaceState(null, '', TAB_PATHS[target])
       }
-      const locked = tabLockedMessage(next)
-      if (locked) {
-        setActiveTab('home')
-        window.history.replaceState(null, '', '/')
-        showToast(locked, false)
-        return
-      }
-      setActiveTab(next)
+      const restoreTab = () => window.history.pushState(null, '', TAB_PATHS[activeTabRef.current])
+      if (next !== activeTabRef.current && confirmLeave(proceed, restoreTab)) return
+      proceed()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [showToast, tabLockedMessage])
+  }, [confirmLeave, showToast, tabLockedMessage])
 
   // Update browser tab title with pending count
   useEffect(() => {
@@ -460,16 +468,16 @@ export function App() {
   }, [])
 
   const selectTab = useCallback((tab: TabKey) => {
-    if (tab !== activeTabRef.current && unsavedGuardRef.current && !unsavedGuardRef.current()) return
     const locked = tabLockedMessage(tab)
     if (locked) {
       showToast(locked, false)
       return
     }
+    if (tab !== activeTabRef.current && confirmLeave(() => navigateTab(tab))) return
     navigateTab(tab)
-  }, [navigateTab, showToast, tabLockedMessage])
+  }, [confirmLeave, navigateTab, showToast, tabLockedMessage])
 
-  const registerUnsavedGuard = useCallback((guard: (() => boolean) | null) => {
+  const registerUnsavedGuard = useCallback((guard: (() => string) | null) => {
     unsavedGuardRef.current = guard
   }, [])
 
@@ -477,7 +485,7 @@ export function App() {
     if (!authed || !state) return
     const locked = tabLockedMessage(activeTab)
     if (!locked) return
-    if (unsavedGuardRef.current && !unsavedGuardRef.current()) return
+    if (unsavedGuardRef.current?.()) return
     setActiveTab('home')
     window.history.replaceState(null, '', '/')
     showToast(locked, false)
@@ -557,6 +565,7 @@ export function App() {
     async () => {
       if (upgradingRef.current) return
       upgradingRef.current = true
+      setUpgradeMessage(t('升级中…'))
       setUpgrading(true)
       setBusyKey('upgrade')
       const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
@@ -574,16 +583,19 @@ export function App() {
           }
           if (!restartShown) {
             restartShown = true
+            setUpgradeMessage(t('面板正在重启，请稍候……'))
             showToast(t('面板正在重启，请稍候……'), true)
           }
           continue
         }
         if (!d) continue
         if (d.state !== 'done') {
+          setUpgradeMessage(t('升级中…'))
           if (d.stale) break
           continue
         }
         if (Number(d.rc) === 0) {
+          setUpgradeMessage('')
           if (d.core_failed) {
             showToast(
               t('面板已升级到 v{v}，但 sing-box 内核本次未更新成功，可稍后重新执行面板升级', { v: d.version }),
@@ -603,6 +615,7 @@ export function App() {
         setBusyKey('')
         return
       }
+      setUpgradeMessage('')
       showToast(t('升级超时，正在刷新页面……'), false)
       await sleep(2500)
       window.location.reload()
@@ -715,7 +728,8 @@ export function App() {
   }
 
   const handleLogout = async () => {
-    if (unsavedGuardRef.current && !unsavedGuardRef.current()) return
+    if (loggingOut) return
+    setLoggingOut(true)
     try {
       const result = await postApi('/api/logout', {}, state?.csrf, 10000)
       if (!result.ok) {
@@ -727,6 +741,8 @@ export function App() {
         showToast(t('退出未确认，请重试'), false)
         return
       }
+    } finally {
+      setLoggingOut(false)
     }
     setAuthed(false)
     setState(null)
@@ -984,6 +1000,7 @@ export function App() {
             onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
           />
           <GlassToaster side="top" align="center" offset={16} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
+          <TaskDialog title={t('登录')} closeLabel={t('关闭')} message={loginBusy ? t('登录中…') : ''} />
           <Modal
             open={loginTosOpen}
             title={t('服务条款与禁止用途')}
@@ -1136,7 +1153,7 @@ export function App() {
                 tone="quiet"
                 size="md"
                 icon={<LogOut size={14} />}
-                onClick={handleLogout}
+                onClick={() => { if (!confirmLeave(handleLogout)) void handleLogout() }}
               >
                 {t('退出')}
               </SgButton>
@@ -1469,11 +1486,22 @@ export function App() {
       </div>
 
       {/* Dialogs & Toast */}
+      <TaskDialog title={busyKey === 'check-update' ? t('检查更新') : 'SingGate'} closeLabel={t('关闭')} message={
+        loggingOut ? t('正在退出登录…') : upgrading ? upgradeMessage
+          : busyKey === 'check-update' ? t('正在检查更新…')
+          : busyKey === '/api/upgrade' ? t('正在提交升级请求…')
+          : busyKey === '/api/apply' ? t('正在应用配置…')
+          : busyKey === '/api/discard' ? t('正在丢弃草稿…')
+          : busyKey === '/api/reset-sub' ? t('正在更换订阅链接…')
+          : busyKey === '/api/inbounds/refresh' ? t('正在刷新入站节点…')
+          : busyKey.startsWith('del-') ? t('正在删除入站节点…')
+          : busyKey === '/api/settings' ? t('正在保存设置…') : ''
+      } />
       {nodeTask && (
-        <Modal cluster open locked title={t('集群成员节点')} closeLabel={t('关闭')} onClose={() => {}}>
+        <Modal open locked title={t('集群成员节点')} closeLabel={t('关闭')} onClose={() => {}}>
           <div className="space-y-4">
             {nodeTask.name && <ClusterTarget label={nodeTask.name} address={nodeTask.origin} />}
-            <ClusterProgress message={nodeTask.action === 'all-inventory' ? t('正在获取成员节点列表…')
+            <TaskProgress message={nodeTask.action === 'all-inventory' ? t('正在获取成员节点列表…')
               : nodeTask.action === 'import-node' ? t('正在将节点添加到本地…') : t('正在移除本地导入的节点…')} />
           </div>
         </Modal>

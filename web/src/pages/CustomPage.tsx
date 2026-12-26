@@ -8,7 +8,7 @@ import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
-  registerUnsavedGuard: (guard: (() => boolean) | null) => void
+  registerUnsavedGuard: (guard: (() => string) | null) => void
   state: ClientState
   t: (key: string) => string
   tCode: (code: string) => string
@@ -33,7 +33,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
-    registerUnsavedGuard(() => window.confirm(t('放弃未保存的修改？')))
+    registerUnsavedGuard(() => t('放弃未保存的修改？'))
     return () => {
       registerUnsavedGuard(null)
       window.removeEventListener('beforeunload', warn)
@@ -240,6 +240,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
 
       <Modal
         open={!!confirm}
+        progress={busy ? confirm === 'restore' ? t('正在恢复默认服务端模板…') : t('正在校验并应用自定义配置…') : undefined}
         title={
           confirm === 'restore'
             ? t('恢复默认服务端模板')

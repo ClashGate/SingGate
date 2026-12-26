@@ -262,7 +262,7 @@ export function AddNodeModal({
 
   return (
     <>
-    <Modal open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
+    <Modal progress={busy ? t('正在保存入站节点…') : undefined} open={open} title={node ? t('编辑节点') : t('添加节点')} closeLabel={t('关闭')} maxWidth="max-w-xl" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="sg-node-form space-y-4">
         {node ? (
           <div

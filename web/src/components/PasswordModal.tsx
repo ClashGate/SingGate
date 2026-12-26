@@ -38,6 +38,7 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
   return (
     <Modal
       open={open}
+      progress={busy ? t('正在更新面板密码…') : undefined}
       title={t('修改面板密码')}
       subtitle={t('更新管理员账号 admin 的登录密码，修改后当前会话保持有效')}
       closeLabel={t('关闭')}

@@ -13,7 +13,7 @@ export function ClusterTarget({ label, address }: { label: string; address?: str
   )
 }
 
-export function ClusterProgress({ message, elapsed = 0 }: { message: string; elapsed?: number }) {
+export function TaskProgress({ message, elapsed = 0 }: { message: string; elapsed?: number }) {
   // Keep advancing between deployment polls. A restored task may already be minutes old.
   const [started] = useState(() => Date.now() - elapsed * 1000)
   const [seconds, setSeconds] = useState(elapsed)
@@ -23,14 +23,14 @@ export function ClusterProgress({ message, elapsed = 0 }: { message: string; ela
   }, [started])
   const duration = Math.max(elapsed, seconds)
   return (
-    <div className="sg-cluster-progress">
+    <div className="sg-task-progress">
       <div className="flex items-start gap-3 justify-between">
         <span role="status">{message}</span>
         <span role="timer" dir="ltr"><Timer size={14} aria-hidden />
           {String(Math.floor(duration / 60)).padStart(2, '0')}:{String(duration % 60).padStart(2, '0')}
         </span>
       </div>
-      <div className="sg-cluster-track" role="progressbar" aria-label={message} />
+      <div className="sg-task-track" role="progressbar" aria-label={message} />
     </div>
   )
 }

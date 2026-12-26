@@ -5,7 +5,7 @@ import { CircleHelp } from 'lucide-react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgSelect, SgTabs } from '../components/AdaptiveControls'
-import { ClusterProgress, ClusterTarget } from '../components/ClusterProgress'
+import { TaskProgress, ClusterTarget } from '../components/TaskProgress'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
@@ -830,7 +830,7 @@ export function ClusterPage({
       </div>
     </fieldset>
 
-    <Modal cluster
+    <Modal
       open={!!deployDialog}
       title={submitting.current ? t('正在远程部署…') : deployDialog === 'confirm' ? t('确认部署') : deploying
         ? deployStatus?.joining ? t('正在加入集群…') : t('正在远程部署…')
@@ -843,17 +843,17 @@ export function ClusterPage({
       <div className="space-y-4 text-sm">
         <ClusterTarget label={t('部署目标')} address={deployDialog === 'confirm' ? `${sshUser.trim() || 'root'}@${sshHost.trim()} · SSH ${sshPort}` : deployStatus?.host} />
         {submitting.current ? (
-          <ClusterProgress message={t('正在提交 SSH 部署请求…')} />
+          <TaskProgress message={t('正在提交 SSH 部署请求…')} />
         ) : deployDialog === 'confirm' ? (
           <>
             <p>{t('通过 SSH 安装 SingGate，完成后自动加入集群。')}</p>
-            <div className="sg-cluster-actions">
+            <div className="sg-dialog-actions">
               <SgButton disabled={busy} onClick={closeDeploy}>{t('取消')}</SgButton>
               <SgButton disabled={busy || deployOffline} tone="primary" onClick={() => void startSSHDeploy()}>{t('确认部署')}</SgButton>
             </div>
           </>
         ) : deploying ? (
-          <ClusterProgress elapsed={deployStatus?.elapsed} message={deployOffline
+          <TaskProgress elapsed={deployStatus?.elapsed} message={deployOffline
             ? t('暂时无法获取部署状态，正在重试')
             : deployStatus?.joining ? t('安装已完成，正在建立集群连接…') : t('正在通过 SSH 安装服务，首次下载可能需要几分钟。')} />
         ) : deployStatus?.done && (
@@ -890,7 +890,7 @@ export function ClusterPage({
                 <pre dir="ltr" className="text-xs whitespace-pre-wrap break-all max-h-40 overflow-auto">{deployStatus.log}</pre>
               </details>
             )}
-            <div className="sg-cluster-actions">
+            <div className="sg-dialog-actions">
               <SgButton onClick={closeDeploy}>{t('关闭')}</SgButton>
               {deployStatus.error === 'deploy_join_failed' && (
                 <SgButton tone="primary" onClick={() => {
@@ -905,7 +905,7 @@ export function ClusterPage({
         )}
       </div>
     </Modal>
-    <Modal cluster
+    <Modal
       open={tsOpen}
       locked={tsBusy}
       title={t('Tailscale 组网配置')}
@@ -915,7 +915,7 @@ export function ClusterPage({
         if (!tsBusy) setTsOpen(false)
       }}
     >
-      {tsBusy ? <ClusterProgress message={t('正在应用 Tailscale 组网配置…')} /> : (
+      {tsBusy ? <TaskProgress message={t('正在应用 Tailscale 组网配置…')} /> : (
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -1099,7 +1099,7 @@ export function ClusterPage({
       )}
     </Modal>
 
-    <Modal cluster
+    <Modal
       open={showTsKeyGuide}
       title={t('获取 Tailscale Auth Key 步骤')}
       maxWidth="max-w-md"
@@ -1120,7 +1120,7 @@ export function ClusterPage({
         </div>
       </div>
     </Modal>
-    <Modal cluster
+    <Modal
       open={!!operation}
       locked={!!task}
       title={actionTitle}
@@ -1130,7 +1130,7 @@ export function ClusterPage({
       {operation && (
         <div className="space-y-4">
           {operation.target && <ClusterTarget label={operation.name || operation.target} address={operation.target} />}
-          {task ? <ClusterProgress message={progressMessage} /> : (
+          {task ? <TaskProgress message={progressMessage} /> : (
             <>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
                 {action === 'add' ? t('两台面板将建立双向连接，并同步集群成员。')
@@ -1139,7 +1139,7 @@ export function ClusterPage({
                   : t('确认从整个集群移除此成员？')}
               </p>
               {destructive && <p className="sg-callout is-warn text-xs">{t('关联的本地导入节点也会一并移除。')}</p>}
-              <div className="sg-cluster-actions">
+              <div className="sg-dialog-actions">
                 <SgButton onClick={() => setConfirm(undefined)}>{t('取消')}</SgButton>
                 <SgButton tone={destructive ? 'danger' : 'primary'} disabled={busy}
                   onClick={() => void run(operation.action, operation.target)}>
@@ -1153,8 +1153,8 @@ export function ClusterPage({
       )}
     </Modal>
     {nameBusy && (
-      <Modal cluster open locked title={t('本机名称')} closeLabel={t('关闭')} onClose={() => {}}>
-        <ClusterProgress message={t('正在保存本机名称…')} />
+      <Modal open locked title={t('本机名称')} closeLabel={t('关闭')} onClose={() => {}}>
+        <TaskProgress message={t('正在保存本机名称…')} />
       </Modal>
     )}
     </>

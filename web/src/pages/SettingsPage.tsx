@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, GitBranch, KeyRound, Palette, Radio, RotateCw } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
-import { Modal } from '../components/Modal'
+import { Modal, TaskDialog } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
 import { GlassTabs } from '@/components/liquid-glass'
@@ -220,6 +220,11 @@ export function SettingsPage({
 
   return (
     <div id="settings-grid" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+      <TaskDialog title={t('设置')} closeLabel={t('关闭')} message={
+        restoreBusy ? t('正在恢复备份…') : customBusy ? t('正在切换配置模式…')
+          : mcpBusy && !confirmReset ? t('正在更新 MCP 设置…')
+          : rcBusy && !confirmRCReset ? t('正在更新远程控制设置…') : ''
+      } />
       <Panel id="settings-password-card" className="sg-card flex min-h-[80px]">
         <button
           type="button"
@@ -351,7 +356,7 @@ export function SettingsPage({
         </div>
       </Panel>
 
-      <Modal open={mcpEnabled && (confirmReset || !!mcpToken)} title={confirmReset ? t('重置 MCP 密钥？') : t('MCP 连接信息')}
+      <Modal progress={mcpBusy ? t('正在更新 MCP 设置…') : undefined} open={mcpEnabled && (confirmReset || !!mcpToken)} title={confirmReset ? t('重置 MCP 密钥？') : t('MCP 连接信息')}
         maxWidth={confirmReset ? 'max-w-md' : 'max-w-xl'} closeLabel={t('关闭')}
         onClose={() => {
           setMcpToken('')
@@ -400,7 +405,7 @@ export function SettingsPage({
         </div>
       </Panel>
 
-      <Modal open={rcEnabled && (confirmRCReset || !!rcToken)} title={confirmRCReset ? t('重置远程控制密钥？') : t('客户端远程控制连接信息')}
+      <Modal progress={rcBusy ? t('正在更新远程控制设置…') : undefined} open={rcEnabled && (confirmRCReset || !!rcToken)} title={confirmRCReset ? t('重置远程控制密钥？') : t('客户端远程控制连接信息')}
         maxWidth={confirmRCReset ? 'max-w-md' : 'max-w-xl'} closeLabel={t('关闭')}
         onClose={() => {
           setRcToken('')

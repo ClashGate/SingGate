@@ -14,7 +14,7 @@ import { ApiError, fetchCertTask, postApi } from '../lib/api'
 import type { CertMode, CertTaskStatus, ClientState } from '../lib/types'
 import type { ConfirmState } from '../components/ConfirmDialog'
 import { SgButton, SgInput, SgLinkButton, SgSelect } from '../components/AdaptiveControls'
-import { Modal } from '../components/Modal'
+import { Modal, TaskDialog } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface CertsPageProps {
@@ -85,6 +85,7 @@ export function CertsPage({
 
   const [taskRunning, setTaskRunning] = useState(false)
   const [taskAction, setTaskAction] = useState('')
+  const [showProgress, setShowProgress] = useState(false)
   const [taskElapsed, setTaskElapsed] = useState(0)
   const [failDetailOpen, setFailDetailOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
@@ -130,25 +131,32 @@ export function CertsPage({
   )
 
   const startPolling = useCallback(
-    (action: string) => {
+    (action: string, elapsed = 0) => {
       stopPolling()
       setTaskRunning(true)
       setBusy(true)
       setTaskAction(action)
-      setTaskElapsed(0)
+      setTaskElapsed(elapsed)
+      let pending = false
       const tick = async () => {
+        if (pending) return
+        pending = true
         try {
-          handleTaskSnapshot(await fetchCertTask())
+          const snapshot = await fetchCertTask()
+          if (pollTimerRef.current === timer) handleTaskSnapshot(snapshot)
         } catch (err) {
-          if (err instanceof ApiError && err.status === 401) {
+          if (pollTimerRef.current === timer && err instanceof ApiError && err.status === 401) {
             stopPolling()
             setTaskRunning(false)
             setBusy(false)
             onUnauthorized()
           }
+        } finally {
+          pending = false
         }
       }
-      pollTimerRef.current = window.setInterval(() => void tick(), 2000)
+      const timer = window.setInterval(() => void tick(), 2000)
+      pollTimerRef.current = timer
     },
     [handleTaskSnapshot, onUnauthorized, stopPolling]
   )
@@ -163,7 +171,7 @@ export function CertsPage({
         setBusy(true)
         setTaskAction(snap.action || '')
         setTaskElapsed(snap.elapsed || 0)
-        startPolling(snap.action || 'mode')
+        startPolling(snap.action || 'mode', snap.elapsed)
       } catch {
         // The certificate task endpoint is optional until a task starts.
       }
@@ -264,6 +272,7 @@ export function CertsPage({
       : 'node.example.com'
 
   const executeSubmit = async () => {
+    setShowProgress(true)
     setBusy(true)
     setNewPanelUrl('')
     try {
@@ -686,6 +695,11 @@ export function CertsPage({
 
       </div>
 
+      <TaskDialog title={t('HTTPS 证书管理')} closeLabel={t('关闭')}
+        elapsed={taskRunning ? taskElapsed : 0}
+        onDismiss={taskRunning ? () => setShowProgress(false) : undefined}
+        message={!busy || !showProgress ? '' : !taskRunning ? t('正在提交证书设置…')
+          : taskAction === 'domain' ? t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
       <Modal
         open={guideOpen}
         title={

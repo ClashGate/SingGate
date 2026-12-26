@@ -8,7 +8,7 @@ import { ApiError, postApi } from '../lib/api'
 import { translateCode } from '../lib/i18n'
 import type { ClientState, LangCode, RouteGroup, Routing } from '../lib/types'
 import { SgButton, SgInput } from '../components/AdaptiveControls'
-import { Modal } from '../components/Modal'
+import { Modal, TaskDialog } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   lang: LangCode
   ingest: (next: ClientState) => void
-  registerUnsavedGuard: (guard: (() => boolean) | null) => void
+  registerUnsavedGuard: (guard: (() => string) | null) => void
   onNotify?: (message: string, ok?: boolean) => void
 }
 
@@ -126,8 +126,8 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
 
   useEffect(() => {
     registerUnsavedGuard(() => {
-      if (!dirtyRef.current) return true
-      return window.confirm(t('当前分流有未保存的修改，确定离开并放弃这些修改吗？'))
+      if (!dirtyRef.current) return ''
+      return t('当前分流有未保存的修改，确定离开并放弃这些修改吗？')
     })
     return () => registerUnsavedGuard(null)
   }, [registerUnsavedGuard, t])
@@ -424,6 +424,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
         />
       )}
 
+      <TaskDialog title={t('分流规则')} closeLabel={t('关闭')} message={busy ? t('正在保存分流规则…') : ''} />
       <Modal open={!!confirm} title={confirm?.title ?? ''} closeLabel={t('关闭')} onClose={() => setConfirm(null)}>
         <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>{confirm?.message}</p>
         <div className="flex justify-end gap-2 mt-6">

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { TaskProgress } from './TaskProgress'
 import { X } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
@@ -12,7 +13,7 @@ import {
 import { useLiquidTheme } from '@/lib/theme-context'
 
 interface ModalProps {
-  cluster?: boolean
+  progress?: string
   locked?: boolean
   open: boolean
   title: string
@@ -23,7 +24,7 @@ interface ModalProps {
   children: ReactNode
 }
 
-export function Modal({ cluster = false, locked = false, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
+export function Modal({ progress, locked = !!progress, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = locked ? () => {} : onClose
@@ -82,7 +83,8 @@ export function Modal({ cluster = false, locked = false, open, title, subtitle, 
     }
   }, [open, liquid])
 
-  const mark = cluster && (
+  const content = progress ? <TaskProgress message={progress} /> : children
+  const mark = (
     <img className="sg-dialog-record" data-playing={locked} src="/brand/singgate.svg?record3" width="44" height="44" alt="" />
   )
 
@@ -110,7 +112,7 @@ export function Modal({ cluster = false, locked = false, open, title, subtitle, 
             {!locked && <GlassButton size="sm" icon={<X size={16} />} aria-label={closeLabel} className="px-0" onClick={onClose} />}
           </div>
           <div className="sg-modal-content min-h-0 min-w-0">
-            <div className="sg-dialog-body">{children}</div>
+            <div className="sg-dialog-body">{content}</div>
           </div>
         </GlassDialogContent>
       </GlassDialog>
@@ -133,7 +135,7 @@ export function Modal({ cluster = false, locked = false, open, title, subtitle, 
             tabIndex={-1}
             initial={{ opacity: 0, y: 5, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 3, scale: 0.99 }}
             transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`sg-modal-panel ${cluster ? "sg-cluster-dialog" : ""} w-full ${maxWidth} rounded-2xl outline-none flex flex-col`}
+            className={`sg-modal-panel w-full ${maxWidth} rounded-2xl outline-none flex flex-col`}
           >
             <div className="sg-modal-header flex items-start justify-between gap-3">
               {mark}
@@ -145,11 +147,37 @@ export function Modal({ cluster = false, locked = false, open, title, subtitle, 
                 <X size={17} />
               </button>}
             </div>
-            <div className="sg-modal-content min-h-0">{children}</div>
+            <div className="sg-modal-content min-h-0">{content}</div>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>,
     document.body,
+  )
+}
+
+// Avoid flashing an overlay for fast requests. Background polls never open this dialog.
+export function TaskDialog({ title, message, closeLabel, elapsed, onDismiss }: {
+  title: string
+  message: string
+  closeLabel: string
+  elapsed?: number
+  onDismiss?: () => void
+}) {
+  const active = !!message
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setVisible(false)
+      return
+    }
+    const timer = window.setTimeout(() => setVisible(true), 300)
+    return () => window.clearTimeout(timer)
+  }, [active])
+  if (!active || !visible) return null
+  return (
+    <Modal open locked={!onDismiss} title={title} closeLabel={closeLabel} onClose={onDismiss ?? (() => {})}>
+      <TaskProgress message={message} elapsed={elapsed} />
+    </Modal>
   )
 }
