@@ -12,6 +12,7 @@ import {
 import { useLiquidTheme } from '@/lib/theme-context'
 
 interface ModalProps {
+  cluster?: boolean
   locked?: boolean
   open: boolean
   title: string
@@ -22,7 +23,7 @@ interface ModalProps {
   children: ReactNode
 }
 
-export function Modal({ locked = false, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
+export function Modal({ cluster = false, locked = false, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = locked ? () => {} : onClose
@@ -81,6 +82,10 @@ export function Modal({ locked = false, open, title, subtitle, closeLabel, maxWi
     }
   }, [open, liquid])
 
+  const mark = cluster && (
+    <img className="sg-dialog-record" data-playing={locked} src="/brand/singgate.svg?record3" width="44" height="44" alt="" />
+  )
+
   if (liquid) {
     const width =
       maxWidth === 'max-w-2xl'
@@ -97,6 +102,7 @@ export function Modal({ locked = false, open, title, subtitle, closeLabel, maxWi
         <GlassDialogContent className={width} tint={0.60} blur={3} dim={0.22}
           optics={{ borderColor: '#fff', borderAlpha: .74, borderWidth: 1, light: .6, refraction: 1.1, dispersion: .07 }}>
           <div className="sg-glass-dialog-heading flex items-start justify-between gap-3 px-1">
+            {mark}
             <div className="min-w-0">
               <GlassDialogTitle id={titleId}>{title}</GlassDialogTitle>
               {subtitle && <GlassDialogDescription className="mt-1!">{subtitle}</GlassDialogDescription>}
@@ -127,9 +133,10 @@ export function Modal({ locked = false, open, title, subtitle, closeLabel, maxWi
             tabIndex={-1}
             initial={{ opacity: 0, y: 5, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 3, scale: 0.99 }}
             transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`sg-modal-panel w-full ${maxWidth} rounded-2xl outline-none flex flex-col`}
+            className={`sg-modal-panel ${cluster ? "sg-cluster-dialog" : ""} w-full ${maxWidth} rounded-2xl outline-none flex flex-col`}
           >
             <div className="sg-modal-header flex items-start justify-between gap-3">
+              {mark}
               <div className="min-w-0">
                 <h3 id={titleId} className="sg-modal-title text-base font-bold tracking-tight">{title}</h3>
                 {subtitle && <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>{subtitle}</p>}

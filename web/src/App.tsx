@@ -46,6 +46,7 @@ import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
 import { LoginSky } from './components/LoginSky'
 import { LiquidBackdrop } from './components/LiquidBackdrop'
+import { ClusterProgress, ClusterTarget } from './components/ClusterProgress'
 import { Modal } from './components/Modal'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
@@ -536,8 +537,12 @@ export function App() {
     [ingestState, showToast, state?.csrf, t, tCode]
   )
 
+  const [nodeTask, setNodeTask] = useState<{ action: string; name: string; origin: string }>()
   const runClusterAction = useCallback((body: Record<string, unknown>, key: string, success: string) => {
-    void runMutation('/api/cluster', body, key, success)
+    if (busyKeyRef.current) return
+    // Background inventory loads pass an empty success message and stay silent.
+    if (success) setNodeTask({ action: String(body.action), name: String(body.node_name || ''), origin: String(body.origin || '') })
+    void runMutation('/api/cluster', body, key, success).finally(() => setNodeTask(undefined))
   }, [runMutation])
 
   const handleUnauthorized = useCallback(() => {
@@ -1464,6 +1469,15 @@ export function App() {
       </div>
 
       {/* Dialogs & Toast */}
+      {nodeTask && (
+        <Modal cluster open locked title={t('集群成员节点')} closeLabel={t('关闭')} onClose={() => {}}>
+          <div className="space-y-4">
+            {nodeTask.name && <ClusterTarget label={nodeTask.name} address={nodeTask.origin} />}
+            <ClusterProgress message={nodeTask.action === 'all-inventory' ? t('正在获取成员节点列表…')
+              : nodeTask.action === 'import-node' ? t('正在将节点添加到本地…') : t('正在移除本地导入的节点…')} />
+          </div>
+        </Modal>
+      )}
       {(addModalOpen || editNode) && !state.custom_active && (
         <AddNodeModal
           key={editNode?.id ?? 'add'}

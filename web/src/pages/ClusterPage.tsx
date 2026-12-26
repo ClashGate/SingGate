@@ -5,6 +5,7 @@ import { CircleHelp } from 'lucide-react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgSelect, SgTabs } from '../components/AdaptiveControls'
+import { ClusterProgress, ClusterTarget } from '../components/ClusterProgress'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
@@ -82,7 +83,8 @@ export function ClusterPage({
   const [origin, setOrigin] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [task, setTask] = useState<{ action: Action; target: string; name?: string }>()
+  const actionLock = useRef(false)
   const [confirm, setConfirm] = useState<{ action: Action; target: string; name?: string }>()
   const [addMode, setAddMode] = useState<'deploy' | 'existing'>('existing')
   const savedNodeName = state.settings.node_name || ''
@@ -187,12 +189,23 @@ export function ClusterPage({
   }, [state.cluster_inventory])
 
   async function run(action: Action, targetOrigin = '', extra?: { node_name?: string }) {
+    if (actionLock.current) return
+    actionLock.current = true
     const target = action === 'add' ? origin.trim() : targetOrigin
     const loginWindow = action === 'open' ? window.open('', '_blank') : null
-    if (loginWindow) loginWindow.opener = null
+    if (loginWindow) {
+      loginWindow.opener = null
+      const doc = loginWindow.document
+      doc.title = 'SingGate'
+      doc.body.style.cssText = 'display:grid;place-content:center;justify-items:center;gap:16px;margin:0;height:100vh;font:16px system-ui;color-scheme:light dark;background:Canvas;color:CanvasText'
+      const logo = doc.createElement('img')
+      logo.src = '/brand/singgate.svg?record3'
+      logo.width = 56
+      doc.body.append(logo, t('正在获取免登录链接…'))
+    }
     let opening = false
     setBusy(true)
-    if (action === 'add') setAdding(true)
+    setTask({ action, target, name: confirm?.name || view?.members.find(m => m.origin === target)?.node_name })
     setConfirm(undefined)
     try {
       const response = await postApi('/api/cluster', {
@@ -236,6 +249,9 @@ export function ClusterPage({
         if (loginWindow && !loginWindow.closed) loginWindow.location.replace(response.url)
         else window.open(response.url, '_blank', 'noopener,noreferrer')
       }
+      if (action === 'remove' || action === 'leave' || action === 'leave-all') {
+        if (!cluster.pending_mesh) onNotify(action === 'leave-all' ? t('已退出集群') : t('已移除成员'), true)
+      }
       if (action === 'upgrade') {
         onNotify(t('已向成员发送升级指令，稍后可刷新健康状态确认新版本。'), true)
       }
@@ -248,10 +264,11 @@ export function ClusterPage({
     } catch {
       onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
     } finally {
+      actionLock.current = false
+      setTask(undefined)
       if (loginWindow && !opening && !loginWindow.closed) loginWindow.close()
       if (action === 'add') {
         setCode('')
-        setAdding(false)
       }
       setBusy(false)
     }
@@ -298,7 +315,7 @@ export function ClusterPage({
   const [sshCertMode, setSshCertMode] = useState<'ip' | 'port' | 'dns'>('ip')
   const [sshDomain, setSshDomain] = useState('')
   const [sshCFToken, setSshCFToken] = useState('')
-  const [deployStatus, setDeployStatus] = useState<{ host?: string; running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string; joining?: boolean; panel_url?: string; panel_password?: string; pending_mesh?: number; remaining?: number }>()
+  const [deployStatus, setDeployStatus] = useState<{ host?: string; running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string; joining?: boolean; panel_url?: string; panel_password?: string; pending_mesh?: number; elapsed?: number; remaining?: number }>()
 
   const [deployDialog, setDeployDialog] = useState<'confirm' | 'task'>()
   const [showPassword, setShowPassword] = useState(false)
@@ -322,14 +339,24 @@ export function ClusterPage({
     const controller = new AbortController()
     let timer = 0
     const poll = async () => {
+      const request = new AbortController()
+      const abort = () => request.abort()
+      controller.signal.addEventListener('abort', abort)
+      const timeout = window.setTimeout(abort, 15000)
       try {
         const r = await fetch('/api/cluster/deploy-task', {
-          credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+          credentials: 'same-origin', cache: 'no-store', signal: request.signal,
         })
         if (!r.ok) throw new Error()
         const task = await r.json()
         if (controller.signal.aborted) return
         setDeployOffline(false)
+        if (!task.running && !task.done && tracking.current) {
+          tracking.current = false
+          setShowPassword(false)
+          setDeployDialog(undefined)
+          onNotify(t('部署状态已丢失，请先在目标服务器运行 singgate info 确认安装结果。'), false)
+        }
         setDeployStatus(task)
         if (task.running) {
           tracking.current = true
@@ -363,6 +390,9 @@ export function ClusterPage({
         if (controller.signal.aborted) return
         setDeployOffline(true)
         timer = window.setTimeout(poll, 5000)
+      } finally {
+        window.clearTimeout(timeout)
+        controller.signal.removeEventListener('abort', abort)
       }
     }
     void poll()
@@ -406,6 +436,21 @@ export function ClusterPage({
     }
   }
 
+  const operation = task || confirm
+  const action = operation?.action
+  const destructive = action === 'leave-all' || action === 'remove' || action === 'leave'
+  const actionTitle = action === 'add' ? (task ? t('正在添加面板到集群') : t('添加到集群'))
+    : action === 'mesh-sync' ? t('检查集群连接')
+    : action === 'open' ? t('打开面板')
+    : action === 'upgrade' ? t('远程升级成员')
+    : action === 'leave-all' ? t('退出集群')
+    : action === 'sync-config' ? t('同步配置') : t('移除成员')
+  const progressMessage = action === 'add' ? t('正在和对方面板建立双向加密互联，请稍候…')
+    : action === 'open' ? t('正在获取免登录链接…')
+    : action === 'mesh-sync' ? t('正在检查成员连接并同步集群…')
+    : action === 'upgrade' ? t('正在向成员发送升级请求…')
+    : action === 'sync-config' ? t('正在同步配置…')
+    : t('正在断开连接并同步成员列表…')
   const members = view?.members ?? []
   const onlineCount = members.filter(member => member.status !== 'unreachable').length
   const unreachableCount = members.filter(member => member.status === 'unreachable').length
@@ -438,7 +483,7 @@ export function ClusterPage({
               ]}
             />
 
-            <form className="space-y-3.5" onSubmit={event => { event.preventDefault(); void run('add') }}>
+            <form className="space-y-3.5" onSubmit={event => { event.preventDefault(); setConfirm({ action: 'add', target: origin.trim() }) }}>
               <label className="block text-xs font-semibold">
                 <span className="block mb-1.5">{t('对方面板地址')}</span>
                 <SgInput
@@ -785,9 +830,9 @@ export function ClusterPage({
       </div>
     </fieldset>
 
-    <Modal
+    <Modal cluster
       open={!!deployDialog}
-      title={deployDialog === 'confirm' ? t('确认部署') : deploying
+      title={submitting.current ? t('正在远程部署…') : deployDialog === 'confirm' ? t('确认部署') : deploying
         ? deployStatus?.joining ? t('正在加入集群…') : t('正在远程部署…')
         : deployStatus?.ok ? t('已部署并加入集群') : deployStatus?.panel_url || deployStatus?.error === 'deploy_result_missing'
           ? t('安装完成，尚未加入集群') : t('SSH 部署失败')}
@@ -796,24 +841,21 @@ export function ClusterPage({
       onClose={closeDeploy}
     >
       <div className="space-y-4 text-sm">
-        <div className="rounded-xl p-3 break-all" style={{ background: 'var(--sg-surface-muted)' }}>
-          <div className="text-xs mb-1" style={{ color: 'var(--sg-text-muted)' }}>{t('部署目标')}</div>
-          <strong dir="ltr">{deployDialog === 'confirm' ? `${sshUser.trim() || 'root'}@${sshHost.trim()} · SSH ${sshPort}` : deployStatus?.host}</strong>
-        </div>
-        {deployDialog === 'confirm' ? (
+        <ClusterTarget label={t('部署目标')} address={deployDialog === 'confirm' ? `${sshUser.trim() || 'root'}@${sshHost.trim()} · SSH ${sshPort}` : deployStatus?.host} />
+        {submitting.current ? (
+          <ClusterProgress message={t('正在提交 SSH 部署请求…')} />
+        ) : deployDialog === 'confirm' ? (
           <>
             <p>{t('通过 SSH 安装 SingGate，完成后自动加入集群。')}</p>
-            <div className="flex justify-end gap-2">
+            <div className="sg-cluster-actions">
               <SgButton disabled={busy} onClick={closeDeploy}>{t('取消')}</SgButton>
               <SgButton disabled={busy || deployOffline} tone="primary" onClick={() => void startSSHDeploy()}>{t('确认部署')}</SgButton>
             </div>
           </>
         ) : deploying ? (
-          <div role="status" className="flex gap-3 items-center">
-            <Spinner size={18} />
-            {deployOffline ? t('暂时无法获取部署状态，正在重试') : deployStatus?.joining
-              ? t('正在和对方面板建立双向加密互联，请稍候…') : t('正在远程部署…')}
-          </div>
+          <ClusterProgress elapsed={deployStatus?.elapsed} message={deployOffline
+            ? t('暂时无法获取部署状态，正在重试')
+            : deployStatus?.joining ? t('安装已完成，正在建立集群连接…') : t('正在通过 SSH 安装服务，首次下载可能需要几分钟。')} />
         ) : deployStatus?.done && (
           <>
             {deployStatus.error && <p className="sg-callout is-warn" role="status">
@@ -848,7 +890,7 @@ export function ClusterPage({
                 <pre dir="ltr" className="text-xs whitespace-pre-wrap break-all max-h-40 overflow-auto">{deployStatus.log}</pre>
               </details>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="sg-cluster-actions">
               <SgButton onClick={closeDeploy}>{t('关闭')}</SgButton>
               {deployStatus.error === 'deploy_join_failed' && (
                 <SgButton tone="primary" onClick={() => {
@@ -863,8 +905,9 @@ export function ClusterPage({
         )}
       </div>
     </Modal>
-    <Modal
+    <Modal cluster
       open={tsOpen}
+      locked={tsBusy}
       title={t('Tailscale 组网配置')}
       maxWidth="max-w-xl"
       closeLabel={t('关闭')}
@@ -872,6 +915,7 @@ export function ClusterPage({
         if (!tsBusy) setTsOpen(false)
       }}
     >
+      {tsBusy ? <ClusterProgress message={t('正在应用 Tailscale 组网配置…')} /> : (
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -1040,23 +1084,22 @@ export function ClusterPage({
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">
-          <SgButton tone="secondary" size="md" disabled={tsBusy} onClick={() => setTsOpen(false)}>
+          <SgButton tone="secondary" size="md" onClick={() => setTsOpen(false)}>
             {t('取消')}
           </SgButton>
           <SgButton
             tone="primary"
             size="md"
-            disabled={tsBusy}
-            icon={tsBusy ? <Spinner size={14} /> : undefined}
             onClick={() => void saveTailscale()}
           >
-            {tsBusy ? t('保存中…') : t('保存并应用')}
+            {t('保存并应用')}
           </SgButton>
         </div>
       </div>
+      )}
     </Modal>
 
-    <Modal
+    <Modal cluster
       open={showTsKeyGuide}
       title={t('获取 Tailscale Auth Key 步骤')}
       maxWidth="max-w-md"
@@ -1077,64 +1120,43 @@ export function ClusterPage({
         </div>
       </div>
     </Modal>
-    <Modal
-      open={adding}
-      title={t('正在添加面板到集群')}
-      maxWidth="max-w-sm"
-      closeLabel={t('关闭')}
-      onClose={() => {}}
-    >
-      <div className="flex items-center gap-3 py-2 text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
-        <Spinner size={18} />
-        <span>{t('正在和对方面板建立双向加密互联，请稍候…')}</span>
-      </div>
-    </Modal>
-    <Modal
-      open={!!confirm}
-      title={
-        confirm?.action === 'leave-all'
-          ? t('退出集群')
-          : confirm?.action === 'upgrade'
-            ? t('远程升级成员')
-            : t('移除成员')
-      }
-      maxWidth="max-w-sm"
+    <Modal cluster
+      open={!!operation}
+      locked={!!task}
+      title={actionTitle}
       closeLabel={t('关闭')}
       onClose={() => setConfirm(undefined)}
     >
-      {confirm && (
+      {operation && (
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed break-all" style={{ color: 'var(--sg-text-secondary)' }}>
-            {confirm.action === 'leave-all'
-              ? t('退出集群并断开本机与所有成员的互联？')
-              : confirm.action === 'upgrade'
-                ? t('确认远程升级此成员的面板与内核？')
-                : t('确认从整个集群移除此成员？')}
-          </p>
-          {confirm.target && (
-            <p className="text-xs font-mono break-all" dir="ltr" style={{ color: 'var(--sg-text-muted)' }}>
-              {confirm.name && confirm.name !== confirm.target ? `${confirm.name} (${confirm.target})` : confirm.target}
-            </p>
+          {operation.target && <ClusterTarget label={operation.name || operation.target} address={operation.target} />}
+          {task ? <ClusterProgress message={progressMessage} /> : (
+            <>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+                {action === 'add' ? t('两台面板将建立双向连接，并同步集群成员。')
+                  : action === 'leave-all' ? t('退出集群并断开本机与所有成员的互联？')
+                  : action === 'upgrade' ? t('确认远程升级此成员的面板与内核？')
+                  : t('确认从整个集群移除此成员？')}
+              </p>
+              {destructive && <p className="sg-callout is-warn text-xs">{t('关联的本地导入节点也会一并移除。')}</p>}
+              <div className="sg-cluster-actions">
+                <SgButton onClick={() => setConfirm(undefined)}>{t('取消')}</SgButton>
+                <SgButton tone={destructive ? 'danger' : 'primary'} disabled={busy}
+                  onClick={() => void run(operation.action, operation.target)}>
+                  {action === 'add' ? t('确认添加') : action === 'upgrade' ? t('确认升级')
+                    : action === 'leave-all' ? t('退出集群') : t('移除成员')}
+                </SgButton>
+              </div>
+            </>
           )}
-          <div className="flex justify-end gap-2 pt-1">
-            <SgButton
-              tone="secondary"
-              size="sm"
-              onClick={() => setConfirm(undefined)}
-            >
-              {t('取消')}
-            </SgButton>
-            <SgButton
-              tone={confirm.action === 'upgrade' ? 'primary' : 'danger'}
-              size="sm"
-              onClick={() => void run(confirm.action, confirm.target)}
-            >
-              {t('确认操作')}
-            </SgButton>
-          </div>
         </div>
       )}
     </Modal>
+    {nameBusy && (
+      <Modal cluster open locked title={t('本机名称')} closeLabel={t('关闭')} onClose={() => {}}>
+        <ClusterProgress message={t('正在保存本机名称…')} />
+      </Modal>
+    )}
     </>
   )
 }
