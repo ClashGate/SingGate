@@ -1,5 +1,6 @@
 import { Panel } from '../components/GlassPanel'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { copyText } from '../lib/clipboard'
 import { CircleHelp } from 'lucide-react'
 import { fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterView } from '../lib/types'
@@ -221,13 +222,13 @@ export function ClusterPage({
         setOrigin('')
         onNotify(t('已加入集群。'), true)
       }
-      if (action === 'mesh-sync') onNotify(t('已检查集群成员。'), true)
+      if (action === 'mesh-sync' && !cluster.pending_mesh) onNotify(t('已检查集群成员。'), true)
       if (cluster.pending_mesh) {
         onNotify(
           action === 'remove' || action === 'leave-all'
             ? t('本机已断开。部分成员未收到通知，恢复在线后请检查集群。')
-            : t('部分成员未能自动互联，恢复在线后可点成员的「检查」重试。'),
-          true,
+            : t('部分成员未能互联，恢复在线后请点击「检查」重试。'),
+          false,
         )
       }
       if (action === 'open' && response.url) {
@@ -297,10 +298,25 @@ export function ClusterPage({
   const [sshCertMode, setSshCertMode] = useState<'ip' | 'port' | 'dns'>('ip')
   const [sshDomain, setSshDomain] = useState('')
   const [sshCFToken, setSshCFToken] = useState('')
-  const [deployStatus, setDeployStatus] = useState<{ host?: string; running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string }>()
+  const [deployStatus, setDeployStatus] = useState<{ host?: string; running?: boolean; done?: boolean; ok?: boolean; log?: string; error?: string; joining?: boolean; panel_url?: string; panel_password?: string; pending_mesh?: number; remaining?: number }>()
 
+  const [deployDialog, setDeployDialog] = useState<'confirm' | 'task'>()
+  const [showPassword, setShowPassword] = useState(false)
+  const submitting = useRef(false)
+  const tracking = useRef(false)
   const [deployCheck, setDeployCheck] = useState(0)
   const [deployOffline, setDeployOffline] = useState(false)
+
+  const deploying = !!deployStatus?.running || submitting.current
+  function closeDeploy() {
+    if (deploying && !deployOffline) return
+    setDeployDialog(undefined)
+    setShowPassword(false)
+  }
+  async function copyDeployment(value: string) {
+    const ok = await copyText(value)
+    onNotify(ok ? t('已复制') : t('复制失败，请检查浏览器剪贴板权限'), ok)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -315,12 +331,34 @@ export function ClusterPage({
         if (controller.signal.aborted) return
         setDeployOffline(false)
         setDeployStatus(task)
-        if (task.done && task.ok) {
+        if (task.running) {
+          tracking.current = true
+          setDeployDialog('task')
+        }
+        if (task.done && tracking.current) {
+          tracking.current = false
+          setShowPassword(false)
+          setDeployDialog('task')
+          if (task.ok) {
+            void postApi('/api/cluster', { action: 'status' }, csrf).then(res => {
+              if (res.cluster && !controller.signal.aborted) setView({ ...res.cluster, pending_mesh: task.pending_mesh })
+            }).catch(() => {})
+            void fetchState().then(ingest).catch(() => {})
+          }
+        }
+        if (task.done && (task.ok || task.panel_url || task.error === 'deploy_result_missing')) {
           setSshPass('')
           setSshKey('')
           setSshCFToken('')
         }
         if (task.running) timer = window.setTimeout(poll, 2500)
+        else if (task.remaining && (task.panel_password || task.log)) {
+          timer = window.setTimeout(() => {
+            setShowPassword(false)
+            setCode(value => value === task.panel_password ? '' : value)
+            setDeployStatus(current => current && { ...current, panel_password: '', log: '' })
+          }, task.remaining)
+        }
       } catch {
         if (controller.signal.aborted) return
         setDeployOffline(true)
@@ -332,9 +370,11 @@ export function ClusterPage({
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [deployCheck])
+  }, [deployCheck, csrf])
 
   async function startSSHDeploy() {
+    if (submitting.current || deployStatus?.running || deployOffline || deployDialog !== 'confirm') return
+    submitting.current = true
     setBusy(true)
     try {
       const res = await postApi('/api/cluster/deploy', {
@@ -349,13 +389,18 @@ export function ClusterPage({
         cf_token: sshCertMode === 'dns' ? sshCFToken.trim() : '',
       }, csrf, 15000)
       if (!res.ok) {
+        setDeployDialog(undefined)
         onNotify(res.running ? t('已有部署任务正在进行，本次请求未启动') : t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
         return
       }
+      tracking.current = true
+      setDeployDialog('task')
       setDeployStatus({ running: true, host: sshHost.trim() })
     } catch {
+      setDeployDialog(undefined)
       onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
     } finally {
+      submitting.current = false
       setDeployCheck(n => n + 1)
       setBusy(false)
     }
@@ -364,11 +409,10 @@ export function ClusterPage({
   const members = view?.members ?? []
   const onlineCount = members.filter(member => member.status !== 'unreachable').length
   const unreachableCount = members.filter(member => member.status === 'unreachable').length
-  const waitingCount = view?.pending_mesh ?? 0
 
   return (
     <>
-    <fieldset disabled={busy} className="space-y-4 min-w-0">
+    <fieldset disabled={busy || (deploying && !deployOffline)} className="space-y-4 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <div className="contents lg:flex lg:flex-col lg:gap-5 min-w-0">
           <Panel
@@ -438,7 +482,7 @@ export function ClusterPage({
             <div className="min-w-0">
               <h2 className="text-base font-bold tracking-tight">{t('添加面板到集群')}</h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('通过 SSH 在新 Linux VPS 上运行 SingGate 安装脚本（TOFU 主机密钥校验，密码不进入命令行）。')}
+                {t('通过 SSH 安装 SingGate，完成后自动加入集群。')}
               </p>
             </div>
             <SgTabs
@@ -516,42 +560,16 @@ export function ClusterPage({
             <SgButton
               tone="primary"
               size="sm"
-              disabled={!deployStatus || deployOffline || deployStatus.running || !sshHost.trim() ||
+              disabled={!deployStatus || deployOffline || deploying || !sshHost.trim() || !/^\d{1,5}$/.test(sshPort) || Number(sshPort) < 1 || Number(sshPort) > 65535 ||
                 (sshCertMode !== 'ip' && !sshDomain.trim()) || (sshCertMode === 'dns' && !sshCFToken.trim()) || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
-              onClick={() => void startSSHDeploy()}
+              onClick={() => setDeployDialog('confirm')}
               icon={deployStatus?.running ? <Spinner size={13} /> : undefined}
             >
               {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
             </SgButton>
             {deployOffline && <p role="status" className="sg-callout is-warn">{t('暂时无法获取部署状态，正在重试')}</p>}
-            {deployStatus?.host && <p className="text-xs">{t('部署目标')} · {deployStatus.host}</p>}
-            {deployStatus?.done && deployStatus.host === sshHost.trim() && (
-              <p
-                role="status"
-                className="rounded-xl border px-3 py-2 text-xs font-medium"
-                style={
-                  deployStatus.ok
-                    ? { background: 'var(--sg-live-bg)', borderColor: 'var(--sg-live-border)', color: 'var(--sg-live)' }
-                    : { background: 'var(--sg-danger-bg)', borderColor: 'var(--sg-danger-border)', color: 'var(--sg-danger)' }
-                }
-              >
-                {deployStatus.ok ? t('SSH 部署完成') : t('SSH 部署失败')}
-                {!deployStatus.ok && deployStatus.error && <span> · {deployStatus.error === 'cert_ports_busy'
-                    ? t('80 和 443 端口均已被占用，建议使用 DNS API 模式。')
-                    : deployStatus.error}</span>}
-              </p>
-            )}
-            {deployStatus?.log && deployStatus.host === sshHost.trim() && (
-              <details>
-                <summary className="text-xs cursor-pointer">{t('部署日志（可能包含凭据）')}</summary>
-                <pre
-                  dir="ltr"
-                  className="p-3 rounded-xl border text-[11px] font-mono overflow-x-auto max-h-60 whitespace-pre-wrap"
-                  style={{ background: 'var(--sg-surface-muted)', borderColor: 'var(--sg-border)' }}
-                >
-                  {deployStatus.log}
-                </pre>
-              </details>
+            {deployStatus?.done && (
+              <SgButton className="ms-2" onClick={() => setDeployDialog('task')}>{t('查看部署结果')}</SgButton>
             )}
           </Panel>
 
@@ -588,19 +606,14 @@ export function ClusterPage({
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <h2 className="text-base font-bold tracking-tight">{t('集群成员')}</h2>
-                  {(members.length > 0 || waitingCount > 0) && (
+                  {members.length > 0 && (
                     <div className="sg-node-sum">
                       <span className={`sg-node-count is-live ${onlineCount ? '' : 'is-zero'}`}>
-                        {t('正常')} <bdi dir="ltr">{onlineCount}</bdi>
+                        {t('在线')} <bdi dir="ltr">{onlineCount}</bdi>
                       </span>
                       {unreachableCount > 0 && (
                         <span className="sg-node-count is-warn">
-                          {t('异常')} <bdi dir="ltr">{unreachableCount}</bdi>
-                        </span>
-                      )}
-                      {waitingCount > 0 && (
-                        <span className="sg-node-count is-wait">
-                          {t('等待互联')} <bdi dir="ltr">{waitingCount}</bdi>
+                          {t('离线')} <bdi dir="ltr">{unreachableCount}</bdi>
                         </span>
                       )}
                     </div>
@@ -772,6 +785,84 @@ export function ClusterPage({
       </div>
     </fieldset>
 
+    <Modal
+      open={!!deployDialog}
+      title={deployDialog === 'confirm' ? t('确认部署') : deploying
+        ? deployStatus?.joining ? t('正在加入集群…') : t('正在远程部署…')
+        : deployStatus?.ok ? t('已部署并加入集群') : deployStatus?.panel_url || deployStatus?.error === 'deploy_result_missing'
+          ? t('安装完成，尚未加入集群') : t('SSH 部署失败')}
+      closeLabel={t('关闭')}
+      locked={deploying && !deployOffline}
+      onClose={closeDeploy}
+    >
+      <div className="space-y-4 text-sm">
+        <div className="rounded-xl p-3 break-all" style={{ background: 'var(--sg-surface-muted)' }}>
+          <div className="text-xs mb-1" style={{ color: 'var(--sg-text-muted)' }}>{t('部署目标')}</div>
+          <strong dir="ltr">{deployDialog === 'confirm' ? `${sshUser.trim() || 'root'}@${sshHost.trim()} · SSH ${sshPort}` : deployStatus?.host}</strong>
+        </div>
+        {deployDialog === 'confirm' ? (
+          <>
+            <p>{t('通过 SSH 安装 SingGate，完成后自动加入集群。')}</p>
+            <div className="flex justify-end gap-2">
+              <SgButton disabled={busy} onClick={closeDeploy}>{t('取消')}</SgButton>
+              <SgButton disabled={busy || deployOffline} tone="primary" onClick={() => void startSSHDeploy()}>{t('确认部署')}</SgButton>
+            </div>
+          </>
+        ) : deploying ? (
+          <div role="status" className="flex gap-3 items-center">
+            <Spinner size={18} />
+            {deployOffline ? t('暂时无法获取部署状态，正在重试') : deployStatus?.joining
+              ? t('正在和对方面板建立双向加密互联，请稍候…') : t('正在远程部署…')}
+          </div>
+        ) : deployStatus?.done && (
+          <>
+            {deployStatus.error && <p className="sg-callout is-warn" role="status">
+              {deployStatus.error === 'cert_ports_busy' ? t('80 和 443 端口均已被占用，建议使用 DNS API 模式。')
+                : deployStatus.error === 'deploy_join_failed' ? t('请检查面板地址和防火墙，再通过「添加已有面板」重试，无需重新部署。')
+                : deployStatus.error === 'deploy_result_missing' ? t('未能读取安装结果。请登录服务器运行 singgate info 查看地址，必要时执行 singgate reset-password。')
+                : deployStatus.error}
+            </p>}
+            {deployStatus.panel_url && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <a href={deployStatus.panel_url} target="_blank" rel="noopener noreferrer" dir="ltr" className="break-all flex-1 underline">{deployStatus.panel_url}</a>
+                  <SgButton onClick={() => void copyDeployment(deployStatus.panel_url!)}>{t('复制地址')}</SgButton>
+                </div>
+                <div>{t('用户名')} · <strong>admin</strong></div>
+                {deployStatus.panel_password ? (
+                  <>
+                    <div className="flex gap-2 flex-wrap items-center">
+                      <code dir="ltr" className="flex-1 break-all">{showPassword ? deployStatus.panel_password : '••••••••••••'}</code>
+                      <SgButton onClick={() => setShowPassword(v => !v)}>{showPassword ? t('隐藏密码') : t('显示密码')}</SgButton>
+                      <SgButton onClick={() => void copyDeployment(deployStatus.panel_password!)}>{t('复制密码')}</SgButton>
+                    </div>
+                    <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>{t('请保存初始密码。部署结果保留 15 分钟，新部署会覆盖本次结果。')}</p>
+                  </>
+                ) : <p>{t('如需重置密码，请在目标服务器执行 singgate reset-password。')}</p>}
+              </div>
+            )}
+            {!!deployStatus.pending_mesh && <p className="sg-callout is-warn">{t('部分成员未能互联，恢复在线后请点击「检查」重试。')}</p>}
+            {deployStatus.log && (
+              <details>
+                <summary className="text-xs cursor-pointer">{t('部署日志')}</summary>
+                <pre dir="ltr" className="text-xs whitespace-pre-wrap break-all max-h-40 overflow-auto">{deployStatus.log}</pre>
+              </details>
+            )}
+            <div className="flex justify-end gap-2">
+              <SgButton onClick={closeDeploy}>{t('关闭')}</SgButton>
+              {deployStatus.error === 'deploy_join_failed' && (
+                <SgButton tone="primary" onClick={() => {
+                  setOrigin(deployStatus.panel_url || '')
+                  setCode(deployStatus.panel_password || '')
+                  setAddMode('existing')
+                  closeDeploy()
+                }}>{t('添加已有面板')}</SgButton>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
     <Modal
       open={tsOpen}
       title={t('Tailscale 组网配置')}

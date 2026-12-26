@@ -113,11 +113,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
-      - name: Verify certificate recovery and installer fallback
+      - name: Verify certificate recovery, installer fallback, cluster deployment and MCP
         run: |
           bash -n install.sh
           bash scripts/test-acme-ports.sh
-          go test ./internal/panel -run '^TestCertificateRecovery$' -count=1
+          go test ./internal/panel -run '^Test(CertificateRecovery|Deployment.*|RunningDeploymentRejectsSecondHost|MCP.*)$' -count=1
 
       - name: Pin the installer to the latest sing-box preview or newer stable release
         shell: bash

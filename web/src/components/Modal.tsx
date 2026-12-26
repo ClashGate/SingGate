@@ -12,6 +12,7 @@ import {
 import { useLiquidTheme } from '@/lib/theme-context'
 
 interface ModalProps {
+  locked?: boolean
   open: boolean
   title: string
   subtitle?: string
@@ -21,10 +22,10 @@ interface ModalProps {
   children: ReactNode
 }
 
-export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
+export function Modal({ locked = false, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
-  closeRef.current = onClose
+  closeRef.current = locked ? () => {} : onClose
   const titleId = useId()
   const liquid = useLiquidTheme()
   const reduceMotion = useReducedMotion()
@@ -100,7 +101,7 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
               <GlassDialogTitle id={titleId}>{title}</GlassDialogTitle>
               {subtitle && <GlassDialogDescription className="mt-1!">{subtitle}</GlassDialogDescription>}
             </div>
-            <GlassButton size="sm" icon={<X size={16} />} aria-label={closeLabel} className="px-0" onClick={onClose} />
+            {!locked && <GlassButton size="sm" icon={<X size={16} />} aria-label={closeLabel} className="px-0" onClick={onClose} />}
           </div>
           <div className="sg-modal-content min-h-0 min-w-0">
             <div className="sg-dialog-body">{children}</div>
@@ -116,7 +117,7 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
         <motion.div
           className="sg-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.14 }}
-          onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+          onMouseDown={(event) => { if (!locked && event.target === event.currentTarget) onClose() }}
         >
           <motion.div
             ref={panelRef}
@@ -133,9 +134,9 @@ export function Modal({ open, title, subtitle, closeLabel, maxWidth = 'max-w-md'
                 <h3 id={titleId} className="sg-modal-title text-base font-bold tracking-tight">{title}</h3>
                 {subtitle && <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>{subtitle}</p>}
               </div>
-              <button type="button" onClick={onClose} aria-label={closeLabel} className="sg-modal-close">
+              {!locked && <button type="button" onClick={onClose} aria-label={closeLabel} className="sg-modal-close">
                 <X size={17} />
-              </button>
+              </button>}
             </div>
             <div className="sg-modal-content min-h-0">{children}</div>
           </motion.div>

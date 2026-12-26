@@ -657,6 +657,22 @@ func (s *Server) detach(ctx context.Context, action, origin string) error {
 	return nil
 }
 
+// addPanel completes the same mesh and inventory setup for manual and SSH installs.
+func (s *Server) addPanel(ctx context.Context, origin, password string) (int, error) {
+	if _, err := s.meshPair(ctx, origin, password, "", ""); err != nil {
+		return 0, err
+	}
+	syncCtx, cancel := context.WithTimeout(ctx, 50*time.Second)
+	defer cancel()
+	pending := s.meshSync(syncCtx)
+	go func() {
+		warmCtx, warmCancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer warmCancel()
+		_, _ = s.readAllInventory(warmCtx)
+	}()
+	return pending, nil
+}
+
 func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	fail := func() { s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": CodePeerFailed}) }
 	var req struct {
@@ -683,17 +699,7 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 			fail()
 			return
 		}
-		_, err = s.meshPair(r.Context(), req.Origin, req.Password, "", "")
-		if err == nil {
-			ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
-			defer cancel()
-			pendingMesh = s.meshSync(ctx)
-			go func() {
-				warmCtx, warmCancel := context.WithTimeout(context.Background(), 20*time.Second)
-				defer warmCancel()
-				_, _ = s.readAllInventory(warmCtx)
-			}()
-		}
+		pendingMesh, err = s.addPanel(r.Context(), req.Origin, req.Password)
 	case "mesh-sync":
 		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 		defer cancel()

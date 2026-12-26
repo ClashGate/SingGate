@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -23,6 +26,12 @@ type deployTaskState struct {
 	log       string
 	errMsg    string
 	startedAt time.Time
+	owner     string
+	panelURL  string
+	password  string
+	joining   bool
+	pending   int
+	expires   time.Time
 }
 
 var sshUserRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
@@ -33,7 +42,7 @@ func shellQuote(s string) string {
 }
 
 // POST /api/cluster/deploy: SSH into a remote Linux VPS (TOFU host keys) and run install.sh.
-func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var req struct {
 		Host       string `json:"host"`
 		Port       int    `json:"port"`
@@ -86,7 +95,7 @@ func (s *Server) handleClusterDeploy(w http.ResponseWriter, r *http.Request, _ s
 		s.writeJSON(w, r, http.StatusConflict, map[string]any{"ok": false, "running": true})
 		return
 	}
-	s.deployTask = deployTaskState{running: true, host: req.Host, startedAt: time.Now()}
+	s.deployTask = deployTaskState{owner: sess.CSRF, running: true, host: req.Host, startedAt: time.Now()}
 	s.deployMu.Unlock()
 
 	go s.runSSHDeploy(req.Host, req.Port, req.User, req.AuthMode, req.Password, req.PrivateKey, req.CertMode, strings.TrimSpace(req.Domain), strings.TrimSpace(req.CFToken), req.PanelPort)
@@ -144,7 +153,7 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 	// Use the same published release as the README. Propagate curl failures
 	// even when the shell on the receiving end of the pipe gets empty input.
 	remoteCmd := "bash -o pipefail -c " + shellQuote(
-		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash -s -- "+strings.Join(installFlags, " "))
+		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | SG_DEPLOY_RESULT=1 bash -s -- "+strings.Join(installFlags, " "))
 	if cfToken != "" {
 		// Pass Cloudflare token via stdin/env instead of remote argv.
 		remoteCmd = "IFS= read -r SG_CF_TOKEN && export SG_CF_TOKEN && " + remoteCmd
@@ -162,6 +171,8 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 	err := cmd.Run()
 
 	logText := out.String()
+	origin, panelPassword, logText := deploymentResult(logText)
+
 	for _, secret := range []string{password, cfToken} {
 		if secret != "" {
 			logText = strings.ReplaceAll(logText, secret, "***")
@@ -179,12 +190,98 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 		s.finishDeploy(false, logText, reason)
 		return
 	}
+	if origin == "" || panelPassword == "" {
+		s.finishDeploy(false, logText, "deploy_result_missing")
+		return
+	}
+	s.completeDeployment(host, certMode, domain, origin, panelPassword, logText)
+}
+
+var terminalColor = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+var panelCredentials = regexp.MustCompile(`(?m)^SG_PANEL_RESULT (https://\S+) ([A-Za-z0-9_-]{16})$`)
+var stableCredentials = regexp.MustCompile(`(?m)^(?:管理面板：|Panel URL:) (https://\S+)\n(?:用户名：|Username:) admin\n(?:密码：|Password:) ([A-Za-z0-9_-]{16})(?:（仅显示一次）| \(shown once\))$`)
+
+// The stable v0.46 installer prints a localized summary. Newer installers
+// return a dedicated result line. Neither belongs in the shared task log.
+func deploymentResult(output string) (string, string, string) {
+	clean := terminalColor.ReplaceAllString(strings.ReplaceAll(output, "\r\n", "\n"), "")
+	match := panelCredentials.FindStringSubmatch(clean)
+	if match == nil {
+		match = stableCredentials.FindStringSubmatch(clean)
+	}
+	for _, prefix := range []string{"SG_PANEL_RESULT ", "管理面板：", "Panel URL:", "密码：", "Password:", "订阅链接：", "Subscription:"} {
+		if i := strings.Index(clean, prefix); i >= 0 {
+			clean = clean[:i]
+		}
+	}
+	if match == nil {
+		return "", "", clean
+	}
+	origin, err := peerOrigin(match[1])
+	if err != nil {
+		return "", "", clean
+	}
+	return origin, match[2], clean
+}
+
+func (s *Server) completeDeployment(host, mode, domain, origin, password, logText string) {
+	s.deployMu.Lock()
+	s.deployTask.panelURL = origin
+	s.deployTask.password = password
+	s.deployTask.joining = true
+	s.deployMu.Unlock()
+
+	// Only initiate a trust relationship with the requested target.
+	u, _ := url.Parse(origin)
+	expected := strings.TrimPrefix(domain, "*.")
+	if mode == "ip" {
+		expected = host
+		if ip, err := netip.ParseAddr(host); err == nil {
+			expected = ip.Unmap().String()
+		} else {
+			// SSH may use a DNS name while the IP certificate uses its public IP.
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+			for _, ip := range ips {
+				if ip.Unmap().String() == u.Hostname() {
+					expected = u.Hostname()
+					break
+				}
+			}
+		}
+	}
+	if !strings.EqualFold(u.Hostname(), expected) || !s.httpsMode {
+		s.finishDeploy(false, logText, "deploy_join_failed")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	pending, err := s.addPanel(ctx, origin, password)
+	if err != nil {
+		s.finishDeploy(false, logText, "deploy_join_failed")
+		return
+	}
+	s.deployMu.Lock()
+	s.deployTask.pending = pending
+	s.deployMu.Unlock()
 	s.finishDeploy(true, logText, "")
 }
 
 func (s *Server) finishDeploy(ok bool, logText, errMsg string) {
 	s.deployMu.Lock()
 	s.deployTask.running = false
+	s.deployTask.joining = false
+	s.deployTask.expires = time.Now().Add(15 * time.Minute)
+	taskStart := s.deployTask.startedAt
+	time.AfterFunc(15*time.Minute, func() {
+		s.deployMu.Lock()
+		defer s.deployMu.Unlock()
+		if s.deployTask.startedAt == taskStart {
+			s.deployTask.password = ""
+			s.deployTask.log = ""
+		}
+	})
 	s.deployTask.done = true
 	s.deployTask.ok = ok
 	s.deployTask.log = logText
@@ -193,21 +290,30 @@ func (s *Server) finishDeploy(ok bool, logText, errMsg string) {
 }
 
 // GET /api/cluster/deploy-task
-func (s *Server) handleClusterDeployTask(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
+func (s *Server) handleClusterDeployTask(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	s.deployMu.Lock()
 	t := s.deployTask
 	s.deployMu.Unlock()
+	if !t.done || t.owner == "" || t.owner != sess.CSRF || time.Now().After(t.expires) {
+		t.password = ""
+		t.log = ""
+	}
 	elapsed := 0
 	if !t.startedAt.IsZero() {
 		elapsed = int(time.Since(t.startedAt).Seconds())
 	}
 	s.writeJSON(w, r, http.StatusOK, map[string]any{
-		"ok":      t.ok,
-		"running": t.running,
-		"done":    t.done,
-		"host":    t.host,
-		"elapsed": elapsed,
-		"log":     t.log,
-		"error":   t.errMsg,
+		"ok":             t.ok,
+		"running":        t.running,
+		"done":           t.done,
+		"host":           t.host,
+		"elapsed":        elapsed,
+		"joining":        t.joining,
+		"panel_url":      t.panelURL,
+		"panel_password": t.password,
+		"pending_mesh":   t.pending,
+		"remaining":      max(0, time.Until(t.expires).Milliseconds()),
+		"log":            t.log,
+		"error":          t.errMsg,
 	})
 }

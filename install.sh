@@ -704,6 +704,10 @@ main() {
 
   printf '\n\033[1;32m✔ %s (SingGate v%s)\033[0m\n' "$(L '安装完成' 'Installation complete')" "$SG_VERSION"
   printf '%s %s\n' "$(L '请在云服务商防火墙放行端口：' 'Open these ports in your cloud firewall:')" "${fw_specs[*]}"
+  if [[ ${SG_DEPLOY_RESULT:-} == 1 ]]; then
+    printf 'SG_PANEL_RESULT %s %s\n' "$panel_url" "$pass"
+    return 0
+  fi
   printf '%s \033[1;36m%s\033[0m\n' "$(L '管理面板：' 'Panel URL:')" "$panel_url"
   printf '%s admin\n' "$(L '用户名：' 'Username:')"
   printf '%s %s%s\n' "$(L '密码：' 'Password:')" "$pass" "$(L '（仅显示一次）' ' (shown once)')"

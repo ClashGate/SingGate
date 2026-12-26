@@ -6,7 +6,13 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Release 0.46 (2026-12-26)
+## 0. SSH deployment after v0.46
+
+The SSH deployment dialog confirms the target, locks while running and reports installation and pairing separately. The backend uses the same mesh join as Add existing panel. It reads the structured installer result, with a fallback for the stable v0.46 summary. Credentials are available to the initiating session for up to 15 minutes or until another deployment. A failed join can be retried without reinstalling. CI exercises local panel pairing without a live VPS.
+
+The member summary counts online and offline members only. Mesh failure counts represent operations, so report partial sync only after an action. MCP now negotiates protocol versions, checks origins, handles ping and notifications, validates ports, preserves request IDs and exposes cluster, certificate, pending change and dual subscription queries. Keep the existing disable/re-enable token policy.
+
+### Release 0.46 (2026-12-26)
 
 Release candidate after `v0.46-test.7`. The owner requested both test and stable publication. Earlier status entries below are historical.
 

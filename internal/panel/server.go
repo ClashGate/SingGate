@@ -264,6 +264,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/backup/restore", s.requireAuth(true, s.handleBackupRestore))
 	s.mux.HandleFunc("POST /api/mcp/reset-token", s.requireAuth(true, s.handleMCPResetToken))
 	s.mux.HandleFunc("POST /mcp", s.handleMCP)
+	s.mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", "POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	})
 	s.mux.HandleFunc("POST /api/remote-control/reset-token", s.requireAuth(true, s.handleRemoteControlResetToken))
 	s.mux.HandleFunc("POST /api/check-update", s.requireAuth(true, s.handleCheckUpdate))
 	s.mux.HandleFunc("POST /api/upgrade", s.requireAuth(true, s.handleUpgrade))
