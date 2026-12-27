@@ -177,7 +177,7 @@ func (store peerStore) compileOptions() config.ClusterCompile {
 		}
 		if m.Relay.valid() {
 			cc.Exits = append(cc.Exits, config.ClusterExit{
-				Tag:         clusterTagForOrigin(m.Origin),
+				Tag:         m.relayTag(),
 				Server:      m.Relay.Server,
 				Port:        m.Relay.Port,
 				Password:    m.Relay.Password,

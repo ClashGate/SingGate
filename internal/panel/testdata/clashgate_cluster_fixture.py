@@ -39,7 +39,7 @@ def loopback(base, path, data=None, timeout=15):
 
 cg_cluster.cluster_http = loopback
 cg_http_cluster.cluster_http = loopback
-cg_cluster.local_cluster_url = lambda: "https://clash.example.net"
+cg_cluster.local_cluster_url = lambda: ("https://relocated.example.net" if os.path.exists(os.path.join(os.environ["CLASHGATE_ROOT"], "move")) else "https://clash.example.net")
 cg_http_cluster.local_cluster_url = cg_cluster.local_cluster_url
 cg_cluster.apply_cluster_live = lambda *_args: None
 cg_http.Panel.cfg = {

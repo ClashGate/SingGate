@@ -81,6 +81,7 @@ export function CertsPage({
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
   const [newDomain, setNewDomain] = useState('')
+  const [syncNotice, setSyncNotice] = useState('')
   const [newPanelUrl, setNewPanelUrl] = useState('')
 
   const [taskRunning, setTaskRunning] = useState(false)
@@ -120,6 +121,12 @@ export function CertsPage({
   // tear down the polling loop, especially while a final response is in flight.
   const receiveTask = useEffectEvent((snap: CertTaskStatus) => {
     setTaskElapsed(snap.elapsed || 0)
+    if (snap.action === 'domain' && snap.params?.total) {
+      const done = Number(snap.params.synced || 0), total = Number(snap.params.total)
+      setSyncNotice(snap.running ? t('正在同步集群成员 {done}/{total}', { done, total })
+        : done < total ? t('集群已同步 {done}/{total}，未确认的成员将自动重试。', { done, total }) : '')
+      if (snap.params.url) setNewPanelUrl(String(snap.params.url))
+    }
     if (snap.running) {
       if (snap.action) setTaskAction(snap.action)
       if (snap.action?.endsWith('renew') && snap.elapsed >= 120) setShowProgress(false)
@@ -287,6 +294,7 @@ export function CertsPage({
     setShowProgress(true)
     setBusy(true)
     setNewPanelUrl('')
+    setSyncNotice('')
     try {
       if (isTokenOnlyUpdate) {
         const res = await postApi('/api/cert/token', { cf_token: cfToken.trim() }, csrf)
@@ -348,7 +356,7 @@ export function CertsPage({
   }
 
   const clusterNotice = changingHost && (state.cluster_member_count ?? 0) > 0
-    ? t('集群成员仍会连接旧地址，换址后免登和互联节点可能失效。建议先退出集群，换址后重新加入。')
+    ? t('换址后自动通知集群成员。离线成员将在恢复连接后同步。')
     : ''
 
   const handleSubmit = () => {
@@ -365,7 +373,7 @@ export function CertsPage({
         : resolvedHost
       const message = usesCFToken
         ? t(
-            '模式：{oldMode} → {newMode}；地址：{current} → {target}；凭证：{cred}。确认后将先校验信息并签发证书；成功后所有入站节点将重置为 1 个新密码的默认 Hysteria2 节点，旧订阅链接失效（面板登录密码和端口不变）。',
+            '模式：{oldMode} → {newMode}；地址：{current} → {target}；凭证：{cred}。签发成功后保留节点、密码和订阅令牌。请在客户端更新订阅地址。',
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
@@ -375,7 +383,7 @@ export function CertsPage({
             }
           )
         : t(
-            '模式：{oldMode} → {newMode}；地址：{current} → {target}。确认后将先校验信息并签发证书；成功后所有入站节点将重置为 1 个新密码的默认 Hysteria2 节点，旧订阅链接失效（面板登录密码和端口不变）。',
+            '模式：{oldMode} → {newMode}；地址：{current} → {target}。签发成功后保留节点、密码和订阅令牌。请在客户端更新订阅地址。',
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
@@ -566,6 +574,7 @@ export function CertsPage({
           </div>
         )}
 
+        {syncNotice && <div role="status" className="sg-callout">{syncNotice}</div>}
         {newPanelUrl && (
           <div
             className="rounded-xl border p-3.5 flex items-center justify-between gap-3 flex-wrap text-xs"
@@ -736,7 +745,7 @@ export function CertsPage({
             <div className="sg-callout is-warn" role="status">
               {pendingBlocksChange
                 ? t('请先应用或丢弃草稿，再更换服务器地址。')
-                : t('换址成功后，原节点和订阅链接失效，系统将生成新的默认 Hysteria2 节点、节点密码和订阅链接。面板登录密码和端口不变。')}
+                : t('节点、密码和订阅令牌保持不变。换址后请在客户端更新订阅地址。')}
             </div>
           )}
 
@@ -774,7 +783,7 @@ export function CertsPage({
         elapsed={taskRunning ? taskElapsed : 0}
         onDismiss={taskRunning ? () => setShowProgress(false) : undefined}
         message={!busy || !showProgress ? '' : taskAction.endsWith('renew') ? t('正在申请并验证新证书，请稍候…') : !taskRunning ? t('正在提交证书设置…')
-          : taskAction === 'domain' ? t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
+          : taskAction === 'domain' ? syncNotice || t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
       <Modal
         open={guideOpen}
         title={

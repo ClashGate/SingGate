@@ -28,6 +28,8 @@ const (
 // Multiple manually paired links per installation. Invitations, return
 // challenges, and one-time SSO tokens live only in memory.
 type peerRecord struct {
+	StableTag                      string `json:"stable_tag,omitempty"`
+	Announced                      string `json:"announced,omitempty"`
 	Instance                       string `json:"instance,omitempty"`
 	Product                        string `json:"product,omitempty"`
 	NodeName                       string `json:"node_name,omitempty"`
@@ -112,7 +114,7 @@ func makeMemberView(p peerRecord, status string) memberView {
 		Sharing:  p.ShareInventory,
 	}
 	if p.Relay.valid() {
-		mv.RelayTag = clusterTagForOrigin(p.Origin)
+		mv.RelayTag = p.relayTag()
 	}
 	return mv
 }

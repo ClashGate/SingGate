@@ -105,7 +105,7 @@ func TestCertDomainRejectsSameAddressAcrossModes(t *testing.T) {
 	}
 }
 
-func TestCertDomainRotation(t *testing.T) {
+func TestCertDomainPreservesNodes(t *testing.T) {
 	for _, pending := range []bool{false, true} {
 		srv, paths, pw, sub := setupTestServer(t)
 		cookie, csrf := loginTestUser(t, srv, pw)
@@ -150,14 +150,14 @@ func TestCertDomainRotation(t *testing.T) {
 			}
 			continue
 		}
-		if result["ok"] != true || st.Settings.Domain != "203.0.113.10" || auth.SubToken == sub || auth.SubToken == "" ||
-			len(st.Live) != 1 || st.Live[0].Kind != config.ProtoHysteria2 || st.Live[0].Password == "" || st.Live[0].Password == "initial-password-1" || !reflect.DeepEqual(st.Live, st.Inbounds) {
+		if result["ok"] != true || st.Settings.Domain != "203.0.113.10" || auth.SubToken != sub || auth.SubToken == "" ||
+			len(st.Live) != 1 || st.Live[0].Kind != config.ProtoHysteria2 || st.Live[0].Password == "" || st.Live[0].Password != "initial-password-1" || st.Live[0].ID != "aabbccddeeff" || st.Live[0].Port != 24443 || !reflect.DeepEqual(st.Live, st.Inbounds) {
 			t.Fatalf("incomplete address rotation: %v", result["code"])
 		}
 	}
 }
 
-func TestCertDomainAuthWriteFailureRestoresOriginalState(t *testing.T) {
+func TestCertDomainStateWriteFailureRestoresOriginalState(t *testing.T) {
 	srv, paths, pw, sub := setupTestServer(t)
 	before, err := config.LoadState(paths)
 	if err != nil {
@@ -171,8 +171,8 @@ func TestCertDomainAuthWriteFailureRestoresOriginalState(t *testing.T) {
 	srv.ops.ReloadCore = func(_ config.Paths, _ []int) (string, error) {
 		reloads++
 		if reloads == 2 {
-			// Simulate a write failure after reading the original panel auth.
-			srv.paths.PanelJSON = filepath.Dir(paths.PanelJSON)
+			// Simulate a state write failure after validation.
+			srv.paths.StateJSON = filepath.Dir(paths.StateJSON)
 		}
 		return "", nil
 	}

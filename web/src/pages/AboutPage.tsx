@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.48',
+    zh: '切换证书时保留节点和订阅，自动同步集群地址。改进续期失败提示、互联节点清理和操作进度弹窗。',
+    en: 'Certificate changes keep nodes and subscriptions and sync the new panel address. Improved renewal errors, relay cleanup and progress dialogs.',
+  },
+  {
     v: '0.47',
     zh: 'SSH 部署完成后自动加入集群，弹窗显示面板地址和初始密码。集群状态简化为在线与离线，MCP 新增集群、证书和待生效变更查询。',
     en: 'SSH deployment now adds the panel to the cluster and shows its URL and initial password. Member counts show online and offline servers. MCP can inspect members, certificates and pending changes.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.40',
     zh: '首页订阅卡片支持 singbox 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 singbox / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 singbox 预览内核。',
     en: 'Added dual singbox and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, singbox/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest singbox preview core across both channels.',
-  },
-  {
-    v: '0.38',
-    zh: '重绘唱片标志配色（深曜石蓝盘面配品牌钴蓝圆心），优化默认主题视觉层级、顶栏对齐、首页全宽服务器信息条与分段控件；加固代理长连接、防火墙与安装脚本兼容性，支持触屏拖拽排序。',
-    en: 'Redesigned the record logo in deep obsidian-indigo and cobalt blue, polished the default theme layout, toolbar alignment, full-width server info strip and segmented controls, and hardened API proxy streams, firewall checks, installer fallbacks and touch drag reordering.',
   },
 ]
 

@@ -81,6 +81,7 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	a, pw := start("music.example.net")
 	c, _ := start("other.example.net")
 	d, _ := start("third.example.net")
+	routes["https://moved.example.net"] = routes["https://music.example.net"]
 	wire, _ := json.Marshal(routes)
 	dir := filepath.Join(root, "etc", "clashgate")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -127,7 +128,7 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	if json.Unmarshal(body, &result) != nil || !result.OK || httpStatus != 200 {
 		t.Fatalf("ClashGate add: %d %s", httpStatus, body)
 	}
-	if len(c.clusterCompileOptions().Exits) != 2 || len(a.clusterCompileOptions().Exits) != 2 {
+	if len(c.clusterCompileOptions().Exits) != 1 || len(a.clusterCompileOptions().Exits) != 1 {
 		t.Fatal("missing reciprocal mixed links")
 	}
 
@@ -139,7 +140,7 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 		t.Fatalf("mesh errors: %d", n)
 	}
 	for _, s := range []*Server{a, c, d} {
-		if len(s.clusterCompileOptions().Exits) != 3 {
+		if len(s.clusterCompileOptions().Exits) != 2 {
 			t.Fatal("not a complete mixed mesh")
 		}
 	}
@@ -148,7 +149,8 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var state struct {
-		Links []struct {
+		Instance string
+		Links    []struct {
 			ID      string
 			Product string
 			Out     map[string]any
@@ -182,6 +184,18 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	}
 	if httpStatus != 200 || json.Unmarshal(body, &skipped) != nil || !skipped.OK || skipped.Results == nil || len(skipped.Results) != 0 {
 		t.Fatalf("ClashGate did not skip SingGate: %d %s", httpStatus, body)
+	}
+	st, _ := config.LoadState(a.paths)
+	st.Settings.Domain = "moved.example.net"
+	if err := config.SaveState(a.paths, st); err != nil {
+		t.Fatal(err)
+	}
+	if n, total := a.announceAddress(context.Background(), nil); n != 3 || total != 3 {
+		t.Fatalf("address sync %d/%d", n, total)
+	}
+	moved, err := os.ReadFile(filepath.Join(dir, "cluster.json"))
+	if err != nil || !strings.Contains(string(moved), "https://moved.example.net") {
+		t.Fatal("stale address in ClashGate")
 	}
 	sgURL, err := a.openPeerSSO(context.Background(), "https://clash.example.net")
 	if err != nil || !strings.HasPrefix(sgURL, "https://clash.example.net/cluster-login?token=") {
@@ -218,5 +232,23 @@ func TestExistingPanelClashGateInterop(t *testing.T) {
 	raw, err = os.ReadFile(filepath.Join(dir, "cluster.json"))
 	if err != nil || json.Unmarshal(raw, &state) != nil || len(state.Links) != 2 || len(d.clusterCompileOptions().Users) != 0 {
 		t.Fatal("mixed removal left links")
+	}
+
+	const dest = "https://relocated.example.net"
+	routes[dest] = cg
+	if err := os.WriteFile(filepath.Join(root, "move"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	identity, _ := a.meshIdentity()
+	peer, found := a.meshGet(state.Instance)
+	if !found {
+		t.Fatal("missing ClashGate identity")
+	}
+	if err := a.acceptAddress(context.Background(), identity, peer, dest); err != nil {
+		t.Fatal(err)
+	}
+	movedLogin, err := a.openPeerSSO(context.Background(), dest)
+	if err != nil || !strings.HasPrefix(movedLogin, dest+"/cluster-login?") || len(redeem(movedLogin).Cookies()) == 0 {
+		t.Fatal("relocated ClashGate sign-in", err)
 	}
 }

@@ -660,6 +660,7 @@ func (s *Server) startInventoryRefresh(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
+				s.announceAddress(ctx, nil)
 				delay := s.inventoryDelay(time.Now())
 				if delay == 0 {
 					_, _ = s.readAllInventory(ctx)

@@ -805,7 +805,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		}
 	} else {
 		pr.printf("将切换到：%s（%s）", target, certModeLabel(mode, pr))
-		pr.printf("提示：新证书签发成功后，节点将重置为 1 个默认 Hysteria2 节点并更换订阅链接（保留面板密码与端口）；若签发失败则原配置保持不变。")
+		pr.printf("保留现有节点、密码和订阅令牌。换址后请在客户端更新订阅地址。")
 		ans := strings.ToLower(pr.prompt("确认继续？ [y/N]："))
 		if !strings.HasPrefix(ans, "y") {
 			pr.printf("已取消")
@@ -904,7 +904,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		}
 	}
 
-	// Certificate verified — commit new domain, regenerate 1 default Hysteria2 node & rotate subscription token.
+	// Only the address changes. Preserve the existing node identities and token.
 	auth, err := config.LoadPanelAuth(paths)
 	if err != nil {
 		rollback()
@@ -912,24 +912,6 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 	st.Settings = candSettings
 	st.Settings.ListenAddr = config.ResolveListenAddr(st.Settings)
-
-	freshBase := config.State{
-		SchemaVersion: st.SchemaVersion,
-		Settings:      st.Settings,
-		Inbounds:      []config.Inbound{},
-		Live:          []config.Inbound{},
-	}
-	hy2, err := config.BuildInbound(config.AddInboundInput{
-		Kind: string(config.ProtoHysteria2),
-	}, freshBase, config.PortIsAvailable)
-	if err != nil {
-		rollback()
-		return err
-	}
-	st.Inbounds = []config.Inbound{hy2}
-	st.Live = config.CloneInbounds(st.Inbounds)
-	st.PendingSubToken = ""
-	auth.SubToken = config.TokenHex(24)
 
 	finalCfg, err := panel.CompileLiveServer(paths, st, st.Settings)
 	if err != nil {
@@ -957,9 +939,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		return fmt.Errorf("%s %s", pr.t("重启失败："), out)
 	}
 	if err := config.SaveState(paths, st); err != nil {
-		return err
-	}
-	if err := config.SavePanelAuth(paths, auth); err != nil {
+		rollback()
 		return err
 	}
 	if clientRaw, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...); err == nil {
@@ -979,7 +959,6 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	pr.printf("证书切换完成！")
 	pr.printf("新面板地址：%s（密码与端口保持不变）", config.PanelBaseURL(st.Settings))
 	pr.printf("新订阅链接：%s", config.SubscriptionURL(st.Settings, auth.SubToken))
-	pr.printf("新节点链接：%s", config.BuildShareURI(hy2, st.Settings))
 	return nil
 }
 

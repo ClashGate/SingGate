@@ -328,3 +328,87 @@ func TestMeshMissedLeaveAndOrphanRepair(t *testing.T) {
 		t.Fatal("stale config or unnecessary reload", reloads, err)
 	}
 }
+
+func TestMoveAddress(t *testing.T) {
+	ctx := context.Background()
+	peers := localPeers{}
+	makePeer := func(host string) *Server {
+		s, p, _, _ := setupTestServer(t)
+		st, _ := config.LoadState(p)
+		st.Settings.Domain, st.Settings.PanelPort = host, 443
+		if err := config.SaveState(p, st); err != nil {
+			t.Fatal(err)
+		}
+		s.httpsMode = true
+		s.cluster.transport = peers
+		peers[host] = s
+		return s
+	}
+	a, b, c := makePeer("a.example.org"), makePeer("b.example.org"), makePeer("c.example.org")
+	for _, pair := range []struct {
+		from *Server
+		host string
+	}{{a, "b"}, {a, "c"}, {b, "c"}} {
+		if _, err := pair.from.meshPair(ctx, "https://"+pair.host+".example.org", "AdminPass1234!", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, _ := a.meshIdentity()
+	bid, _ := b.meshIdentity()
+	old, _ := b.meshGet(id.Instance)
+	if err := b.importMemberNode(ctx, id.URL, "Hysteria2"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := config.LoadState(b.paths)
+	if len(before.ImportedNodes) != 1 {
+		t.Fatal("missing import")
+	}
+	if err := b.acceptAddress(ctx, bid, old, "https://c.example.org"); err == nil {
+		t.Fatal("accepted wrong identity")
+	}
+	delete(peers, "a.example.org")
+	delete(peers, "c.example.org")
+	peers["moved.example.org"] = a
+	st, _ := config.LoadState(a.paths)
+	st.Settings.Domain = "moved.example.org"
+	if config.SaveState(a.paths, st) != nil {
+		t.Fatal("save")
+	}
+	next, _ := a.meshIdentity()
+	reload := b.ops.ReloadCore
+	b.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("rejected") }
+	if err := b.acceptAddress(ctx, bid, old, next.URL); err == nil {
+		t.Fatal("missed failed apply")
+	}
+	if cur, _ := b.meshGet(id.Instance); cur.Origin != old.Origin {
+		t.Fatal("no rollback")
+	}
+	b.ops.ReloadCore = reload
+	if n, total := a.announceAddress(ctx, nil); n != 1 || total != 2 {
+		t.Fatalf("acknowledged %d/%d", n, total)
+	}
+	cur, _ := b.meshGet(id.Instance)
+	if cur.Origin != next.URL || cur.relayTag() != old.relayTag() || cur.Outgoing != old.Outgoing || cur.Relay.Password != old.Relay.Password || cur.Relay.Server != "moved.example.org" || cur.Relay.SNI != cur.Relay.Server {
+		t.Fatal("lost relay")
+	}
+	after, _ := config.LoadState(b.paths)
+	if len(after.ImportedNodes) != 1 || after.ImportedNodes[0].Tag != before.ImportedNodes[0].Tag || after.ImportedNodes[0].Origin != next.URL || after.ImportedNodes[0].Outbounds[0]["server"] != "moved.example.org" {
+		t.Fatal("stale imported node")
+	}
+	if u, e := b.openPeerSSO(ctx, next.URL); e != nil || !strings.HasPrefix(u, next.URL+"/cluster-login?") {
+		t.Fatal("sign-in", e)
+	}
+	peers["c.example.org"] = c
+	if n := c.meshSync(ctx); n != 0 {
+		t.Fatal("offline recovery", n)
+	}
+	if cur, _ := c.meshGet(id.Instance); cur.Origin != next.URL {
+		t.Fatal("missed broker hint")
+	}
+	if n, total := a.announceAddress(ctx, nil); n != 1 || total != 1 {
+		t.Fatalf("retry %d/%d", n, total)
+	}
+	if _, total := a.announceAddress(ctx, nil); total != 0 {
+		t.Fatal("already acknowledged")
+	}
+}

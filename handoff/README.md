@@ -6,7 +6,15 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Certificate task progress on test (2026-12-27)
+## 0. Panel address migration · v0.48-test.1 and v0.48 (2026-12-27)
+
+Owner decision for both products. A certificate or host change must preserve cluster membership, existing nodes, ports, credentials, routing and subscription tokens. Upgrade all peers before switching. External clients using the old URL may need to replace the host while keeping the path and token. Ensure DNS and the new HTTPS port are reachable first. Desktop scope only.
+
+Authenticated status announces the current origin. Treat third-party addresses as hints. Before committing a change, POST a fresh nonce and the receiver ID to /api/cluster/address-proof over HTTPS. Verify the original pairing key via HMAC-SHA256 over the newline-separated protocol label cluster-address-v1, sender ID, receiver ID, canonical origin and nonce. Never send a pairing key to the candidate. Reject conflicts and roll back failed local applies. Same-product relays follow the move. Mixed links retain SSO and node sharing without enabling mixed relays.
+
+The certificate task reports acknowledgements. CLI changes are picked up after restart. Pending notifications retry on inventory refresh. Check can recover from another member. Preserve StableTag and rewrite matching imports and session origins. Local Go and mixed HTTPS fixture coverage includes moves in both directions. No live VPS or public ACME switch was performed. Publish test and stable. The shared desktop navigation uses 18px Lucide icons at stroke 1.8 with a separate trailing lock and 42px rows. ClashGate keeps its extra converter after shared items.
+
+### 0. Certificate task progress on test (2026-12-27)
 
 Target v0.47-test.6 on test only. A parent refresh used to cancel the active poll and discard a completed task. Polling now follows the task lifecycle, with non-overlapping requests. After three connection errors or three minutes of monitoring an active renewal, Check progress reads status without submitting another order. Minimize long-running renewal dialogs after two minutes. A client timeout does not cancel a server task.
 
@@ -405,6 +413,8 @@ How packaging and update detection work:
 
 ## 1. Owner decisions (updated 2026-12-27)
 
+- Address changes retain all nodes, subscriptions and cluster identities. See the migration section above. This supersedes earlier reset instructions.
+
 - **Renewal UI (2026-12-27).** Show manual renewal throughout the automatic window and hide it after replacement. Keep remaining days for display. Show the cause of failure and recovery instructions, and stop after three automatic attempts.
 
 - **Desktop first (2026-12-27).** Defer phone-specific layouts, interactions and mobile acceptance testing until the owner explicitly resumes mobile work. Keep existing responsive behavior. Earlier small-viewport checks are historical and do not establish a mobile support requirement.
@@ -684,6 +694,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
 | 0.47-test.6 | Recover certificate task status and warn before clustered host changes | Test only |
+| 0.48 | Verify and sync panel address changes while keeping nodes, subscriptions and cluster trust. Both channels. |
 | 0.47-test.5 | Managed ACME scheduling, manual renewal and failure guidance | Test only |
 | 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |

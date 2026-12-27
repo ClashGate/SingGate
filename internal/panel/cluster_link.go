@@ -38,7 +38,9 @@ type meshMember struct {
 }
 
 type meshReply struct {
-	Nodes *[]meshNode `json:"nodes,omitempty"`
+	Proof    string      `json:"proof,omitempty"`
+	Accepted string      `json:"accepted_url,omitempty"`
+	Nodes    *[]meshNode `json:"nodes,omitempty"`
 	meshMember
 	OK      bool             `json:"ok"`
 	Mesh    int              `json:"anytls_cluster"`
@@ -277,7 +279,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 			return errPeer
 		}
 		for _, x := range next.Members {
-			if x.Instance == add.Instance || x.Origin == add.Origin || clusterTagForOrigin(x.Origin) == clusterTagForOrigin(add.Origin) {
+			if x.Instance == add.Instance || x.Origin == add.Origin || x.relayTag() == add.relayTag() {
 				return errMeshAlready
 			}
 		}
@@ -593,6 +595,7 @@ func (s *Server) meshSync(ctx context.Context) int {
 	}
 	removed := map[string]int64{}
 	var unreachable []peerRecord
+	hints := map[string][]string{}
 	known := map[string]bool{id.Instance: true}
 	records := snapshot()
 	for _, m := range records {
@@ -646,6 +649,9 @@ func (s *Server) meshSync(ctx context.Context) int {
 			}
 			views[m.Instance][candidate.Instance] = true
 			if known[candidate.Instance] {
+				if candidate.Instance != id.Instance && candidate.URL != "" {
+					hints[candidate.Instance] = append(hints[candidate.Instance], candidate.URL)
+				}
 				continue
 			}
 			if s.meshRemoved(candidate.Instance, candidate.Since) {
@@ -679,7 +685,13 @@ func (s *Server) meshSync(ctx context.Context) int {
 	// An absent entry in a partial view is not evidence of departure.
 	// Only act on an explicit removal newer than the unavailable link.
 	var departed []peerRecord
+unavailable:
 	for _, peer := range unreachable {
+		for _, raw := range hints[peer.Instance] {
+			if raw != peer.Origin && s.acceptAddress(ctx, id, peer, raw) == nil {
+				continue unavailable
+			}
+		}
 		if at := removed[peer.Instance]; peer.Product != "clashgate" && at > 0 && at >= peer.Since {
 			departed = append(departed, peer)
 		} else {
@@ -746,6 +758,16 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 	}
 	form := r.PostForm
 	instance, key := form.Get("instance"), form.Get("key")
+	if action == "address-proof" {
+		nonce := form.Get("nonce")
+		p, ok := s.meshGet(instance)
+		if !meshID(instance) || !validKey(nonce) || !ok {
+			fail(403, "bad_request")
+			return
+		}
+		send(200, meshReply{OK: true, meshMember: id, Proof: addressMAC(p.Outgoing, id.Instance, instance, id.URL, nonce)})
+		return
+	}
 	if !meshID(instance) || !meshSecret(key) || instance == id.Instance {
 		fail(400, "bad_request")
 		return
@@ -830,6 +852,13 @@ func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
 	reply := meshReply{OK: true, meshMember: id, Version: version.Version}
 	switch action {
 	case "status":
+		if raw := form.Get("url"); raw != "" {
+			if err := s.acceptAddress(r.Context(), id, p, raw); err != nil {
+				fail(409, "address_unverified")
+				return
+			}
+			reply.Accepted = raw
+		}
 		reply.Members = s.meshMembers(instance)
 		if p.Product != "clashgate" {
 			c.Lock()

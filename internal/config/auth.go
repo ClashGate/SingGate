@@ -321,3 +321,23 @@ func (s *SessionStore) RevokeAll() {
 	s.sessions = map[string]Session{}
 	s.saveLocked()
 }
+
+// MovePeerSessions preserves existing sign-ins and keeps revocation tied to the new origin.
+func (s *SessionStore) MovePeerSessions(old, next string) {
+	if old == "" || old == next {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for tok, sess := range s.sessions {
+		if sess.PeerOrigin == old {
+			sess.PeerOrigin = next
+			s.sessions[tok] = sess
+			changed = true
+		}
+	}
+	if changed {
+		s.saveLocked()
+	}
+}

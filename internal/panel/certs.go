@@ -2,7 +2,6 @@ package panel
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -775,22 +774,13 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	// A draft can appear while ACME is waiting. Never overwrite it with the fresh node.
+	// A draft can appear while ACME is waiting. Do not change its base address.
 	if len(config.ComputePending(cur)) > 0 {
 		s.stateMu.Unlock()
 		rollback()
 		s.finishCertTask(false, CodeCertPendingDrafts, nil, "")
 		return
 	}
-	previous := cur
-	auth, err := config.LoadPanelAuth(s.paths)
-	if err != nil {
-		s.stateMu.Unlock()
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
-
 	cur.Settings.CertMode = mode
 	cur.Settings.ACMETLSALPN = candSettings.ACMETLSALPN
 	cur.Settings.Domain = target
@@ -801,27 +791,6 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		cur.Settings.CFToken = cfToken
 	}
 	cur.Settings.ListenAddr = config.ResolveListenAddr(cur.Settings)
-
-	freshBase := config.State{
-		SchemaVersion: cur.SchemaVersion,
-		Settings:      cur.Settings,
-		Inbounds:      []config.Inbound{},
-		Live:          []config.Inbound{},
-	}
-	hy2, err := config.BuildInbound(config.AddInboundInput{
-		Kind: string(config.ProtoHysteria2),
-	}, freshBase, s.ops.PortIsAvailable)
-	if err != nil {
-		s.stateMu.Unlock()
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
-
-	cur.Inbounds = []config.Inbound{hy2}
-	cur.Live = config.CloneInbounds(cur.Inbounds)
-	cur.PendingSubToken = ""
-	auth.SubToken = config.TokenHex(24)
 
 	finalCfg, err := CompileLiveServer(s.paths, cur, cur.Settings)
 	if err != nil {
@@ -869,13 +838,6 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	if err := config.SavePanelAuth(s.paths, auth); err != nil {
-		err = errors.Join(err, config.SaveState(s.paths, previous))
-		s.stateMu.Unlock()
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
 	s.refreshClientCopies(cur)
 	if useCertsNew {
 		_ = os.RemoveAll(s.paths.CertsNewDir)
@@ -885,7 +847,13 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	newPanelURL := config.PanelBaseURL(cur.Settings)
 	s.stateMu.Unlock()
 
+	synced, total := s.announceAddress(context.Background(), func(done, count int) {
+		s.certTaskMu.Lock()
+		s.certTask.params = map[string]any{"synced": done, "total": count, "url": newPanelURL}
+		s.certTaskMu.Unlock()
+	})
 	s.finishCertTask(true, CodeCertDomainChanged, map[string]any{
+		"synced": synced, "total": total,
 		"domain": target,
 		"url":    newPanelURL,
 	}, "")
