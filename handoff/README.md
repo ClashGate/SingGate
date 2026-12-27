@@ -6,7 +6,7 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ## 0. Desktop update check · test branch only (2026-12-27)
 
-Keep progress on the check button. Show a single toast on no update or error and the upgrade confirmation only for a newer version. No release or test run for this change.
+Show full HTTPS URLs with panel ports and IPv6 brackets when confirming certificate changes. Keep progress on the check button. Show a single toast on no update or error and the upgrade confirmation only for a newer version. No release or test run for this change.
 
 ---
 

@@ -415,10 +415,14 @@ export function CertsPage({
 
   const handleSubmit = () => {
     if (!canSubmit) return
+    const panelURL = (host: string) => {
+      const name = host.replace(/^\*\./, '').replace(/^\[|\]$/g, '')
+      return 'https://' + (name.includes(':') ? '[' + name + ']' : name) + ':' + settings.panel_port
+    }
     if (manual) {
       onOpenConfirm({
         open: true, title: t('确认切换信息'),
-        message: t('将使用手动证书，面板地址为 {host}。节点和订阅令牌保持不变。', { host: resolvedHost }) +
+        message: t('将使用手动证书，面板地址为 {host}。节点和订阅令牌保持不变。', { host: panelURL(resolvedHost) }) +
           (changingHost ? ' ' + t('换址后请在客户端更新订阅地址。') : ''),
         confirmText: t('确认并校验更新'), tone: 'default', onConfirm: () => void executeSubmit(),
       })
@@ -432,15 +436,15 @@ export function CertsPage({
 
     if (changingHost) {
       const targetDisplay = autoPulledIP
-        ? t('{host}（自动使用本机公网 IP）', { host: resolvedHost })
-        : resolvedHost
+        ? t('{host}（自动使用本机公网 IP）', { host: panelURL(resolvedHost) })
+        : panelURL(resolvedHost)
       const message = usesCFToken
         ? t(
             '模式：{oldMode} → {newMode}；地址：{current} → {target}；凭证：{cred}。签发成功后保留节点、密码和订阅令牌。请在客户端更新订阅地址。',
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
-              current: currentTarget,
+              current: panelURL(currentTarget),
               target: targetDisplay,
               cred: cfSummary,
             }
@@ -450,7 +454,7 @@ export function CertsPage({
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
-              current: currentTarget,
+              current: panelURL(currentTarget),
               target: targetDisplay,
             }
           )
