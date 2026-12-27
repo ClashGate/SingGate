@@ -413,12 +413,13 @@ export function CertsPage({
     ? t('换址后自动通知集群成员。离线成员将在恢复连接后同步。')
     : ''
 
+  const panelURL = (host: string) => {
+    const name = host.replace(/^\*\./, '').replace(/^\[|\]$/g, '')
+    return 'https://' + (name.includes(':') ? '[' + name + ']' : name) + ':' + settings.panel_port
+  }
+
   const handleSubmit = () => {
     if (!canSubmit) return
-    const panelURL = (host: string) => {
-      const name = host.replace(/^\*\./, '').replace(/^\[|\]$/g, '')
-      return 'https://' + (name.includes(':') ? '[' + name + ']' : name) + ':' + settings.panel_port
-    }
     if (manual) {
       onOpenConfirm({
         open: true, title: t('确认切换信息'),
@@ -764,11 +765,14 @@ export function CertsPage({
               {manualPreview && <div className="space-y-2">
                 <div className="font-semibold">{t('面板访问地址')}</div>
                 {!!manualPreview.hosts?.length && <div className="flex flex-wrap gap-2">
-                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}>{host}</SgButton>)}
+                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}><span dir="ltr" className="break-all whitespace-normal">{panelURL(host)}</span></SgButton>)}
                 </div>}
                 {!!manualPreview.wildcards?.length && <>
                   <p>{t('泛域名证书需要具体的访问地址。')} {manualPreview.wildcards.join(', ')}</p>
                   <SgInput dir="ltr" value={newDomain} placeholder="panel.example.com" className="w-full" onChange={e => setNewDomain(e.target.value)} />
+                  {resolvedHost && !manualPreview.hosts?.includes(resolvedHost) && (
+                    <p className="break-all font-semibold" dir="ltr">{panelURL(resolvedHost)}</p>
+                  )}
                 </>}
               </div>}
               {manualError && <div role="alert" className="sg-callout is-danger">{manualError}</div>}
