@@ -273,7 +273,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
           </div>
           <div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('每行粘贴一条分享链接，或粘贴 sing-box JSON（最大 512 KiB）。')}
+              {t('每行粘贴一条分享链接，或粘贴 singbox JSON（最大 512 KiB）。')}
             </p>
           </div>
 

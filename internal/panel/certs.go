@@ -18,7 +18,7 @@ type certTaskState struct {
 	running   bool
 	done      bool
 	ok        bool
-	action    string // "mode" | "domain"
+	action    string // mode, domain, renew or auto-renew
 	startedAt time.Time
 	code      string
 	params    map[string]any
@@ -89,6 +89,12 @@ func (s *Server) finishCertTask(ok bool, code string, params map[string]any, det
 	s.certTask.code = code
 	s.certTask.params = params
 	s.certTask.detail = detail
+	if ok && (s.certTask.action == "mode" || s.certTask.action == "domain") {
+		select {
+		case s.certWake <- struct{}{}:
+		default:
+		}
+	}
 	s.certTaskMu.Unlock()
 }
 

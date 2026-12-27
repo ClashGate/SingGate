@@ -47,7 +47,7 @@ func cmdStatus(paths config.Paths, pr printer) error {
 
 	pr.printf("运行状态（SingGate v%s）", version.Running)
 	pr.printf("  统一目录：%s", paths.Root)
-	pr.printf("  sing-box 内核：%s  %s", formatSvcState(coreSt.Active, pr), coreSt.Version)
+	pr.printf("  singbox 内核：%s  %s", formatSvcState(coreSt.Active, pr), coreSt.Version)
 	pr.printf("  管理面板：%s（%s，端口 %d）", formatSvcState(panelAct, pr), config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
 	pr.printf("  证书模式：%s", certModeLabel(st.Settings.CertMode, pr))
 	if config.IsIP(st.Settings.Domain) {
@@ -58,7 +58,7 @@ func cmdStatus(paths config.Paths, pr printer) error {
 	if certInfo.Present && certInfo.DaysLeft != nil {
 		pr.printf("  证书到期：%s（%s，剩余 %d 天）", certInfo.Expires, certInfo.Issuer, *certInfo.DaysLeft)
 		if *certInfo.DaysLeft < certInfo.WarnDays {
-			pr.printf("  证书即将到期：请检查 sing-box 自动续期日志")
+			pr.printf("  证书即将到期：请检查 singbox 自动续期日志")
 		}
 	} else {
 		pr.printf("  证书：缺失")
@@ -99,7 +99,7 @@ func cmdInfo(paths config.Paths, pr printer) error {
 	pr.printf("客户端配置备份：%s / %s", filepath.Join(paths.ClientDir, "singbox.json"), filepath.Join(paths.ClientDir, "clash.yaml"))
 	pr.printf("管理面板：%s（端口 %d，用户名 admin）", config.PanelBaseURL(st.Settings), st.Settings.PanelPort)
 	if subURL := config.SubscriptionURL(st.Settings, auth.SubToken); subURL != "" {
-		pr.printf("sing-box 订阅链接：%s", subURL)
+		pr.printf("singbox 订阅链接：%s", subURL)
 	}
 	if clashURL := config.ClashSubscriptionURL(st.Settings, auth.SubToken); clashURL != "" {
 		pr.printf("Clash 订阅链接：%s", clashURL)
@@ -122,7 +122,7 @@ func cmdSub(paths config.Paths, pr printer) error {
 	if auth.SubToken == "" {
 		return errors.New(pr.t("未找到订阅 token，可执行 singgate reset-sub 生成"))
 	}
-	pr.printf("sing-box 订阅链接（链接即凭证，请勿外泄）：")
+	pr.printf("singbox 订阅链接（链接即凭证，请勿外泄）：")
 	fmt.Printf("  %s\n", config.SubscriptionURL(st.Settings, auth.SubToken))
 	pr.printf("Clash 订阅链接（自动过滤 Clash 不支持的节点）：")
 	fmt.Printf("  %s\n", config.ClashSubscriptionURL(st.Settings, auth.SubToken))
@@ -202,7 +202,7 @@ func cmdRestart(paths config.Paths, pr printer) error {
 	if !config.IsInstalled(paths) {
 		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
 	}
-	pr.printf("正在校验配置并重启 sing-box 内核…")
+	pr.printf("正在校验配置并重启 singbox 内核…")
 	if out, err := config.ValidateConfigFile(paths, paths.ConfigJSON); err != nil {
 		return fmt.Errorf("%s\n%s", pr.t("配置校验未通过，未重启："), out)
 	}
@@ -211,7 +211,7 @@ func cmdRestart(paths config.Paths, pr printer) error {
 	}
 	time.Sleep(1 * time.Second)
 	coreSt := config.QueryCoreStatus(paths)
-	pr.printf("sing-box 内核已重启（状态：%s）", formatSvcState(coreSt.Active, pr))
+	pr.printf("singbox 内核已重启（状态：%s）", formatSvcState(coreSt.Active, pr))
 	return nil
 }
 
@@ -303,12 +303,12 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 		return errors.New(pr.t("另一个更新任务正在运行，请稍后再试"))
 	}
 	defer release()
-	pr.printf("正在检查并更新 SingGate 与 sing-box…")
+	pr.printf("正在检查并更新 SingGate 与 singbox…")
 
 	// 1. sing-box core
 	coreUpdated := false
 	if res, err := updateCoreForCLI(paths, update.CoreOptions{}); err != nil {
-		pr.printf("sing-box 更新失败（已跳过，继续更新面板）：%s", err.Error())
+		pr.printf("singbox 更新失败（已跳过，继续更新面板）：%s", err.Error())
 		update.MarkCoreFailed(paths, err.Error())
 	} else {
 		update.ClearCoreFailed(paths)
@@ -318,9 +318,9 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 			if from == "" {
 				from = "-"
 			}
-			pr.printf("sing-box 已更新：%s -> %s", from, res.To)
+			pr.printf("singbox 已更新：%s -> %s", from, res.To)
 		} else {
-			pr.printf("sing-box 已是最新版本：%s", res.To)
+			pr.printf("singbox 已是最新版本：%s", res.To)
 		}
 	}
 
@@ -356,7 +356,7 @@ func cmdUpdate(paths config.Paths, pr printer) error {
 // cmdUpdateFinish is called by the previous binary after it installed this one.
 func cmdUpdateFinish(paths config.Paths, pr printer, args []string) error {
 	fs := flag.NewFlagSet("update-finish", flag.ContinueOnError)
-	coreUpdated := fs.Bool("core-updated", false, "the sing-box core binary was replaced")
+	coreUpdated := fs.Bool("core-updated", false, "the singbox core binary was replaced")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -1051,7 +1051,7 @@ func cmdVerify(paths config.Paths) error {
 	subBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(subBody), `"outbounds"`) {
-		return fmt.Errorf("subscription did not return a valid sing-box config (status %d)", resp.StatusCode)
+		return fmt.Errorf("subscription did not return a valid singbox config (status %d)", resp.StatusCode)
 	}
 
 	badResp, err := client.Get(baseURL + "/sub/wrongtoken0000000000000000/singbox.json")

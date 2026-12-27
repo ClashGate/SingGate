@@ -920,7 +920,7 @@ export function ClusterPage({
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-sm font-semibold">{t('启用 Tailscale 节点')}</div>
-            <p className="text-xs text-[var(--sg-text-secondary)]">{t('由 sing-box 内置运行，可作为 Exit Node 或启用 Tailscale SSH')}</p>
+            <p className="text-xs text-[var(--sg-text-secondary)]">{t('由 singbox 内置运行，可作为 Exit Node 或启用 Tailscale SSH')}</p>
           </div>
           <TailscaleSwitch checked={tsEnabled} label={t('启用 Tailscale 节点')} onChange={setTsEnabled} />
         </div>

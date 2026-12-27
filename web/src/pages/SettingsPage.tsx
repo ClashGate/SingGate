@@ -284,7 +284,7 @@ export function SettingsPage({
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <RotateCw aria-hidden className="sg-setting-icon" />}{t('自动更新')}</h2>
-            {!liquid && <span className="sg-setting-description">{t('每周自动更新面板和 sing-box 内核')}</span>}
+            {!liquid && <span className="sg-setting-description">{t('每周自动更新面板和 singbox 内核')}</span>}
           </div>
           <Switch checked={autoUpdate} label={t('自动更新')} busy={autoBusy} onChange={onToggleAutoUpdate} />
         </div>
@@ -332,7 +332,7 @@ export function SettingsPage({
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
             </h2>
-            {!liquid && <span className="sg-setting-description">{t('直接编辑 sing-box 服务端配置')}</span>}
+            {!liquid && <span className="sg-setting-description">{t('直接编辑 singbox 服务端配置')}</span>}
           </div>
           <Switch
             checked={customEnabled}
@@ -396,7 +396,7 @@ export function SettingsPage({
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <Radio aria-hidden className="sg-setting-icon" />}{t('客户端远程控制')}</h2>
-            {!liquid && <span className="sg-setting-description">{t('允许官方 sing-box 客户端连接并远程控制内核')}</span>}
+            {!liquid && <span className="sg-setting-description">{t('允许官方 singbox 客户端连接并远程控制内核')}</span>}
           </div>
           <div className="flex items-center gap-4">
             {rcEnabled && <SgButton size="sm" disabled={rcBusy} onClick={() => setConfirmRCReset(true)}>{t('重置密钥')}</SgButton>}
@@ -413,7 +413,7 @@ export function SettingsPage({
         }}>
         {confirmRCReset ? (
           <>
-            <p className="text-sm">{t('重置后旧密钥立即失效，请在官方 sing-box 客户端更新密钥。')}</p>
+            <p className="text-sm">{t('重置后旧密钥立即失效，请在官方 singbox 客户端更新密钥。')}</p>
             <div className="mt-6 flex justify-end gap-3">
               <SgButton size="sm" onClick={() => setConfirmRCReset(false)}>{t('取消')}</SgButton>
               <SgButton size="sm" tone="danger" disabled={rcBusy} onClick={() => void changeRemoteControl('reset')}>{t('重置密钥')}</SgButton>
@@ -422,7 +422,7 @@ export function SettingsPage({
         ) : rcToken && (
           <div className="sg-mcp-credentials space-y-4">
             <p className="text-sm text-[var(--sg-text-secondary)]">
-              {t('在官方 sing-box 客户端的远程控制设置中填入以下地址与密钥。密钥仅在此显示一次，请在关闭前妥善保存。')}
+              {t('在官方 singbox 客户端的远程控制设置中填入以下地址与密钥。密钥仅在此显示一次，请在关闭前妥善保存。')}
             </p>
             {[
               [t('远程控制地址'), rcURL, t('复制地址'), t('已复制远程控制地址')],

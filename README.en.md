@@ -6,7 +6,7 @@
 
 <p align="center"><a href="README.md">中文</a> · <b>English</b></p>
 
-<p align="center">A sing-box control panel for proxy servers and VPN gateways</p>
+<p align="center">A singbox control panel for proxy servers and VPN gateways</p>
 
 <p align="center">
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Debian%20%7C%20Rocky%20%7C%20Alma%20%7C%20Fedora%20%7C%20CentOS-blue" />
@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh 
 
 - Set up HTTPS using a public IP, a domain, Cloudflare or your own certificate.
 - Manage inbound nodes, outbounds, subscriptions and routing rules.
-- Subscribe with sing-box or Clash using a link or QR code.
+- Subscribe with singbox or Clash using a link or QR code.
 - Connect servers with Tailscale, deploy remote panels and share cluster nodes.
 - Monitor traffic, back up settings and update the panel and core.
 
@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh 
 
 ## Acknowledgements
 
-[sing-box](https://github.com/SagerNet/sing-box) · [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) · [Tower](https://github.com/pengchujin/tower) · [sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard) · [React](https://react.dev/) · [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) · [Lucide](https://github.com/lucide-icons/lucide)
+[singbox](https://github.com/SagerNet/sing-box) · [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) · [Tower](https://github.com/pengchujin/tower) · [sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard) · [React](https://react.dev/) · [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) · [Lucide](https://github.com/lucide-icons/lucide)
 
 ## License
 

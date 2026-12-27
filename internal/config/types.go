@@ -220,6 +220,9 @@ type PendingItem struct {
 
 // CertInfo describes the active HTTPS certificate metadata.
 type CertInfo struct {
+	RenewAt    int64 `json:"renew_at,omitempty"`
+	RenewalDue bool  `json:"renewal_due"`
+
 	Present   bool   `json:"present"`
 	Valid     bool   `json:"valid"`
 	CertPath  string `json:"cert_path,omitempty"`

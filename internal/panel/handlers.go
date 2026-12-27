@@ -36,6 +36,7 @@ type ClientState struct {
 	Status              StatusView             `json:"status"`
 	Cert                config.CertInfo        `json:"cert"`
 	CertFailure         *config.CertFailure    `json:"cert_failure,omitempty"`
+	RenewalFailure      *renewalFailure        `json:"renewal_failure,omitempty"`
 	HostInfo            config.HostInfo        `json:"host_info"`
 	Inbounds            []InboundView          `json:"inbounds"`
 	ImportedNodes       []importedNodeView     `json:"imported_nodes,omitempty"`
@@ -155,6 +156,10 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	traffic := s.traffic.Poll(st.Settings)
 	coreSt := s.ops.QueryCoreStatus(s.paths)
 	certInfo := config.InspectCert(s.paths, st.Settings)
+	if st.CustomActive() {
+		certInfo.RenewalDue = false
+		certInfo.RenewAt = 0
+	}
 	hostInfo := s.ops.GetHostInfo(st.Settings)
 
 	pendingItems := config.ComputePending(st)
@@ -330,6 +335,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		},
 		Cert:           certInfo,
 		CertFailure:    certFailure,
+		RenewalFailure: lastRenewalFailure(s.paths, st.Settings, certInfo),
 		HostInfo:       hostInfo,
 		Inbounds:       inboundViews,
 		ImportedNodes:  importedNodeViews(st.ImportedNodes),

@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -37,6 +38,17 @@ type certCandidate struct {
 	modTime  time.Time
 	leaf     *x509.Certificate
 }
+
+func ManagedACME(s Settings) bool {
+	return s.CertMode == CertModeIP || s.CertMode == CertModePort || s.CertMode == CertModeDNS
+}
+
+// Keep renewed pairs separate from the core account store and manual uploads.
+func RenewedDir(p Paths, s Settings) string {
+	return filepath.Join(p.Root, "renewed", fmt.Sprintf("%x", sha256.Sum256([]byte(acmeProviderURL(s)+"\x00"+string(s.CertMode)+"\x00"+strings.ToLower(acmeDomains(s)[0])))))
+}
+
+func renewalStart(start, end time.Time) time.Time { return end.Add(-end.Sub(start) / 3) }
 
 // DiscoverCertFiles locates the active certificate and key paths for the current settings.
 // In manual mode it uses certs/fullchain.pem & privkey.pem.
@@ -85,6 +97,9 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		if err != nil {
 			return
 		}
+		if !certMatchesTarget(leaf, target) {
+			return
+		}
 		if _, err := tls.LoadX509KeyPair(crtPath, keyPath); err != nil {
 			return
 		}
@@ -108,6 +123,12 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		}
 	}
 
+	if ManagedACME(settings) && p.Root != "" {
+		matches, _ := filepath.Glob(filepath.Join(RenewedDir(p, settings), "*.crt"))
+		for _, m := range matches {
+			tryAdd(m)
+		}
+	}
 	// 2. Fallback scan across all certmagic directories matching by verified SAN/IP.
 	if len(candidates) == 0 {
 		pattern := filepath.Join(p.ACMEDir, "certificates", "*", "*", "*.crt")
@@ -253,6 +274,10 @@ func InspectCert(p Paths, settings Settings) CertInfo {
 	info.Issuer = issuer
 	info.Subject = subject
 	info.NotAfter = leaf.NotAfter.Unix()
+	if ManagedACME(settings) && leaf.NotAfter.After(leaf.NotBefore) {
+		info.RenewAt = renewalStart(leaf.NotBefore, leaf.NotAfter).Unix()
+		info.RenewalDue = now.Unix() >= info.RenewAt
+	}
 	info.Expires = leaf.NotAfter.Local().Format("2006-01-02 15:04")
 	info.DaysLeft = &days
 	info.HoursLeft = &hours

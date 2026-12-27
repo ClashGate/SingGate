@@ -146,15 +146,15 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		s.writeJSON(w, r, http.StatusOK, mcpResult(req.ID, map[string]any{
 			"tools": []map[string]any{
-				{"name": "get_status", "description": "Get SingGate panel and sing-box core status, traffic, and pending draft count.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+				{"name": "get_status", "description": "Get SingGate panel and singbox core status, traffic, and pending draft count.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "list_nodes", "description": "List inbound proxy nodes with protocol, port, and listening status.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "list_cluster", "description": "List locally known cluster members and their last observed status.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "get_certificate", "description": "Check HTTPS certificate validity, expiry and validation port.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "list_pending", "description": "Inspect all pending changes before applying or discarding them.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
-				{"name": "get_subscription", "description": "Get live sing-box and Clash subscription URLs. Treat both as secrets.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+				{"name": "get_subscription", "description": "Get live singbox and Clash subscription URLs. Treat both as secrets.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "add_node", "description": "Stage a new inbound node in the draft.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"kind": map[string]any{"type": "string", "enum": mcpKinds()}, "name": map[string]any{"type": "string"}, "port": map[string]any{"type": []string{"integer", "string"}, "minimum": 1, "maximum": 65535, "pattern": "^[0-9]{1,5}$"}}, "required": []string{"kind"}}},
 				{"name": "delete_node", "description": "Stage deletion of an inbound node by name or id.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string"}}, "required": []string{"name"}}},
-				{"name": "apply_config", "description": "Validate and apply pending drafts to sing-box.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+				{"name": "apply_config", "description": "Validate and apply pending drafts to singbox.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 				{"name": "discard_draft", "description": "Discard all pending draft changes.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
 			},
 		}))

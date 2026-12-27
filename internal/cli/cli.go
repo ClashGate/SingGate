@@ -301,7 +301,7 @@ func runMenu(paths config.Paths, pr printer) error {
 			fmt.Println("  3) Show subscription URL")
 			fmt.Println("  4) Rotate subscription URL")
 			fmt.Println("  5) Reset panel password")
-			fmt.Println("  6) Restart sing-box core")
+			fmt.Println("  6) Restart singbox core")
 			fmt.Println("  7) View recent logs")
 			fmt.Println("  8) Update core & panel")
 			fmt.Println("  9) Switch language (zh / en)")
@@ -368,20 +368,20 @@ func runMenu(paths config.Paths, pr printer) error {
 
 func printUsage(pr printer) {
 	if pr.lang == "en" {
-		fmt.Printf(`SingGate (singgate) - sing-box proxy server manager (v%s)
+		fmt.Printf(`SingGate (singgate) - singbox proxy server manager (v%s)
 
 Usage: singgate [subcommand]
   (no argument)     open the interactive menu
   status            show status (services, ports, certificate)
   info              show live node links, panel address, and subscription URL
-  sub               show the sing-box subscription URL
+  sub               show the singbox subscription URL
   reset-sub         rotate the subscription URL (old link stops working immediately)
   reset-password    reset the panel password (random)
-  restart           validate config and restart the sing-box core
+  restart           validate config and restart the singbox core
   log               show recent service logs
   cert-repair       repair the current certificate
   cert [domain]     switch certificate mode or change domain / IP
-  update            update sing-box core and SingGate panel
+  update            update singbox core and SingGate panel
   switch-channel stable|test  switch both components immediately
   lang [zh|en]      switch and save the CLI language
   uninstall         uninstall SingGate (firewall rules untouched)
@@ -389,20 +389,20 @@ Usage: singgate [subcommand]
 `, version.Running)
 		return
 	}
-	fmt.Printf(`SingGate (singgate) —— sing-box 代理服务端管理命令 (v%s)
+	fmt.Printf(`SingGate (singgate) —— singbox 代理服务端管理命令 (v%s)
 
 用法：singgate [子命令]
   （不带参数）       打开交互菜单
   status            查看运行状态（服务、端口、证书）
   info              查看节点分享链接、面板地址与订阅链接
-  sub               查看 sing-box 订阅链接
+  sub               查看 singbox 订阅链接
   reset-sub         更换订阅链接，旧链接立即失效
   reset-password    重置面板密码（随机生成）
-  restart           校验配置并重启 sing-box 内核
+  restart           校验配置并重启 singbox 内核
   log               查看最近服务日志
   cert-repair       修复当前证书
   cert [domain]     切换证书模式或更换域名 / IP
-  update            更新 sing-box 内核与 SingGate 面板
+  update            更新 singbox 内核与 SingGate 面板
   switch-channel stable|test  立即切换面板与内核的更新通道
   lang [zh|en]      切换并保存命令行语言
   uninstall         卸载 SingGate（不修改防火墙规则）

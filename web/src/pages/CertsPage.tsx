@@ -68,7 +68,7 @@ export function CertsPage({
   onOpenConfirm,
   onUnauthorized,
 }: CertsPageProps) {
-  const { cert, settings, cert_failure: failure } = state
+  const { cert, settings, cert_failure: failure, renewal_failure: renewal } = state
   const days = cert.days_left
   const isExpiring = cert.present && days !== null && days < cert.warn_days
   const isMissing = !cert.present || !cert.valid
@@ -85,6 +85,7 @@ export function CertsPage({
 
   const [taskRunning, setTaskRunning] = useState(false)
   const [taskAction, setTaskAction] = useState('')
+  const [renewResult, setRenewResult] = useState('')
   const [showProgress, setShowProgress] = useState(false)
   const [taskElapsed, setTaskElapsed] = useState(0)
   const [failDetailOpen, setFailDetailOpen] = useState(false)
@@ -121,6 +122,11 @@ export function CertsPage({
       if (!snap.done) return
       if (snap.state) onStateUpdated(snap.state)
       const msg = snap.code ? tCode(snap.code, snap.params) : snap.ok ? t('操作成功') : t('操作失败')
+      if (snap.action === 'renew' && !snap.ok) {
+        setRenewResult(msg)
+        return
+      }
+      if (snap.action === 'auto-renew') return
       onShowToast(msg, snap.ok, snap.ok ? '' : snap.detail || '')
       if (snap.ok && snap.action === 'domain' && snap.params?.url) {
         setNewPanelUrl(String(snap.params.url))
@@ -204,7 +210,7 @@ export function CertsPage({
   const domainDisplay = currentTarget
     ? `https://${currentTarget.includes(':') && !currentTarget.startsWith('[') ? `[${currentTarget}]` : currentTarget}`
     : '—'
-  const statusText = isMissing ? t('未检测到证书') : isExpiring ? t('即将过期') : t('有效')
+  const statusText = isMissing ? t('未检测到证书') : renewal ? (renewal.manual && !renewal.attempts ? t('手动续期失败') : t('自动续期失败')) : isExpiring ? t('即将过期') : t('有效')
 
   const publicIP = (settings.server_ip || state.host_info?.ipv4 || state.host_info?.ipv6 || '').trim()
   const canonicalCurrent = certificateHost(currentTarget)
@@ -272,6 +278,7 @@ export function CertsPage({
       : 'node.example.com'
 
   const executeSubmit = async () => {
+    setTaskAction('')
     setShowProgress(true)
     setBusy(true)
     setNewPanelUrl('')
@@ -313,6 +320,25 @@ export function CertsPage({
       }
       onShowToast(t('网络请求失败，请检查面板连接状态'), false)
     }
+  }
+
+  const requestRenewal = async () => {
+    setBusy(true)
+    setShowProgress(true)
+    setTaskAction('renew')
+    try {
+      const res = await postApi('/api/cert/renew', {}, csrf)
+      if (res.ok && res.running) {
+        startPolling('renew')
+        return
+      }
+      if (res.state) onStateUpdated(res.state)
+      setRenewResult(tCode(res.code || 'internal_error'))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onUnauthorized()
+      else setRenewResult(t('网络请求失败，请检查面板连接状态'))
+    }
+    setBusy(false)
   }
 
   const handleSubmit = () => {
@@ -431,7 +457,7 @@ export function CertsPage({
               <h2 className="text-xs font-medium text-[var(--sg-text-secondary)]">
                 {t('域名')}
               </h2>
-              <span className={isMissing ? 'sg-pill' : isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
+              <span className={isMissing ? 'sg-pill' : renewal || isExpiring ? 'sg-pill is-warn' : 'sg-pill is-live'}>
                 {statusText}
               </span>
             </div>
@@ -456,6 +482,30 @@ export function CertsPage({
             }}
           >
             {t('手动证书不会自动续期。更新文件后请点下方「校验切换信息」重新校验。')}
+          </div>
+        )}
+
+        {cert.renewal_due && (
+          <div role={renewal ? 'alert' : 'status'} className={`sg-callout ${renewal ? 'is-danger' : 'is-warn'} flex items-center justify-between flex-wrap gap-3`}>
+            <div className="space-y-1 flex-1 min-w-0">
+              <div className="font-semibold">{renewal
+                ? renewal.manual && !renewal.attempts ? t('手动续期失败') : t('HTTPS 证书自动续期失败')
+                : t('已进入自动续期窗口')}</div>
+              {renewal && <>
+                <div>{renewal.manual && renewal.attempts > 0 && t('手动续期失败')} {tCode(renewal.code)}</div>
+                <div className="text-xs opacity-80 tabular-nums">
+                  {new Date(renewal.at * 1000).toLocaleString()} · {renewal.attempts >= 3 ? t('已自动尝试 3 次，自动续期已停止') : t('自动尝试 {n}/3 次', { n: renewal.attempts })}
+                </div>
+              </>}
+            </div>
+            <SgButton disabled={busy || taskRunning} icon={<RefreshCw size={14} />}
+              onClick={() => onOpenConfirm({
+                open: true, title: t('手动续期'), confirmText: t('申请续期'), tone: 'warn',
+                message: t('为 {host} 申请新证书，验证成功后自动替换当前证书。', { host: currentTarget }),
+                onConfirm: () => void requestRenewal(),
+              })}>
+              {taskRunning && taskAction.endsWith('renew') ? t('正在续期…') : t('手动续期')}
+            </SgButton>
           </div>
         )}
 
@@ -530,7 +580,7 @@ export function CertsPage({
             { label: t('当前模式'), value: cert.acme_port ? `${modeLabel} · TCP ${cert.acme_port}` : modeLabel },
             { label: t('颁发者'), value: cert.issuer || '—' },
             { label: t('过期时间'), value: cert.expires || '—' },
-            { label: t('剩余天数'), value: days !== null ? t('{n} 天', { n: days }) : '—', warn: isExpiring },
+            { label: t('剩余天数'), value: days === 0 && cert.valid ? t('不足 1 天') : days !== null ? t('{n} 天', { n: days }) : '—', warn: isExpiring },
           ].map(({ label, value, warn }) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-[var(--sg-text-secondary)]">{label}</dt>
@@ -695,10 +745,13 @@ export function CertsPage({
 
       </div>
 
+      <Modal open={!!renewResult} title={t('手动续期失败')} closeLabel={t('关闭')} onClose={() => setRenewResult('')} maxWidth="max-w-md">
+        <div className="sg-callout is-danger">{renewResult}</div>
+      </Modal>
       <TaskDialog title={t('HTTPS 证书管理')} closeLabel={t('关闭')}
         elapsed={taskRunning ? taskElapsed : 0}
         onDismiss={taskRunning ? () => setShowProgress(false) : undefined}
-        message={!busy || !showProgress ? '' : !taskRunning ? t('正在提交证书设置…')
+        message={!busy || !showProgress ? '' : taskAction.endsWith('renew') ? t('正在申请并验证新证书，请稍候…') : !taskRunning ? t('正在提交证书设置…')
           : taskAction === 'domain' ? t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
       <Modal
         open={guideOpen}
@@ -828,7 +881,7 @@ export function CertsPage({
                   {t('，复制 Origin CA Key（以 v1.0- 开头）或创建具备 Origin CA 权限的 API Token。')}
                 </li>
                 <li>{t('确保域名 {domain} 已托管在 Cloudflare 并开启代理（橙云）以启用 Full (Strict) TLS。', { domain: domainGuideTarget })}</li>
-                <li>{t('sing-box 将自动签发 15 年期 ECC 源站证书并自动维护，无需开放 80 端口。')}</li>
+                <li>{t('singbox 将自动签发 15 年期 ECC 源站证书并自动维护，无需开放 80 端口。')}</li>
               </ol>
               <div
                 className="rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"

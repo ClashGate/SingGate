@@ -131,7 +131,7 @@ export function HomePage({
               value={subFormat}
               onValueChange={(v) => setSubFormat(v as SubscriptionFormat)}
               options={[
-                { value: 'singbox', label: 'sing-box' },
+                { value: 'singbox', label: 'singbox' },
                 { value: 'clash', label: 'Clash' },
               ]}
             />
@@ -234,7 +234,7 @@ export function HomePage({
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="sg-home-icon sg-rail-icon is-blue" aria-hidden="true"><Gauge size={15} /></span>
-              <h2 className="text-base font-bold">{t('sing-box 控制面板')}</h2>
+              <h2 className="text-base font-bold">{t('singbox 控制面板')}</h2>
               <span
                 className={`sg-pill ${state.zb_url ? 'is-live' : 'is-warn'}`}
                 title={t('运行状态面板')}

@@ -6,7 +6,15 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Cluster departure repair on test (2026-12-27)
+## 0. Managed certificate renewal on test (2026-12-27)
+
+Target v0.47-test.5 on test only. The HTTPS page and scheduler use the final third of actual leaf validity for IP, port and DNS ACME certificates. The threshold is a SingGate policy. Manual uploads, custom configurations and Cloudflare Origin CA are excluded. The scheduler reserves up to three automatic jobs in cert-renewal.json, spaced by a quarter of the renewal window with a 1–12 hour bound. Manual requests share the task lock and preserve the automatic count. A successful replacement must cover the target, expire later and be outside its own renewal window.
+
+Initial issuance uses the normal provider. Existing managed installations switch to file-backed TLS by a validated core reload. The panel starts a transient systemd-run worker under the core account with a 55-second deadline and the native provider. Keep the panel running for scheduled renewal. Preserve the renewed directory, ACME account store and renewal record on upgrade. Port validation can use the alternate free port. Never stop or modify nginx. HTTPS shows normalized errors and recovery actions. The desktop workflow, CLI labels and installer use singbox for display while integration identifiers stay unchanged.
+
+Local coverage includes simulated port conflicts, fallback, retry accounting, stale-pair rejection and activation, plus frontend translation and build checks. No real CA, VPS or transient systemd service test was performed. Verify the short worker timeout with real DNS propagation before stable promotion.
+
+### Cluster departure repair on test (2026-12-27)
 
 Test-only iteration for v0.47-test.4. Keep main and Latest unchanged. A voluntary leave notifies peers concurrently. Native peers share explicit removal times via authenticated status for 30 days. A peer that missed a leave can remove the unavailable link on Check even if the departing server has shut down. An offline peer without a matching record stays. A rejected key drops only that link. Neither rollback nor rejection proves that the other panel left. Cross-product membership does not create relays.
 
@@ -389,6 +397,8 @@ How packaging and update detection work:
 
 ## 1. Owner decisions (updated 2026-12-27)
 
+- **Renewal UI (2026-12-27).** Show manual renewal throughout the automatic window and hide it after replacement. Keep remaining days for display. Show the cause of failure and recovery instructions, and stop after three automatic attempts.
+
 - **Desktop first (2026-12-27).** Defer phone-specific layouts, interactions and mobile acceptance testing until the owner explicitly resumes mobile work. Keep existing responsive behavior. Earlier small-viewport checks are historical and do not establish a mobile support requirement.
 
 These were decided by the owner in the planning conversation. Do not reopen them without the owner.
@@ -665,6 +675,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
+| 0.47-test.5 | Managed ACME scheduling, manual renewal and failure guidance | Test only |
 | 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |
 | 0.47-test.2 | Branded cluster dialogs, operation feedback and SSH status recovery | Test only |

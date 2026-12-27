@@ -46,6 +46,7 @@ const (
 
 // CoreOps abstracts OS/core operations so tests can inject deterministic stubs.
 type CoreOps struct {
+	IssueRenewal    func(config.Paths, config.Settings, config.CertInfo) ([]byte, []byte, string)
 	PortIsAvailable func(port int, protos []string) bool
 	ValidateConfig  func(p config.Paths, configPath string) (string, error)
 	ReloadCore      func(p config.Paths, expectedPorts []int) (string, error)
@@ -76,6 +77,7 @@ func latestReleaseVersion(slug string) (string, error) {
 // DefaultCoreOps returns production OS/systemd implementations.
 func DefaultCoreOps() CoreOps {
 	return CoreOps{
+		IssueRenewal:    issueRenewal,
 		PortIsAvailable: config.PortIsAvailable,
 		ValidateConfig:  config.ValidateConfigFile,
 		ReloadCore:      config.ReloadOrRestartCore,
@@ -127,6 +129,7 @@ type Server struct {
 	inventoryActive sync.Map // peer origin -> chan struct{} closed after reconciliation
 	modeMu          sync.RWMutex // serialize mode transitions against managed mutations
 	recentAdds      map[string]recentAddEntry
+	certWake        chan struct{}
 	certTaskMu      sync.Mutex
 	certTask        certTaskState
 	coreTaskMu      sync.Mutex
@@ -145,6 +148,9 @@ type Server struct {
 func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Server {
 	co := DefaultCoreOps()
 	if ops != nil {
+		if ops.IssueRenewal != nil {
+			co.IssueRenewal = ops.IssueRenewal
+		}
 		if ops.PortIsAvailable != nil {
 			co.PortIsAvailable = ops.PortIsAvailable
 		}
@@ -193,6 +199,7 @@ func NewServer(p config.Paths, distFS fs.FS, httpsMode bool, ops *CoreOps) *Serv
 	}
 
 	s := &Server{
+		certWake:    make(chan struct{}, 1),
 		fetchSource: fetchSubscription,
 		sourceHTTP:  sourceSubscriptionClient(),
 		paths:       p,
@@ -255,6 +262,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/password", s.requireAuth(true, s.handleChangePassword))
 	s.mux.HandleFunc("POST /api/reset-sub", s.requireManaged(s.handleResetSub))
 	s.mux.HandleFunc("GET /api/cert/task", s.requireAuth(false, s.handleCertTask))
+	s.mux.HandleFunc("POST /api/cert/renew", s.requireManaged(s.handleRenew))
 	s.mux.HandleFunc("POST /api/cert/mode", s.requireManaged(s.handleCertMode))
 	s.mux.HandleFunc("POST /api/cert/token", s.requireManaged(s.handleCertToken))
 	s.mux.HandleFunc("POST /api/cert/domain", s.requireManaged(s.handleCertDomain))

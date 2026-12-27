@@ -598,7 +598,7 @@ export function App() {
           setUpgradeMessage('')
           if (d.core_failed) {
             showToast(
-              t('面板已升级到 v{v}，但 sing-box 内核本次未更新成功，可稍后重新执行面板升级', { v: d.version }),
+              t('面板已升级到 v{v}，但 singbox 内核本次未更新成功，可稍后重新执行面板升级', { v: d.version }),
               false
             )
             await sleep(5000)
@@ -759,7 +759,7 @@ export function App() {
     setConfirm({
       open: true,
       title: t('应用配置'),
-      message: t('当前没有待应用的修改。仍要重新生成服务端配置并重载内核吗？sing-box 重载会短暂中断现有连接。'),
+      message: t('当前没有待应用的修改。仍要重新生成服务端配置并重载内核吗？singbox 重载会短暂中断现有连接。'),
       confirmText: t('仍然应用'),
       tone: 'warn',
       onConfirm: () => void runMutation('/api/apply', {}, '/api/apply'),
@@ -847,10 +847,12 @@ export function App() {
     if (!c.valid || (c.days_left !== null && c.days_left < 0)) {
       return t('证书已过期，客户端无法连接或更新订阅')
     }
+    if (state.renewal_failure) return state.renewal_failure.manual && !state.renewal_failure.attempts ? t('手动续期失败') : t('HTTPS 证书自动续期失败')
     if (c.days_left !== null && c.days_left < c.warn_days) {
-      return state.settings.cert_mode === 'manual'
-        ? t('证书将于 {n} 天后过期，请及时更换手动证书', { n: c.days_left })
-        : t('证书将于 {n} 天后过期，请检查 sing-box 自动续期状态', { n: c.days_left })
+      if (state.settings.cert_mode === 'manual') return c.days_left === 0
+        ? t('证书剩余不足 1 天，请及时更换手动证书')
+        : t('证书将于 {n} 天后过期，请及时更换手动证书', { n: c.days_left })
+      return c.days_left === 0 ? t('HTTPS 证书剩余不足 1 天') : t('HTTPS 证书剩余 {n} 天', { n: c.days_left })
     }
     return ''
   }, [state, t])
@@ -990,7 +992,7 @@ export function App() {
           </section>
           <footer dir="ltr" data-glass-host={glass ? '' : undefined}>
             {glass && <GlassLayer swell={false} tint={0.65} />}
-            SingGate v{metaVersion}{metaCoreVer && <> · sing-box v{metaCoreVer}</>}
+            SingGate v{metaVersion}{metaCoreVer && <> · singbox v{metaCoreVer}</>}
           </footer>
 
           <Toast
@@ -1065,7 +1067,7 @@ export function App() {
           <div className="min-w-0">
             <div className="sg-wordmark text-[18px] font-bold tracking-tight leading-none">SingGate</div>
             <div className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('sing-box 管理面板')}
+              {t('singbox 管理面板')}
             </div>
           </div>
         </div>
@@ -1269,7 +1271,7 @@ export function App() {
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('内核')}</span>
                       <span className="sg-ver-v">
-                        {state.core_version ? `sing-box v${state.core_version}` : '—'}
+                        {state.core_version ? `singbox v${state.core_version}` : '—'}
                       </span>
                       <span className="flex items-center gap-1 min-w-0" />
                     </div>
@@ -1317,7 +1319,7 @@ export function App() {
                     <span className="sg-wrap">{certAlert}</span>
                   </span>
                   <span className="shrink-0 inline-flex items-center gap-0.5 font-semibold">
-                    {t('去处理')}
+                    {t('查看证书')}
                     <ChevronRight size={14} />
                   </span>
                 </button>
@@ -1402,7 +1404,7 @@ export function App() {
                       caption:
                         format === 'clash'
                           ? t('使用 Clash / Mihomo 客户端扫码导入订阅')
-                          : t('使用 sing-box 客户端扫码导入订阅'),
+                          : t('使用 singbox 客户端扫码导入订阅'),
                       value: format === 'clash' ? clashImportURL : subImportURL,
                     })
                   }

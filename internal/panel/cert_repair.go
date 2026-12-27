@@ -1,11 +1,10 @@
 package panel
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
@@ -15,32 +14,6 @@ import (
 var ErrValidationPortsBusy = errors.New("TCP 80 and 443 are both in use")
 var ErrExternalCertificate = errors.New("manual or custom certificates require manual repair")
 
-func (s *Server) watchCertificate(ctx context.Context) {
-	ticker := time.NewTicker(12 * time.Hour)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			s.checkCertificate()
-		}
-	}
-}
-
-func (s *Server) checkCertificate() {
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	if s.isCertTaskRunning() {
-		return
-	}
-	if err := RepairCertificate(s.paths, s.ops, true); err != nil {
-		log.Printf("certificate recovery: %v", err)
-	}
-}
-
-// RepairCertificate never changes the host, credentials, live nodes or drafts.
-// Background checks leave normal ACME retries to the core.
 func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 	unlock, err := update.AcquireLock(p)
 	if err != nil {
@@ -53,12 +26,22 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 	}
 	settings := st.Settings
 	port := settings.ValidationPort()
+	if !st.CustomActive() && config.InspectCert(p, settings).RenewalDue {
+		code := renewCertificate(p, ops, automatic, &sync.Mutex{})
+		if code == CodeRenewed {
+			return nil
+		}
+		if code == CodeRenewBusy {
+			return ErrValidationPortsBusy
+		}
+		return errors.New(code)
+	}
 	if automatic {
 		if port == 0 || st.CustomActive() {
 			return nil
 		}
 		info := config.InspectCert(p, settings)
-		if info.NotAfter > time.Now().Add(24*time.Hour).Unix() {
+		if info.Present {
 			return nil
 		}
 	}

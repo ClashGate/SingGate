@@ -449,3 +449,12 @@ func TestCertDiscoveryAndReloader(t *testing.T) {
 		t.Fatalf("CertReloader failed: %v", err)
 	}
 }
+
+func TestProportionalRenewal(t *testing.T) {
+	start := time.Unix(100, 0)
+	for _, life := range []time.Duration{36 * time.Hour, 160 * time.Hour, 45 * 24 * time.Hour, 90 * 24 * time.Hour} {
+		if got := renewalStart(start, start.Add(life)); !got.Equal(start.Add(life * 2 / 3)) {
+			t.Fatal(life, got)
+		}
+	}
+}

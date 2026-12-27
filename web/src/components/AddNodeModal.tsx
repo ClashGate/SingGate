@@ -69,13 +69,13 @@ function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label
     { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true, description: t('TLS + WebSocket，仅兼容已有节点') },
     { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks', description: t('使用 aes-256-gcm 加密') },
     { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed', description: t('HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密') },
-    { kind: 'masque', label: 'MASQUE (HTTP/3 VPN)', defaultName: 'MASQUE', description: t('HTTP/3 CONNECT-IP 隧道，使用本机证书与账号密码（仅 sing-box）') },
+    { kind: 'masque', label: 'MASQUE (HTTP/3 VPN)', defaultName: 'MASQUE', description: t('HTTP/3 CONNECT-IP 隧道，使用本机证书与账号密码（仅 singbox）') },
     { kind: 'http', label: 'HTTPS Proxy (H2/H3)', defaultName: 'HTTPS-Proxy', description: t('TLS 加密代理，支持 HTTP/2、HTTP/3 与 CONNECT-UDP') },
-    { kind: 'ikev2', label: 'IKEv2 VPN', defaultName: 'IKEv2', description: t('IPSec / IKEv2 VPN（UDP NAT-T），预共享密钥与抗量子协商（仅 sing-box）') },
-    { kind: 'sstp', label: 'SSTP VPN', defaultName: 'SSTP', description: t('TLS 封装 PPP VPN，使用本机证书与账号密码（仅 sing-box）') },
-    { kind: 'wireguard', label: 'WireGuard', defaultName: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 sing-box 与 Clash') },
-    { kind: 'openvpn', label: 'OpenVPN', defaultName: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 sing-box）') },
-    { kind: 'cloudflared', label: 'Cloudflared', defaultName: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 sing-box）') },
+    { kind: 'ikev2', label: 'IKEv2 VPN', defaultName: 'IKEv2', description: t('IPSec / IKEv2 VPN（UDP NAT-T），预共享密钥与抗量子协商（仅 singbox）') },
+    { kind: 'sstp', label: 'SSTP VPN', defaultName: 'SSTP', description: t('TLS 封装 PPP VPN，使用本机证书与账号密码（仅 singbox）') },
+    { kind: 'wireguard', label: 'WireGuard', defaultName: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 singbox 与 Clash') },
+    { kind: 'openvpn', label: 'OpenVPN', defaultName: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 singbox）') },
+    { kind: 'cloudflared', label: 'Cloudflared', defaultName: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 singbox）') },
   ]
 }
 
@@ -353,7 +353,7 @@ export function AddNodeModal({
                   options={[
                     { value: 'off', label: t('关闭') },
                     { value: 'salamander', label: 'Salamander' },
-                    { value: 'gecko', label: t('Gecko（仅 sing-box）') },
+                    { value: 'gecko', label: t('Gecko（仅 singbox）') },
                   ]}
                 />
                 {(credentials.obfs === 'salamander' || credentials.obfs === 'gecko') && (
@@ -389,7 +389,7 @@ export function AddNodeModal({
               </div>
               {credentials.obfs === 'gecko' && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-warn)' }}>
-                  {t('Gecko 混淆为 sing-box 专属特性，Clash 订阅会自动忽略此节点。')}
+                  {t('Gecko 混淆为 singbox 专属特性，Clash 订阅会自动忽略此节点。')}
                 </p>
               )}
             </div>
@@ -605,7 +605,7 @@ export function AddNodeModal({
           <li>{t('登录 Cloudflare Zero Trust 控制台（one.dash.cloudflare.com），进入「网络 → Tunnels（隧道）」。')}</li>
           <li>{t('点击「创建隧道（Create a tunnel）」，类型选择 Cloudflared，输入名称并保存。')}</li>
           <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到上方输入框即可。')}</li>
-          <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，sing-box 会直接使用此 Token 建立隧道连接。')}</li>
+          <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，singbox 会直接使用此 Token 建立隧道连接。')}</li>
         </ol>
         <div className="flex justify-end pt-1">
           <SgButton tone="primary" size="md" onClick={() => setShowTunnelGuide(false)}>

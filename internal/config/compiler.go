@@ -86,32 +86,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		}
 		cfg["certificate_providers"] = []map[string]any{originProvider}
 	} else if settings.CertMode != CertModeManual {
-		domains := acmeDomains(settings)
-		acmeProvider := map[string]any{
-			"type":                "acme",
-			"tag":                 ACMETag,
-			"domain":              domains,
-			"data_directory":      p.ACMEDir,
-			"default_server_name": BaseDomain(settings),
-			"provider":            acmeProviderURL(settings),
-			"key_type":            "p384",
-		}
-		if settings.Email != "" {
-			acmeProvider["email"] = settings.Email
-		}
-		switch settings.CertMode {
-		case CertModeDNS:
-			acmeProvider["dns01_challenge"] = map[string]any{
-				"provider":  "cloudflare",
-				"api_token": settings.CFToken,
-			}
-		default:
-			if settings.ValidationPort() == 443 {
-				acmeProvider["disable_http_challenge"] = true
-			} else {
-				acmeProvider["disable_tls_alpn_challenge"] = true
-			}
-		}
+		acmeProvider := ACMEProvider(p, settings)
 		cfg["certificate_providers"] = []map[string]any{acmeProvider}
 	}
 
@@ -680,11 +655,57 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		cfg["services"] = services
 	}
 
+	// Once issued, managed TLS uses files. Only the bounded renewal job
+	// should run an ACME provider, otherwise CertMagic retries independently.
+	if ManagedACME(settings) && p.Root != "" {
+		if crt, key, err := DiscoverCertFiles(p, settings); err == nil {
+			delete(cfg, "certificate_providers")
+			for _, entries := range [][]map[string]any{compiledInbounds, services} {
+				for _, entry := range entries {
+					if tls, ok := entry["tls"].(map[string]any); ok && tls["certificate_provider"] == ACMETag {
+						delete(tls, "certificate_provider")
+						tls["certificate_path"] = crt
+						tls["key_path"] = key
+					}
+				}
+			}
+		}
+	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	return append(raw, '\n'), nil
+}
+
+func ACMEProvider(p Paths, settings Settings) map[string]any {
+	domains := acmeDomains(settings)
+	acmeProvider := map[string]any{
+		"type":                "acme",
+		"tag":                 ACMETag,
+		"domain":              domains,
+		"data_directory":      p.ACMEDir,
+		"default_server_name": BaseDomain(settings),
+		"provider":            acmeProviderURL(settings),
+		"key_type":            "p384",
+	}
+	if settings.Email != "" {
+		acmeProvider["email"] = settings.Email
+	}
+	switch settings.CertMode {
+	case CertModeDNS:
+		acmeProvider["dns01_challenge"] = map[string]any{
+			"provider":  "cloudflare",
+			"api_token": settings.CFToken,
+		}
+	default:
+		if settings.ValidationPort() == 443 {
+			acmeProvider["disable_http_challenge"] = true
+		} else {
+			acmeProvider["disable_tls_alpn_challenge"] = true
+		}
+	}
+	return acmeProvider
 }
 
 func acmeDomains(settings Settings) []string {

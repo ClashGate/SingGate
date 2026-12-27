@@ -303,7 +303,7 @@ func (s *Server) handleDashboardLaunch(w http.ResponseWriter, r *http.Request, _
   <title>SingGate</title>
 </head>
 <body>
-  <p id="status">正在打开 sing-box dashboard…</p>
+  <p id="status">正在打开 singbox dashboard…</p>
   <script>
     (() => {
       const apiUrl = window.location.origin + %s;
@@ -336,7 +336,7 @@ func (s *Server) handleDashboardLaunch(w http.ResponseWriter, r *http.Request, _
       }
     })();
   </script>
-  <noscript>请启用 JavaScript 以打开 sing-box dashboard。</noscript>
+  <noscript>请启用 JavaScript 以打开 singbox dashboard。</noscript>
 </body>
 </html>
 `, jsonStringLiteral(singBoxAPIBasePath), jsonStringLiteral(st.Settings.ClashAPISecret), jsonStringLiteral(dashboardBasePath))

@@ -15,8 +15,8 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   },
   {
     v: '0.46',
-    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 sing-box 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
-    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a sing-box 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
+    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 singbox 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
+    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a singbox 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
   },
   {
     v: '0.45',
@@ -30,8 +30,8 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   },
   {
     v: '0.42',
-    zh: '新增 7 种 sing-box 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 sing-box 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
-    en: 'Added 7 sing-box 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed sing-box per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
+    zh: '新增 7 种 singbox 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 singbox 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
+    en: 'Added 7 singbox 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed singbox per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
   },
   {
     v: '0.41',
@@ -40,8 +40,8 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   },
   {
     v: '0.40',
-    zh: '首页订阅卡片支持 sing-box 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 sing-box / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 sing-box 预览内核。',
-    en: 'Added dual sing-box and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, sing-box/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest sing-box preview core across both channels.',
+    zh: '首页订阅卡片支持 singbox 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 singbox / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 singbox 预览内核。',
+    en: 'Added dual singbox and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, singbox/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest singbox preview core across both channels.',
   },
   {
     v: '0.38',
@@ -52,7 +52,7 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
 
 const CREDITS = [
   {
-    name: 'sing-box',
+    name: 'singbox',
     mark: 'SB',
     repo: 'SagerNet/sing-box',
     url: 'https://github.com/SagerNet/sing-box',
@@ -93,12 +93,12 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight">SingGate</h2>
             <p className="text-sm mt-1" style={{ color: 'var(--sg-text-secondary)' }}>
-              {t('主打全量安全的 sing-box 代理与 VPN 网关面板')}
+              {t('主打全量安全的 singbox 代理与 VPN 网关面板')}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-3">
               <span dir="ltr" className="sg-about-pill is-main">v{state.version}</span>
               {state.core_version && (
-                <span dir="ltr" className="sg-about-pill font-mono">sing-box {state.core_version}</span>
+                <span dir="ltr" className="sg-about-pill font-mono">singbox {state.core_version}</span>
               )}
               {state.repo_url && (
                 <a
@@ -196,7 +196,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
               </a>
               {CREDITS.map((credit) => (
                 <a key={credit.name} href={credit.url} target="_blank" rel="noopener noreferrer" className="sg-credit">
-                  {credit.name === 'sing-box' ? (
+                  {credit.name === 'singbox' ? (
                     <img
                       src="/brand/sing-box.svg"
                       alt=""
@@ -223,7 +223,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                       github.com/{credit.repo}
                     </span>
                     <span className="block text-xs mt-1.5 leading-relaxed sg-wrap" style={{ color: 'var(--sg-text-secondary)' }}>
-                      {credit.name === 'sing-box'
+                      {credit.name === 'singbox'
                         ? t('SingGate 的代理内核：入站、出站、分流与 HTTPS 证书都由它运行')
                         : credit.name === 'sing-geosite'
                           ? t('为订阅配置提供域名分流规则集')

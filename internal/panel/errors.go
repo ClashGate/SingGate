@@ -60,6 +60,13 @@ const (
 
 	// Certificate management codes (v0.02)
 	CodeCertTaskRunning       = "cert_task_running"
+	CodeRenewed               = "cert_renewed"
+	CodeRenewError            = "cert_renew_error"
+	CodeRenewTimeout          = "cert_renew_timeout"
+	CodeRenewBusy             = "cert_renew_busy"
+	CodeRenewNotDue           = "cert_renew_not_due"
+	CodeRenewApply            = "cert_renew_apply"
+	CodeRenewDNS              = "cert_renew_dns"
 	CodeCertTaskStarted       = "cert_task_started"
 	CodeCertModeInvalid       = "cert_mode_invalid"
 	CodeCertModeUnchanged     = "cert_mode_unchanged"
@@ -174,6 +181,13 @@ var AllMessageCodes = []string{
 	CodeSourceFetchFailed,
 	CodeInternalError,
 	CodeCertTaskRunning,
+	CodeRenewed,
+	CodeRenewError,
+	CodeRenewTimeout,
+	CodeRenewBusy,
+	CodeRenewNotDue,
+	CodeRenewApply,
+	CodeRenewDNS,
 	CodeCertTaskStarted,
 	CodeCertModeInvalid,
 	CodeCertModeUnchanged,

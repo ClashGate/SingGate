@@ -76,6 +76,8 @@ export interface CertInfo {
   hours_left: number | null
   is_ip: boolean
   acme_port?: number
+  renewal_due?: boolean
+  renew_at?: number
   warn_days: number
   error?: string
 }
@@ -185,6 +187,7 @@ export interface ClientState {
   settings: PublicSettings
   status: StatusView
   cert: CertInfo
+  renewal_failure?: { at: number; code: string; attempts: number; manual: boolean }
   cert_failure?: CertFailure | null
   host_info: HostInfo
   inbounds: InboundView[]

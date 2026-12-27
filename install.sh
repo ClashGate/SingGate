@@ -422,7 +422,7 @@ preflight_checks() {
 }
 
 install_binaries() {
-  log "$(L '安装 sing-box 与 SingGate 二进制' 'Installing sing-box and SingGate binaries')"
+  log "$(L '安装 singbox 与 SingGate 二进制' 'Installing singbox and SingGate binaries')"
   local arch tag ver tmp url
   arch=$(detect_arch)
 
@@ -451,13 +451,13 @@ install_binaries() {
         "https://github.com/SagerNet/sing-box/releases/latest" 2>/dev/null || true)
       ver="${tag##*/tag/v}"
     fi
-    [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)\.[0-9]+)?$ ]] || die "$(L '无法获取 sing-box 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest sing-box version from GitHub')"
+    [[ $ver =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)\.[0-9]+)?$ ]] || die "$(L '无法获取 singbox 最新版本号（请确认服务器可以访问 GitHub）' 'Failed to fetch latest singbox version from GitHub')"
   fi
   local ver_base major minor
   ver_base="${ver%%-*}"
   major=$(cut -d. -f1 <<<"$ver_base")
   minor=$(cut -d. -f2 <<<"$ver_base")
-  ((10#$major > 1 || (10#$major == 1 && 10#$minor >= SINGBOX_MIN_MINOR))) || die "$(L "需要 sing-box 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "sing-box 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
+  ((10#$major > 1 || (10#$major == 1 && 10#$minor >= SINGBOX_MIN_MINOR))) || die "$(L "需要 singbox 1.${SINGBOX_MIN_MINOR}+（当前检测到 $ver）" "singbox 1.${SINGBOX_MIN_MINOR}+ is required (got $ver)")"
 
   local suffix sb_found sb_ok=0
   for suffix in "" "-musl" "-glibc"; do
@@ -476,8 +476,8 @@ install_binaries() {
     fi
     rm -rf "$tmp"
   done
-  ((sb_ok)) || die "$(L "下载或运行 sing-box 失败（v${ver} ${arch}）" "Failed to download or run sing-box (v${ver} ${arch})")"
-  info "sing-box v${ver} -> $CORE_BIN"
+  ((sb_ok)) || die "$(L "下载或运行 singbox 失败（v${ver} ${arch}）" "Failed to download or run singbox (v${ver} ${arch})")"
+  info "singbox v${ver} -> $CORE_BIN"
 
   # 2. Install SingGate binary (from --binary or GitHub Releases)
   if [[ -n $LOCAL_BINARY ]]; then
@@ -528,7 +528,7 @@ prepare_manual_cert() {
 write_systemd_units() {
   cat > /etc/systemd/system/singgate-core.service <<'EOF'
 [Unit]
-Description=sing-box proxy server - SingGate
+Description=singbox proxy server - SingGate
 Documentation=https://sing-box.sagernet.org/en/docs/
 After=network-online.target nss-lookup.target
 Wants=network-online.target
@@ -664,9 +664,9 @@ main() {
     if ((ACME_PORT)); then open_firewall_ports "${ACME_PORT}/tcp"; fi
 
     # Start sing-box core and wait until a real HTTPS certificate is issued (never use temp/self-signed certs).
-    log "$(L '启动 sing-box 并等待证书签发' 'Starting sing-box and waiting for HTTPS certificate')"
+    log "$(L '启动 singbox 并等待证书签发' 'Starting singbox and waiting for HTTPS certificate')"
     systemctl enable --now singgate-core >/dev/null 2>&1 \
-      || { cleanup_failed_install; journalctl -u singgate-core -n 20 --no-pager >&2 || true; die "$(L 'sing-box 启动失败' 'sing-box failed to start')"; }
+      || { cleanup_failed_install; journalctl -u singgate-core -n 20 --no-pager >&2 || true; die "$(L 'singbox 启动失败' 'singbox failed to start')"; }
 
     if [[ $CERT_MODE != manual ]]; then
       local cert_out=""
