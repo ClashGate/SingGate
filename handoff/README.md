@@ -4,9 +4,9 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete, move or shorten it. Keep it in English (same rule as ClashGate). Update it in the same commit as every version bump: section 0 (status), the version table in section 4, and any new owner decision in section 1.
 
-## 0. Desktop update check · test branch only (2026-12-27)
+## 0. Desktop update check and certificate confirmation · v0.48-test.3 (2026-12-27)
 
-Show full HTTPS URLs with panel ports and IPv6 brackets when confirming certificate changes. Keep progress on the check button. Show a single toast on no update or error and the upgrade confirmation only for a newer version. No release or test run for this change.
+Show full HTTPS URLs with panel ports and IPv6 brackets when confirming certificate changes. Keep progress on the check button. Show a single toast on no update or error and the upgrade confirmation only for a newer version. Test prerelease only. No separate local test run requested.
 
 ---
 
@@ -716,6 +716,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.47-test.6 | Recover certificate task status and warn before clustered host changes | Test only |
 | 0.48 | Verify and sync panel address changes while keeping nodes, subscriptions and cluster trust. Both channels. |
 | 0.48-test.2 | Manual certificate host discovery, upload and read-only external synchronization. Test only. |
+| 0.48-test.3 | Suppress duplicate update dialogs and show the complete HTTPS address including port when switching certificates. |
 | 0.47-test.5 | Managed ACME scheduling, manual renewal and failure guidance | Test only |
 | 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |
