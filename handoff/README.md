@@ -4,6 +4,15 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete, move or shorten it. Keep it in English (same rule as ClashGate). Update it in the same commit as every version bump: section 0 (status), the version table in section 4, and any new owner decision in section 1.
 
+## 0. Handover to the next maintainer · 2026-12-27
+
+The latest published [v0.48-test.4](https://github.com/ClashGate/SingGate/releases/tag/v0.48-test.4) points to [a144ba1](https://github.com/ClashGate/SingGate/commit/a144ba14c681fd6bb8594eac3e89adb94672181d). [Release workflow](https://github.com/ClashGate/SingGate/actions/runs/52097157651) succeeded. The stable release is v0.48 and main stayed at ad40c43. Start from the latest test branch including this handover. The next automatic test push would produce v0.48-test.5 if no other test release intervenes. A documentation-only push must use [skip ci] to avoid publishing another binary.
+
+- The owner reported a missing port twice. v0.48-test.3 changed the confirmation but left the manual address choices showing only the hostname. v0.48-test.4 uses panelURL in web/src/pages/CertsPage.tsx for both, including the wildcard input preview. Format the actual settings.panel_port, even for 443, with brackets for IPv6. Keep the API host free of protocol and port. Check both screens when touching this code.
+- web/src/App.tsx keeps update progress on the button. A no-update result gets one toast. Only an available upgrade opens the confirmation.
+- Manual selection and rotation live in internal/config/manual.go and internal/panel/manual.go. The installer calls verify-cert --select in internal/cli/ops.go. Keep these aligned. The v0.48-test.2 command below pins the earlier version for reproduction. Use the panel test channel to upgrade an existing installation. Reinstallation regenerates credentials and nodes.
+- No live VPS, browser or external CA verification of the latest UI fixes. The successful release workflow does not establish live acceptance. Do not access owner servers without explicit authorization. Desktop only. The sister project uses a different core and release process. Its 1.79 test changes are unverified.
+
 ## 0. Certificate preview · v0.48-test.4 (2026-12-27)
 
 Use the same full HTTPS address in every manual candidate, the wildcard preview and the confirmation dialog. The API still receives the raw hostname. Test channel only.
