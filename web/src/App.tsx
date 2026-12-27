@@ -1488,9 +1488,8 @@ export function App() {
       </div>
 
       {/* Dialogs & Toast */}
-      <TaskDialog title={busyKey === 'check-update' ? t('检查更新') : 'SingGate'} closeLabel={t('关闭')} message={
+      <TaskDialog title="SingGate" closeLabel={t('关闭')} message={
         loggingOut ? t('正在退出登录…') : upgrading ? upgradeMessage
-          : busyKey === 'check-update' ? t('正在检查更新…')
           : busyKey === '/api/upgrade' ? t('正在提交升级请求…')
           : busyKey === '/api/apply' ? t('正在应用配置…')
           : busyKey === '/api/discard' ? t('正在丢弃草稿…')

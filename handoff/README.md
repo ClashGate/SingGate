@@ -4,6 +4,10 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete, move or shorten it. Keep it in English (same rule as ClashGate). Update it in the same commit as every version bump: section 0 (status), the version table in section 4, and any new owner decision in section 1.
 
+## 0. Desktop update check · test branch only (2026-12-27)
+
+Keep progress on the check button. Show a single toast on no update or error and the upgrade confirmation only for a newer version. No release or test run for this change.
+
 ---
 
 ## 0. Manual certificates · v0.48-test.2 (2026-12-27)

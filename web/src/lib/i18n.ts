@@ -217,7 +217,6 @@ export const EN_UI: Record<string, string> = {
   '正在为新地址签发证书，失败时将自动回滚…': 'Issuing a certificate for the new address. Changes will roll back on failure…',
   '正在签发并验证证书…': 'Issuing and verifying certificate…',
   '正在退出登录…': 'Signing out…',
-  '正在检查更新…': 'Checking for updates…',
   '正在提交升级请求…': 'Submitting upgrade request…',
   '正在应用配置…': 'Applying configuration…',
   '正在丢弃草稿…': 'Discarding draft…',
