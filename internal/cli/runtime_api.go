@@ -88,15 +88,5 @@ func ensureRuntimeAPIState(paths config.Paths) (bool, error) {
 }
 
 func coreExpectedPorts(paths config.Paths, st config.State) []int {
-	ports := make([]int, 0, len(st.Live)+2)
-	for _, n := range st.Live {
-		ports = append(ports, n.Port)
-	}
-	if p := panel.ClusterInboundPort(paths); p > 0 {
-		ports = append(ports, p)
-	}
-	if p := st.Settings.SingBoxAPIPort; p > 0 {
-		ports = append(ports, p)
-	}
-	return ports
+	return config.ExpectedCorePorts(st, panel.ClusterInboundPort(paths))
 }

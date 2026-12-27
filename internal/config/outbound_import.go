@@ -252,7 +252,11 @@ func linkTransport(query url.Values) (map[string]any, bool) {
 			transport["path"] = "/"
 		}
 		if host := query.Get("host"); host != "" {
-			transport["headers"] = map[string]any{"Host": host}
+			if network == "httpupgrade" {
+				transport["host"] = host
+			} else {
+				transport["headers"] = map[string]any{"Host": host}
+			}
 		}
 		return transport, true
 	case "grpc":
@@ -503,16 +507,22 @@ func parseVMessLink(line string) (Exit, error) {
 	if security, _ := source["scy"].(string); security != "" {
 		out["security"] = security
 	}
-	if aid := fmt.Sprint(source["aid"]); aid != "" && aid != "0" && aid != "<nil>" {
+	mapString := func(key string) string {
+		if v, ok := source[key]; ok && v != nil {
+			return fmt.Sprint(v)
+		}
+		return ""
+	}
+	if aid := mapString("aid"); aid != "" && aid != "0" {
 		if value, err := strconv.Atoi(aid); err == nil && value > 0 {
 			out["alter_id"] = value
 		}
 	}
 	query := url.Values{}
-	query.Set("type", fmt.Sprint(source["net"]))
-	query.Set("path", fmt.Sprint(source["path"]))
-	query.Set("host", fmt.Sprint(source["host"]))
-	query.Set("serviceName", fmt.Sprint(source["path"]))
+	query.Set("type", mapString("net"))
+	query.Set("path", mapString("path"))
+	query.Set("host", mapString("host"))
+	query.Set("serviceName", mapString("path"))
 	if tlsMode, _ := source["tls"].(string); tlsMode != "" {
 		query.Set("security", tlsMode)
 		if sni, _ := source["sni"].(string); sni != "" {

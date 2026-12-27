@@ -77,7 +77,7 @@ func TestRenewalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	crt, key := pair(26)
-	base := filepath.Join(p.ACMEDir, "certificates", "ca", s.Domain, s.Domain)
+	base := filepath.Join(p.ACMEDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", s.Domain, s.Domain)
 	if config.AtomicWrite(base+".crt", crt, 0640) != nil || config.AtomicWrite(base+".key", key, 0640) != nil {
 		t.Fatal("fixture")
 	}
@@ -116,7 +116,72 @@ func TestRenewalLifecycle(t *testing.T) {
 	if err != nil || !bytes.Contains(raw, []byte(c.CertPath)) || hasProvider(p) || c.RenewalDue || !c.Valid || lastRenewalFailure(p, s, c) != nil {
 		t.Fatalf("activation: %+v", c)
 	}
+	if stAfter, err := config.LoadState(p); err != nil || !stAfter.Settings.ACMETLSALPN {
+		t.Fatalf("fallback validation port 443 was not persisted: %+v %v", stAfter.Settings, err)
+	}
 	if code := run(false); code != CodeRenewNotDue {
 		t.Fatal(code)
+	}
+}
+
+func TestExpiredCertWithProviderRenewsAndTokenResetsRecord(t *testing.T) {
+	srv, p, _, _ := setupTestServer(t)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := st.Settings
+	makePair := func(nb, na time.Time) ([]byte, []byte) {
+		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tpl := &x509.Certificate{SerialNumber: big.NewInt(na.Unix()), DNSNames: []string{s.Domain}, NotBefore: nb, NotAfter: na}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &priv.PublicKey, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := x509.MarshalECPrivateKey(priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: key})
+	}
+	now := time.Now()
+	expCrt, expKey := makePair(now.Add(-90*24*time.Hour), now.Add(-time.Hour))
+	base := filepath.Join(p.ACMEDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", s.Domain, s.Domain)
+	if config.AtomicWrite(base+".crt", expCrt, 0640) != nil || config.AtomicWrite(base+".key", expKey, 0640) != nil {
+		t.Fatal("fixture")
+	}
+	raw, err := CompileLiveServerACME(p, st, s)
+	if err != nil || config.AtomicWrite(p.ConfigJSON, raw, 0640) != nil {
+		t.Fatalf("compile acme: %v", err)
+	}
+	if !hasProvider(p) {
+		t.Fatal("expected certificate_providers in fixture")
+	}
+	freshCrt, freshKey := makePair(now.Add(-time.Hour), now.Add(90*24*time.Hour))
+	ops := srv.ops
+	ops.PortIsAvailable = func(int, []string) bool { return true }
+	ops.OpenFirewall = func([]string) {}
+	ops.IssueRenewal = func(config.Paths, config.Settings, config.CertInfo) ([]byte, []byte, string) {
+		return freshCrt, freshKey, ""
+	}
+	if code := renewCertificate(p, ops, false, &srv.stateMu); code != CodeRenewed {
+		t.Fatalf("expired cert with provider deadlocked: %s", code)
+	}
+	if hasProvider(p) {
+		t.Fatal("certificate_providers should be detached after renewal")
+	}
+
+	// applyCFTokenOnly must clear cert-renewal.json so halted auto-renew resumes.
+	if err := (renewalRecord{Identity: config.RenewedDir(p, s), Attempts: 3}).save(p); err != nil {
+		t.Fatal(err)
+	}
+	if ok, code, detail := srv.applyCFTokenOnly("new-valid-cloudflare-token-123456"); !ok {
+		t.Fatalf("applyCFTokenOnly failed: %s %s", code, detail)
+	}
+	if _, err := os.Stat(recordFile(p)); !os.IsNotExist(err) {
+		t.Fatalf("expected cert-renewal.json to be removed, err=%v", err)
 	}
 }

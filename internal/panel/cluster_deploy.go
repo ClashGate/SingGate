@@ -144,20 +144,27 @@ func (s *Server) runSSHDeploy(host string, port int, user, authMode, password, p
 
 	var installFlags []string
 	installFlags = append(installFlags, "--cert-mode", shellQuote(certMode))
-	if certMode != "ip" && domain != "" {
+	addr, addrErr := netip.ParseAddr(strings.Trim(host, "[]"))
+	if (certMode != "ip" && domain != "") || (certMode == "ip" && addrErr == nil && addr.Is6() && domain != "") {
 		installFlags = append(installFlags, "--domain", shellQuote(domain))
+	} else if certMode == "ip" && addrErr == nil && addr.Is6() {
+		installFlags = append(installFlags, "--domain", shellQuote(addr.String()))
 	}
 	if panelPort >= 1 && panelPort <= 65535 {
 		installFlags = append(installFlags, "--panel-port", strconv.Itoa(panelPort))
 	}
 	// Use the same published release as the README. Propagate curl failures
 	// even when the shell on the receiving end of the pipe gets empty input.
-	remoteCmd := "bash -o pipefail -c " + shellQuote(
-		"curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | SG_DEPLOY_RESULT=1 bash -s -- "+strings.Join(installFlags, " "))
+	innerScript := "curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | SG_DEPLOY_RESULT=1 bash -s -- " + strings.Join(installFlags, " ")
 	if cfToken != "" {
 		// Pass Cloudflare token via stdin/env instead of remote argv.
-		remoteCmd = "IFS= read -r SG_CF_TOKEN && export SG_CF_TOKEN && " + remoteCmd
+		innerScript = "IFS= read -r SG_CF_TOKEN && export SG_CF_TOKEN && " + innerScript
 	}
+	runner := "bash -o pipefail -c " + shellQuote(innerScript)
+	if user != "root" {
+		runner = "sudo -n " + runner
+	}
+	remoteCmd := runner
 
 	args = append(args, fmt.Sprintf("%s@%s", user, host), remoteCmd)
 	cmd := exec.CommandContext(ctx, "ssh", args...)

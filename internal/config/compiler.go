@@ -20,9 +20,9 @@ const (
 // Uses explicit Settings.ListenAddr if set. An IPv6-only target remains IPv6;
 // otherwise only a verified dual-stack socket uses the IPv6 wildcard.
 func ResolveListenAddr(settings Settings) string {
-	// "::" was persisted by older automatic selection, so it is not treated as
-	// a permanent override when the host's dual-stack capability changes.
-	if settings.ListenAddr != "" && settings.ListenAddr != "::" {
+	// "::" and "0.0.0.0" were persisted by older automatic selection, so they are not
+	// treated as permanent overrides when the target IP family or dual-stack changes.
+	if settings.ListenAddr != "" && settings.ListenAddr != "::" && settings.ListenAddr != "0.0.0.0" {
 		return settings.ListenAddr
 	}
 	if strings.Contains(settings.ServerIP, ":") || strings.Contains(settings.Domain, ":") {
@@ -636,7 +636,7 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			"tag":         "singgate-derp",
 			"listen":      listenAddr,
 			"listen_port": ts.DERPPort,
-			"config_path": filepath.Join(p.Root, "derp.key"),
+			"config_path": filepath.Join(p.Root, "tailscale", "derp.key"),
 			"tls":         buildServerTLS(p, settings, ""),
 		}
 		if ts.Enabled {
@@ -657,10 +657,14 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 
 	// Once issued, managed TLS uses files. Only the bounded renewal job
 	// should run an ACME provider, otherwise CertMagic retries independently.
-	if ManagedACME(settings) && p.Root != "" {
-		if crt, key, err := DiscoverCertFiles(p, settings); err == nil {
+	if ManagedACME(settings) && p.Root != "" && !cc.ForceACME {
+		discover := DiscoverValidCertFiles
+		if cc.PinAnyCert {
+			discover = DiscoverCertFiles
+		}
+		if crt, key, err := discover(p, settings); err == nil {
 			delete(cfg, "certificate_providers")
-			for _, entries := range [][]map[string]any{compiledInbounds, services} {
+			for _, entries := range [][]map[string]any{compiledInbounds, compiledEndpoints, services} {
 				for _, entry := range entries {
 					if tls, ok := entry["tls"].(map[string]any); ok && tls["certificate_provider"] == ACMETag {
 						delete(tls, "certificate_provider")
@@ -680,14 +684,18 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 
 func ACMEProvider(p Paths, settings Settings) map[string]any {
 	domains := acmeDomains(settings)
+	provider := acmeProviderURL(settings)
 	acmeProvider := map[string]any{
 		"type":                "acme",
 		"tag":                 ACMETag,
 		"domain":              domains,
 		"data_directory":      p.ACMEDir,
 		"default_server_name": BaseDomain(settings),
-		"provider":            acmeProviderURL(settings),
+		"provider":            provider,
 		"key_type":            "p384",
+	}
+	if (settings.CertMode == CertModeIP || (len(domains) > 0 && IsIP(domains[0]))) && (provider == "letsencrypt" || provider == ACMEStagingURL) {
+		acmeProvider["profile"] = "shortlived"
 	}
 	if settings.Email != "" {
 		acmeProvider["email"] = settings.Email

@@ -145,10 +145,12 @@ type ClusterExit struct {
 
 // ClusterCompile passes machine-local cluster mesh entries and imported cluster nodes into server config compilation.
 type ClusterCompile struct {
-	Inbound  *ClusterInbound
-	Users    map[string]string
-	Exits    []ClusterExit
-	Imported []ImportedNode
+	Inbound    *ClusterInbound
+	Users      map[string]string
+	Exits      []ClusterExit
+	Imported   []ImportedNode
+	ForceACME  bool
+	PinAnyCert bool
 }
 
 // ImportedNode stores a cluster member's live node imported into this server's client subscription.

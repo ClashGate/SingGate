@@ -274,16 +274,17 @@ func (s Settings) ValidationPort() int {
 	return 80
 }
 
-// SelectValidationPort probes only when entering a port-based certificate mode.
-// During renewal the current listener may belong to sing-box itself.
+// SelectValidationPort probes the preferred validation port first, then falls back
+// to the alternate challenge port (80 <-> 443) if busy.
 func (s Settings) SelectValidationPort(mode CertMode, available func(int, []string) bool) (int, bool) {
 	if mode != CertModeIP && mode != CertModePort {
 		return 0, true
 	}
-	if port := s.ValidationPort(); port != 0 {
-		return port, true
+	candidates := []int{80, 443}
+	if s.ValidationPort() == 443 {
+		candidates = []int{443, 80}
 	}
-	for _, port := range []int{80, 443} {
+	for _, port := range candidates {
 		if available(port, []string{"tcp"}) {
 			return port, true
 		}
@@ -333,6 +334,7 @@ type AddInboundInput struct {
 	CongestionControl   string
 	SNI                 string
 	WSHost              string
+	ChangeWSHost        bool
 	WSPath              string
 	Credential          string
 	ChangeCredential    bool
@@ -712,7 +714,9 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	switch kind {
 	case ProtoTUIC:
 		cc := strings.TrimSpace(in.CongestionControl)
-		if cc != "bbr" && cc != "cubic" && cc != "new_reno" {
+		if !creating && cc == "" && inb.CongestionControl != "" {
+			cc = inb.CongestionControl
+		} else if cc != "bbr" && cc != "cubic" && cc != "new_reno" {
 			cc = "bbr"
 		}
 		inb.CongestionControl = cc
@@ -728,9 +732,12 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		}
 		inb.SNI = sni
 	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
-		wsHost := NormalizeHost(in.WSHost)
-		if wsHost != "" && !IsValidDomain(wsHost, false) && !IsIP(wsHost) {
-			return Inbound{}, NewValidationError("invalid_ws_host", nil)
+		wsHost := inb.WSHost
+		if creating || in.ChangeWSHost || strings.TrimSpace(in.WSHost) != "" {
+			wsHost = NormalizeHost(in.WSHost)
+			if wsHost != "" && !IsValidDomain(wsHost, false) && !IsIP(wsHost) {
+				return Inbound{}, NewValidationError("invalid_ws_host", nil)
+			}
 		}
 		wsPath := strings.TrimSpace(in.WSPath)
 		if wsPath == "" {

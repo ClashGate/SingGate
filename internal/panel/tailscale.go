@@ -61,8 +61,14 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 		return
 	}
 
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	if s.isCertTaskRunning() {
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 
 	st, err := config.LoadState(s.paths)
 	if err != nil {
@@ -159,8 +165,8 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 	}
 
 	st.Settings.Tailscale = next
-	if next.Enabled {
-		_ = os.MkdirAll(s.paths.Root+"/tailscale", 0o700)
+	if next.Enabled || next.DERPEnabled {
+		_ = config.EnsureCoreDir(s.paths.Root+"/tailscale", 0o750)
 	}
 
 	cc := s.clusterCompileOptions()

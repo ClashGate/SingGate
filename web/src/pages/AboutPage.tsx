@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.49',
+    zh: '全面修复证书切换、自定义配置掩码与远程规则集、备份恢复、Tailscale/SSH/IPv6 与并发锁问题；优化弹窗、主题、按钮样式与中英文提示文案。',
+    en: 'Comprehensive fixes for certificate switching, custom config masking and remote rule sets, backup restore, Tailscale/SSH/IPv6, and locking; refined dialogs, themes, buttons, and zh/en copy.',
+  },
+  {
     v: '0.48',
     zh: '切换证书时保留节点和订阅，自动同步集群地址。改进续期失败提示、互联节点清理和操作进度弹窗。',
     en: 'Certificate changes keep nodes and subscriptions and sync the new panel address. Improved renewal errors, relay cleanup and progress dialogs.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.41',
     zh: '同步发布测试通道 v0.41 预发布版本（基于 v0.40 源码）。',
     en: 'Published v0.41 test prerelease metadata build based on v0.40 source.',
-  },
-  {
-    v: '0.40',
-    zh: '首页订阅卡片支持 singbox 与 Clash（ACL4SSR 单文件）双格式切换并自动过滤不兼容节点；入站与集群节点新增 singbox / Clash 兼容性标签与「刷新节点」；支持 Hysteria2 Gecko 混淆、BBR 配置与 HTTP/3 伪装、Cloudflare Origin CA 15 年证书、官方客户端远程控制、客户端原生 TUN 协议栈与乐观 DNS 缓存，以及自定义配置 JSON Schema 下载；统一正式版与测试版采用最新 singbox 预览内核。',
-    en: 'Added dual singbox and Clash (single-file ACL4SSR) subscription switching with automatic filtering of Clash-incompatible nodes, singbox/Clash compatibility badges and Refresh Nodes across local and cluster nodes, Hysteria2 Gecko obfuscation, BBR profiles and HTTP/3 masquerade, Cloudflare Origin CA 15-year certificates, official client remote control, native client TUN stack with optimistic DNS cache, custom config JSON Schema export, and unified latest singbox preview core across both channels.',
   },
 ]
 
@@ -191,7 +191,7 @@ export function AboutPage({ state, lang, t, onBack }: AboutPageProps) {
                 </span>
                 <span>
                   <span className="flex items-center gap-1.5 font-bold">MiSans VF <ExternalLink size={13} /></span>
-                  <span className="block text-xs mt-1">{t('面板字体')} · © Xiaomi Inc. · {t('许可协议')}</span>
+                  <span className="block text-xs mt-1" style={{ color: 'var(--sg-text-secondary)' }}>{t('面板字体')} · © Xiaomi Inc. · {t('许可协议')}</span>
                 </span>
               </a>
               {CREDITS.map((credit) => (

@@ -476,6 +476,9 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 
 	used := map[int]bool{80: true, 443: true}
 	pPort := *panelPort
+	if pPort > 0 && (cm == config.CertModeIP || cm == config.CertModePort) && (pPort == 80 || pPort == 443) {
+		return fmt.Errorf("panel port %d conflicts with ACME validation in %s mode", pPort, cm)
+	}
 	if pPort <= 0 {
 		p, err := config.PickPort(used, []string{"tcp"}, config.PortIsAvailable)
 		if err != nil {
@@ -646,6 +649,26 @@ func cmdWaitCert(paths config.Paths, args []string) error {
 		}
 		return err
 	}
+	if config.ManagedACME(st.Settings) {
+		pinned, err := panel.CompileLiveServer(paths, st, st.Settings)
+		if err != nil {
+			return err
+		}
+		tmp := paths.ConfigJSON + ".pin"
+		defer os.Remove(tmp)
+		if err := config.AtomicWrite(tmp, pinned, 0o640); err != nil {
+			return err
+		}
+		if out, err := config.ValidateConfigFile(paths, tmp); err != nil {
+			return fmt.Errorf("sing-box check failed: %v\n%s", err, out)
+		}
+		if err := os.Rename(tmp, paths.ConfigJSON); err != nil {
+			return err
+		}
+		if out, err := config.ReloadOrRestartCore(paths, config.ExpectedCorePorts(st, panel.ClusterInboundPort(paths))); err != nil {
+			return fmt.Errorf("reload failed: %v\n%s", err, out)
+		}
+	}
 	return nil
 }
 
@@ -702,7 +725,7 @@ func manualTarget(pr printer, m *config.ManualPair, explicit, current, ip string
 		if n, err := strconv.Atoi(line); err == nil && n > 0 && n <= len(c.Hosts) {
 			return c.Hosts[n-1], nil
 		}
-		if h := config.NormalizeHost(line); h != "" && !config.IsIP(h) && m.Covers(h) {
+		if h := config.NormalizeHost(line); h != "" && m.ValidTarget(h, current, ip) {
 			return h, nil
 		}
 		fmt.Fprintln(os.Stderr, pr.t("请使用证书覆盖的域名或本机 IP"))
@@ -885,7 +908,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 
 	cfToken := ""
 	if mode == config.CertModeDNS {
-		if st.Settings.CFToken != "" {
+		if st.Settings.CFToken != "" && !strings.HasPrefix(strings.TrimSpace(st.Settings.CFToken), "v1.0-") {
 			cfToken = strings.TrimSpace(pr.prompt("请输入 Cloudflare API Token（留空复用已保存的 Token）："))
 			if cfToken == "" {
 				cfToken = st.Settings.CFToken
@@ -893,7 +916,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		} else {
 			cfToken = strings.TrimSpace(pr.prompt("请输入 Cloudflare API Token："))
 		}
-		if !config.ValidateCFTokenFormat(cfToken) {
+		if !config.ValidateCFTokenFormat(cfToken) || strings.HasPrefix(cfToken, "v1.0-") {
 			return errors.New(pr.t("需要提供有效的 Cloudflare API Token"))
 		}
 		pr.printf("正在验证 Cloudflare API Token…")
@@ -919,7 +942,10 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		}
 	}
 
-	validationPort, available := st.Settings.SelectValidationPort(mode, config.PortIsAvailable)
+	portFree := func(port int, protos []string) bool {
+		return config.PortIsAvailable(port, protos) || config.QueryCoreStatus(paths).ListeningPorts[port]
+	}
+	validationPort, available := st.Settings.SelectValidationPort(mode, portFree)
 	if !available {
 		return errors.New(pr.t("TCP 80 和 443 均被占用，请使用域名和 DNS API"))
 	}
@@ -987,7 +1013,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	tmpCfg := paths.ConfigJSON + ".new"
 	// A parsed manual pair needs only the final validated reload.
 	if pair == nil {
-		probeCfg, err := panel.CompileLiveServer(paths, st, candSettings)
+		probeCfg, err := panel.CompileLiveServerACME(paths, st, candSettings)
 		if err != nil {
 			rollback()
 			return err
@@ -1039,8 +1065,13 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		rollback()
 		return err
 	}
+	oldHost := config.BaseDomain(st.Settings)
 	st.Settings = candSettings
 	st.Settings.ListenAddr = config.ResolveListenAddr(st.Settings)
+	if err := config.RefreshOpenVPNCertsForHost(&st, oldHost, config.BaseDomain(st.Settings)); err != nil {
+		rollback()
+		return err
+	}
 
 	finalCfg, err := panel.CompileLiveServer(paths, st, st.Settings)
 	if err != nil {
@@ -1082,6 +1113,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if pair != nil && pair.Staged {
 		_ = os.RemoveAll(paths.CertsNewDir)
 	}
+	_ = os.Remove(filepath.Join(paths.Root, "cert-renewal.json"))
 	config.ClearCertFailure(paths)
 	restartPanelIfRunning()
 
@@ -1104,14 +1136,32 @@ func cmdVerify(paths config.Paths) error {
 	}
 
 	if runtime.GOOS == "linux" {
-		coreSt := config.QueryCoreStatus(paths)
-		if coreSt.Active != "active" {
-			return fmt.Errorf("%s is not active (%s)", config.CoreService, coreSt.Active)
-		}
-		for _, n := range st.Live {
-			if !coreSt.ListeningPorts[n.Port] {
-				return fmt.Errorf("inbound %s is not listening on port %d", n.Name, n.Port)
+		var verifyErr error
+		for attempt := 0; attempt < 5; attempt++ {
+			verifyErr = nil
+			coreSt := config.QueryCoreStatus(paths)
+			if coreSt.Active != "active" {
+				verifyErr = fmt.Errorf("%s is not active (%s)", config.CoreService, coreSt.Active)
+			} else {
+				for _, n := range st.Live {
+					if n.Port <= 0 {
+						continue
+					}
+					if !coreSt.ListeningPorts[n.Port] {
+						verifyErr = fmt.Errorf("inbound %s is not listening on port %d", n.Name, n.Port)
+						break
+					}
+				}
 			}
+			if verifyErr == nil {
+				break
+			}
+			if attempt < 4 {
+				time.Sleep(500 * time.Millisecond)
+			}
+		}
+		if verifyErr != nil {
+			return verifyErr
 		}
 	}
 

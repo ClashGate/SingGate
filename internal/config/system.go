@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -43,16 +45,19 @@ func PortIsAvailable(port int, protos []string) bool {
 	if port < 1 || port > 65535 {
 		return false
 	}
-	dualStack := SupportsDualStackBind()
+	hasV6 := SupportsIPv6Bind()
 	for _, proto := range protos {
 		switch proto {
 		case "udp":
 			pc, err := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", port))
 			if err != nil {
-				return false
+				if !(hasV6 && (errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EADDRNOTAVAIL))) {
+					return false
+				}
+			} else {
+				_ = pc.Close()
 			}
-			_ = pc.Close()
-			if dualStack {
+			if hasV6 {
 				pc, err = net.ListenPacket("udp6", fmt.Sprintf("[::]:%d", port))
 				if err != nil {
 					return false
@@ -62,10 +67,13 @@ func PortIsAvailable(port int, protos []string) bool {
 		default:
 			ln, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", port))
 			if err != nil {
-				return false
+				if !(hasV6 && (errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EADDRNOTAVAIL))) {
+					return false
+				}
+			} else {
+				_ = ln.Close()
 			}
-			_ = ln.Close()
-			if dualStack {
+			if hasV6 {
 				ln, err = net.Listen("tcp6", fmt.Sprintf("[::]:%d", port))
 				if err != nil {
 					return false
@@ -177,8 +185,8 @@ func CoreListeningPorts(mainPID int) map[int]bool {
 	return linuxCoreListeningPorts(mainPID)
 }
 
-// ReloadOrRestartCore sends SIGHUP via systemctl reload and waits for expectedPorts to bind.
-// Falls back to systemctl restart if reload fails or the core was not running.
+// ReloadOrRestartCore sends SIGHUP via systemctl reload and verifies listening sockets
+// actually cycled and remain active. Falls back to systemctl restart otherwise.
 func ReloadOrRestartCore(p Paths, expectedPorts []int) (string, error) {
 	if runtime.GOOS != "linux" {
 		return "", nil
@@ -189,10 +197,17 @@ func ReloadOrRestartCore(p Paths, expectedPorts []int) (string, error) {
 	activeOut, _ := exec.CommandContext(ctx, "systemctl", "is-active", CoreService).CombinedOutput()
 	wasActive := strings.TrimSpace(string(activeOut)) == "active"
 
-	if wasActive {
-		out, err := exec.CommandContext(ctx, "systemctl", "reload", CoreService).CombinedOutput()
-		if err == nil && waitForCorePorts(p, expectedPorts, 10*time.Second) {
-			return strings.TrimSpace(string(out)), nil
+	if wasActive && len(expectedPorts) > 0 {
+		before := QueryCoreStatus(p)
+		beforeInodes := linuxCorePortInodes(before.MainPID)
+		if before.MainPID > 0 && len(beforeInodes) > 0 {
+			out, err := exec.CommandContext(ctx, "systemctl", "reload", CoreService).CombinedOutput()
+			if err == nil && waitForCoreReload(p, expectedPorts, before.MainPID, beforeInodes, 4*time.Second) {
+				time.Sleep(250 * time.Millisecond)
+				if waitForCorePorts(p, expectedPorts, 2*time.Second) {
+					return strings.TrimSpace(string(out)), nil
+				}
+			}
 		}
 	}
 
@@ -204,6 +219,37 @@ func ReloadOrRestartCore(p Paths, expectedPorts []int) (string, error) {
 		return "core restarted but expected ports are not listening", fmt.Errorf("expected ports not listening")
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+func waitForCoreReload(p Paths, expected []int, oldPID int, oldInodes map[int]string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		st := QueryCoreStatus(p)
+		if st.Active == "active" {
+			allUp := true
+			for _, port := range expected {
+				if !st.ListeningPorts[port] {
+					allUp = false
+					break
+				}
+			}
+			if allUp {
+				if st.MainPID != oldPID {
+					return true
+				}
+				curInodes := linuxCorePortInodes(st.MainPID)
+				for _, port := range expected {
+					if curInodes[port] != "" && curInodes[port] != oldInodes[port] {
+						return true
+					}
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // RestartCore explicitly restarts singgate-core.service.

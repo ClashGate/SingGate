@@ -134,8 +134,12 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
 
   const presetName = useCallback((id: string) => {
     if (isExternal(id)) {
-      const url = new URL(id)
-      return url.hostname + ' / ' + url.pathname.split('/').pop()
+      try {
+        const url = new URL(id)
+        return url.hostname + ' / ' + url.pathname.split('/').pop()
+      } catch {
+        return id
+      }
     }
     if (id === 'cn-domain') return t('中国域名')
     if (id === 'cn-ip') return t('中国 IP')
@@ -187,10 +191,12 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
       setError(t('策略组名称不能重复，也不能与出站名称相同'))
       return
     }
-    if (!group.members.length || group.members.some((tag) => !targets.includes(tag))) {
+    const validMembers = group.members.filter((tag) => targets.includes(tag))
+    if (!validMembers.length) {
       setError(t('请至少选择一个出站目标'))
       return
     }
+    group.members = validMembers
     if (!group.matches.length && !(group.rule_sets ?? []).length) {
       setError(t('请填写规则集 URL、域名或 IP 网段'))
       return
@@ -280,15 +286,17 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
         onNotify?.(result.code ? translateCode(lang, result.code, result.params) : t('保存失败，请稍后重试'), false)
         return
       }
-      if (JSON.stringify(stateRef.current.routing) !== previousPolicyKey) {
-        onNotify?.(t('分流已保存，但面板同时收到了其他更新，请核对最新草稿'), true)
-        return
-      }
+      const hadConcurrentUpdate = JSON.stringify(stateRef.current.routing) !== previousPolicyKey
       ingest(result.state)
       dirtyRef.current = false
       setBaseline(JSON.stringify(clonePolicy(result.state.routing)))
       setDraft(clonePolicy(result.state.routing))
-      onNotify?.(t('分流草稿已保存，待应用'), true)
+      onNotify?.(
+        hadConcurrentUpdate
+          ? t('分流已保存，但面板同时收到了其他更新，请核对最新草稿')
+          : t('分流草稿已保存，待应用'),
+        true,
+      )
     } catch (cause) {
       onNotify?.(cause instanceof ApiError
         ? translateCode(lang, cause.code, cause.params)

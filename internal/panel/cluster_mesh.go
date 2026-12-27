@@ -146,6 +146,15 @@ func (s *Server) clusterCompileOptions() config.ClusterCompile {
 // CompileLiveServer is also used by CLI upgrades and certificate changes.
 // A corrupt store must not silently turn a recompile into a cluster removal.
 func CompileLiveServer(paths config.Paths, st config.State, settings config.Settings) ([]byte, error) {
+	return compileLiveServer(paths, st, settings, false, false)
+}
+
+// CompileLiveServerACME forces the native ACME provider instead of pinning an existing cert file.
+func CompileLiveServerACME(paths config.Paths, st config.State, settings config.Settings) ([]byte, error) {
+	return compileLiveServer(paths, st, settings, true, false)
+}
+
+func compileLiveServer(paths config.Paths, st config.State, settings config.Settings, forceACME, pinAny bool) ([]byte, error) {
 	s := Server{paths: paths}
 	store, err := s.readPeerStoreLocked()
 	if err != nil {
@@ -153,6 +162,8 @@ func CompileLiveServer(paths config.Paths, st config.State, settings config.Sett
 	}
 	cc := store.compileOptions()
 	cc.Imported = st.ImportedNodes
+	cc.ForceACME = forceACME
+	cc.PinAnyCert = pinAny
 	return config.CompileRoutedServer(paths, settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 }
 
@@ -288,17 +299,16 @@ func (s *Server) installClusterConfig(st config.State, cc config.ClusterCompile,
 		return err
 	}
 	var fwSpecs []string
-	var ports []int
+	clusterPort := 0
 	for _, inb := range st.Live {
 		fwSpecs = append(fwSpecs, config.FirewallSpecsForInbound(inb)...)
-		ports = append(ports, inb.Port)
 	}
 	if cc.Inbound != nil && cc.Inbound.Port > 0 {
+		clusterPort = cc.Inbound.Port
 		fwSpecs = append(fwSpecs, fmt.Sprintf("%d/tcp", cc.Inbound.Port))
-		ports = append(ports, cc.Inbound.Port)
 	}
 	s.ops.OpenFirewall(fwSpecs)
-	_, err := s.ops.ReloadCore(s.paths, ports)
+	_, err := s.ops.ReloadCore(s.paths, config.ExpectedCorePorts(st, clusterPort))
 	if err == nil {
 		err = commit()
 	}

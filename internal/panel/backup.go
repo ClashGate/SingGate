@@ -44,8 +44,32 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 
+	s.stateMu.Lock()
+	stPre, err := config.LoadState(s.paths)
+	clusterPre := s.clusterCompileOptions()
+	s.stateMu.Unlock()
+	if err != nil {
+		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
+		return
+	}
+	planPre, err := b.Plan(s.paths, stPre, s.ops.PortIsAvailable, clusterPre)
+	if err != nil {
+		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
+		return
+	}
+	if err := s.prepareExternalRules(r.Context(), planPre.State.LiveRouting); err != nil {
+		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
+		return
+	}
+
 	s.modeMu.Lock()
 	s.stateMu.Lock()
+	if s.isCertTaskRunning() {
+		s.stateMu.Unlock()
+		s.modeMu.Unlock()
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()
@@ -59,12 +83,6 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 		s.stateMu.Unlock()
 		s.modeMu.Unlock()
 		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
-		return
-	}
-	if err := s.prepareExternalRules(r.Context(), plan.State.LiveRouting); err != nil {
-		s.stateMu.Unlock()
-		s.modeMu.Unlock()
-		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
 		return
 	}
 	tmpPath := s.paths.ConfigJSON + ".restore"

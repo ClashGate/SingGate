@@ -239,6 +239,9 @@ export function AddNodeModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (kind === 'cloudflared' && !credentials.tunnelToken.trim()) {
+      return
+    }
     if (!reqIdRef.current) {
       reqIdRef.current = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     }
@@ -327,11 +330,9 @@ export function AddNodeModal({
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             <span>{t('连接与协议参数')}</span>
           </div>
-          {kind !== 'cloudflared' && (
+          {kind !== 'cloudflared' && node && (
             <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-              {node
-                ? t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')
-                : t('凭证留空会自动生成安全随机值；填写后以你的输入为准。')}
+              {t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')}
             </p>
           )}
 
@@ -604,7 +605,7 @@ export function AddNodeModal({
         <ol className="list-decimal pl-5 space-y-2 text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
           <li>{t('登录 Cloudflare Zero Trust 控制台（one.dash.cloudflare.com），进入「网络 → Tunnels（隧道）」。')}</li>
           <li>{t('点击「创建隧道（Create a tunnel）」，类型选择 Cloudflared，输入名称并保存。')}</li>
-          <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到上方输入框即可。')}</li>
+          <li>{t('在安装命令（如 cloudflared service install <token>）中复制 eyJ... 开头的长字符串，粘贴到 Tunnel Token 输入框即可。')}</li>
           <li>{t('无需在 VPS 上另行安装 cloudflared 客户端，singbox 会直接使用此 Token 建立隧道连接。')}</li>
         </ol>
         <div className="flex justify-end pt-1">

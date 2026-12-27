@@ -6,7 +6,7 @@ import {
   Network,
   Route,
   Braces,
-  Link2,
+  SquareArrowUpRight,
   Activity,
   Send,
   UserRound,
@@ -812,7 +812,9 @@ export function App() {
       return symbol + ' ' + t('服务端出站') + ' · ' + item.name
     }
     if (item.op === 'add') {
-      return t('+ 添加节点「{name}」（端口 {port}）', { name: item.name, port: item.port ?? 0 })
+      return item.port && item.port > 0
+        ? t('+ 添加节点「{name}」（端口 {port}）', { name: item.name, port: item.port })
+        : t('+ 添加节点「{name}」', { name: item.name })
     }
     if (item.op === 'delete') return t('- 删除节点「{name}」', { name: item.name })
     if (item.op === 'edit') return t('~ 编辑节点「{name}」', { name: item.name })
@@ -881,9 +883,9 @@ export function App() {
   const navItems: Array<{ tab: TabKey; label: string; icon: typeof House }> = [
     { tab: 'home', label: t('首页'), icon: House },
     { tab: 'nodes', label: t('节点'), icon: Layers },
-    { tab: 'outbounds', label: t('服务端出站'), icon: Network },
+    { tab: 'outbounds', label: t('服务端出站'), icon: SquareArrowUpRight },
     { tab: 'routing', label: t('服务端分流'), icon: Route },
-    { tab: 'cluster', label: t('集群'), icon: Link2 },
+    { tab: 'cluster', label: t('集群'), icon: Network },
     { tab: 'certs', label: t('HTTPS 证书'), icon: Shield },
     { tab: 'advanced', label: t('自定义服务端'), icon: Braces },
     { tab: 'settings', label: t('设置'), icon: Settings },
@@ -1002,7 +1004,6 @@ export function App() {
             onClose={() => setToast((p) => ({ ...p, show: false, detailOpen: false }))}
           />
           <GlassToaster side="top" align="center" offset={16} blur={3} tint={0.68} gather={false} labels={{ less: t('收起'), clear: t('清空') }} />
-          <TaskDialog title={t('登录')} closeLabel={t('关闭')} message={loginBusy ? t('登录中…') : ''} />
           <Modal
             open={loginTosOpen}
             title={t('服务条款与禁止用途')}
@@ -1131,7 +1132,7 @@ export function App() {
                 tone={panelHasUpdate ? 'primary' : 'secondary'}
                 size="md"
                 icon={
-                  busyKey === 'check-update' || busyKey === 'upgrade' || upgrading ? (
+                  busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading ? (
                     <Spinner size={13} />
                   ) : panelHasUpdate ? (
                     <ArrowUp size={13} />
@@ -1139,10 +1140,10 @@ export function App() {
                     <RefreshCw size={13} />
                   )
                 }
-                disabled={busyKey === 'check-update' || busyKey === 'upgrade' || upgrading}
+                disabled={busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading}
                 onClick={() => void handleCheckUpdate()}
               >
-                {busyKey === 'upgrade' || upgrading
+                {busyKey === '/api/upgrade' || upgrading
                   ? t('升级中…')
                   : busyKey === 'check-update'
                     ? t('检查中…')
@@ -1273,7 +1274,6 @@ export function App() {
                       <span className="sg-ver-v">
                         {state.core_version ? `singbox v${state.core_version}` : '—'}
                       </span>
-                      <span className="flex items-center gap-1 min-w-0" />
                     </div>
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('面板')}</span>
@@ -1283,14 +1283,14 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => void handleCheckUpdate()}
-                            disabled={busyKey === 'check-update' || upgrading}
+                            disabled={busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading}
                             aria-label={t('检查更新')}
                             title={t('检查更新')}
                             className="sg-ver-up"
                             data-glass-host={glass ? '' : undefined}
                           >
                             {glass && <GlassLayer tint={0.52} />}
-                            {busyKey === 'check-update' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
+                            {busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
                             <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
                           </button>
                         )}
@@ -1307,11 +1307,6 @@ export function App() {
                   onClick={() => selectTab('certs')}
                   className="sg-cert-alert"
                   data-glass-host={glass ? '' : undefined}
-                  style={{
-                    background: 'var(--sg-warn-bg)',
-                    borderColor: 'var(--sg-warn-border)',
-                    color: 'var(--sg-warn)',
-                  }}
                 >
                   {glass && <PanelLens tint={0.76} />}
                   <span className="flex items-center gap-2 min-w-0">
@@ -1342,7 +1337,6 @@ export function App() {
                 {glass && <PanelLens tint={0.42} />}
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 font-semibold">
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
                     <span>
                       {t('待生效变更明细')}（{state.pending_count}）
                     </span>
@@ -1412,7 +1406,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'cluster' && <ClusterPage onNotify={showToast} state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
+              {activeTab === 'cluster' && <ClusterPage onNotify={showToast} onUnauthorized={() => { setAuthed(false); setState(null); showToast(tCode('session_expired'), false) }} state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
               {customServerEnabled && activeTab === 'advanced' && (
                 <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}

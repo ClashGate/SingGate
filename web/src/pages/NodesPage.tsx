@@ -393,7 +393,7 @@ export function NodesPage({
                     </div>
 
                     {localOnly.map(node => (
-                      <div key={node.tag} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div key={node.tag} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sg-border)] hover:bg-[var(--sg-surface-hover)] transition-colors">
                         <span className="text-sm font-semibold sg-wrap">{node.node_name}</span>
                         {removeButton(member.origin, node.node_name)}
                       </div>

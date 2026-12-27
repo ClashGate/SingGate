@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -105,18 +107,55 @@ func (s *Server) moveAddress(p peerRecord, origin string) error {
 			if out["server"] == before {
 				out["server"] = after
 			}
+			if out["remote_id"] == before {
+				out["remote_id"] = after
+			}
 			if tls, ok := out["tls"].(map[string]any); ok && tls["server_name"] == before {
 				tls["server_name"] = after
 			}
+			if tr, ok := out["transport"].(map[string]any); ok {
+				if tr["host"] == before {
+					tr["host"] = after
+				}
+				if hdrs, ok := tr["headers"].(map[string]any); ok && hdrs["Host"] == before {
+					hdrs["Host"] = after
+				}
+			}
+			if peers, ok := out["peers"].([]any); ok {
+				for _, item := range peers {
+					if pm, ok := item.(map[string]any); ok && pm["address"] == before {
+						pm["address"] = after
+					}
+				}
+			}
 		}
-		if u, e := url.Parse(n.ShareURI); e == nil && u.Hostname() == before {
+		if strings.HasPrefix(n.ShareURI, "vmess://") {
+			rawPayload := strings.TrimPrefix(n.ShareURI, "vmess://")
+			if decoded, decErr := base64.StdEncoding.DecodeString(rawPayload); decErr == nil {
+				var obj map[string]any
+				if json.Unmarshal(decoded, &obj) == nil {
+					dirty := false
+					for _, k := range []string{"add", "host", "sni"} {
+						if obj[k] == before {
+							obj[k] = after
+							dirty = true
+						}
+					}
+					if dirty {
+						if encoded, encErr := json.Marshal(obj); encErr == nil {
+							n.ShareURI = "vmess://" + base64.StdEncoding.EncodeToString(encoded)
+						}
+					}
+				}
+			}
+		} else if u, e := url.Parse(n.ShareURI); e == nil && u.Hostname() == before {
 			port := u.Port()
 			u.Host = config.BracketHost(after)
 			if port != "" {
 				u.Host += ":" + port
 			}
 			q := u.Query()
-			for _, k := range []string{"sni", "peer", "server_name"} {
+			for _, k := range []string{"sni", "peer", "server_name", "host"} {
 				if q.Get(k) == before {
 					q.Set(k, after)
 					u.RawQuery = q.Encode()

@@ -542,7 +542,7 @@ type inboundInput struct {
 	Port              string  `json:"port"`
 	CongestionControl string  `json:"tuic_cc"`
 	SNI               string  `json:"sni"`
-	WSHost            string  `json:"ws_host"`
+	WSHost            *string `json:"ws_host"`
 	WSPath            string  `json:"ws_path"`
 	Credential        *string `json:"credential"`
 	Username          *string `json:"username"`
@@ -564,7 +564,7 @@ type inboundInput struct {
 
 func (b inboundInput) settings() config.AddInboundInput {
 	input := config.AddInboundInput{Kind: b.Kind, Name: b.Name, Port: b.Port,
-		CongestionControl: b.CongestionControl, SNI: b.SNI, WSHost: b.WSHost, WSPath: b.WSPath,
+		CongestionControl: b.CongestionControl, SNI: b.SNI, WSPath: b.WSPath,
 		PostQuantum: b.PostQuantum}
 	set := func(value *string, target *string, changed *bool) {
 		if value != nil {
@@ -572,6 +572,7 @@ func (b inboundInput) settings() config.AddInboundInput {
 			*changed = true
 		}
 	}
+	set(b.WSHost, &input.WSHost, &input.ChangeWSHost)
 	set(b.Credential, &input.Credential, &input.ChangeCredential)
 	set(b.Username, &input.Username, &input.ChangeUsername)
 	set(b.Password, &input.Password, &input.ChangePassword)
@@ -811,9 +812,17 @@ func (s *Server) handleResetInbound(w http.ResponseWriter, r *http.Request, _ st
 }
 
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
+	s.modeMu.RLock()
 	s.stateMu.Lock()
+	if s.isCertTaskRunning() {
+		s.stateMu.Unlock()
+		s.modeMu.RUnlock()
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 	err := s.applyDraft()
 	s.stateMu.Unlock()
+	s.modeMu.RUnlock()
 	if err != nil {
 		code, detail, ok := applyErrorInfo(err)
 		if !ok {

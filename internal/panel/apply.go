@@ -17,6 +17,9 @@ func (s *Server) applyDraft() error {
 	if st.CustomActive() {
 		return &applyError{code: CodeCustomLocked}
 	}
+	if s.isCertTaskRunning() {
+		return &applyError{code: CodeCertTaskRunning}
+	}
 	oldState := config.CloneState(st)
 	oldStateRaw, err := os.ReadFile(s.paths.StateJSON)
 	if err != nil {

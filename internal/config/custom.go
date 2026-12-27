@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 // Custom mode edits a redacted native document. Only explicitly reconstructed
@@ -80,7 +82,8 @@ func maskDocument(x any) {
 	case map[string]any:
 		for key, item := range v {
 			switch key {
-			case "users", "password", "username", "secret", "uuid", "psk", "api_token", "email", "path", "private_key", "key_path", "certificate_path":
+			case "users", "password", "username", "secret", "uuid", "psk", "api_token", "email", "path", "private_key", "key_path", "certificate_path",
+				"token", "origin_ca_key", "auth_key", "pre_shared_key", "key", "client_key":
 				v[key] = "[managed]"
 			default:
 				maskDocument(item)
@@ -125,9 +128,15 @@ func (m customMatch) valid() bool {
 }
 
 type customSet struct {
-	Type  string        `json:"type"`
-	Tag   string        `json:"tag"`
-	Rules []customMatch `json:"rules"`
+	Type           string        `json:"type"`
+	Tag            string        `json:"tag"`
+	Format         string        `json:"format,omitempty"`
+	URL            string        `json:"url,omitempty"`
+	Path           string        `json:"path,omitempty"`
+	HTTPClient     string        `json:"http_client,omitempty"`
+	UpdateInterval string        `json:"update_interval,omitempty"`
+	InitialPath    string        `json:"initial_path,omitempty"`
+	Rules          []customMatch `json:"rules,omitempty"`
 }
 type customRule struct {
 	customMatch
@@ -137,21 +146,54 @@ type customRule struct {
 	Outbound string   `json:"outbound"`
 }
 type customRoute struct {
-	Resolver string       `json:"default_domain_resolver"`
-	Final    string       `json:"final"`
-	Rules    []customRule `json:"rules,omitempty"`
-	Sets     []customSet  `json:"rule_set,omitempty"`
+	Resolver          string       `json:"default_domain_resolver"`
+	DefaultHTTPClient string       `json:"default_http_client,omitempty"`
+	Final             string       `json:"final"`
+	Rules             []customRule `json:"rules,omitempty"`
+	Sets              []customSet  `json:"rule_set,omitempty"`
+}
+
+func collectCustomTargets(doc map[string]any) []string {
+	var targets []string
+	for _, section := range []string{"outbounds", "endpoints"} {
+		items, _ := doc[section].([]any)
+		for _, item := range items {
+			obj, _ := item.(map[string]any)
+			if tag, _ := obj["tag"].(string); tag != "" && !slices.Contains(targets, tag) {
+				targets = append(targets, tag)
+			}
+		}
+	}
+	return targets
+}
+
+func nonInlineSets(sets []customSet) []customSet {
+	var out []customSet
+	for _, s := range sets {
+		if s.Type != "inline" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (r customRoute) valid(targets []string) bool {
-	if r.Resolver != "local" || !slices.Contains(targets, r.Final) || len(r.Sets) > 64 || len(r.Rules) > 1024 {
+	if r.Resolver != "local" || !slices.Contains(targets, r.Final) || len(r.Sets) > 96 || len(r.Rules) > 1024 {
 		return false
 	}
 	sets := map[string]bool{}
 	total := 0
 	for _, s := range r.Sets {
+		if s.Tag == "" || sets[s.Tag] {
+			return false
+		}
+		if s.Type != "inline" {
+			sets[s.Tag] = true
+			continue
+		}
 		total += len(s.Rules)
-		if total > 2048 || s.Type != "inline" || !validLabel(s.Tag) || sets[s.Tag] || len(s.Rules) == 0 {
+		if total > 2048 || !validLabel(s.Tag) || len(s.Rules) == 0 ||
+			s.Format != "" || s.URL != "" || s.Path != "" || s.HTTPClient != "" || s.UpdateInterval != "" || s.InitialPath != "" {
 			return false
 		}
 		sets[s.Tag] = true
@@ -195,20 +237,22 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
+	masked, _ := customObject(base)
+	maskDocument(masked)
+	var baseRoute, maskedRoute, route customRoute
 	var log customLog
-	var route customRoute
+	if !decodeSection(trusted["route"], &baseRoute) || !decodeSection(masked["route"], &maskedRoute) {
+		return nil, ErrCustom
+	}
 	if !decodeSection(input["log"], &log) || !slices.Contains([]string{"warn", "error", "fatal"}, log.Level) || !decodeSection(input["route"], &route) {
 		return nil, ErrCustom
 	}
-	var targets []string
-	exits, _ := trusted["outbounds"].([]any)
-	for _, out := range exits {
-		obj, _ := out.(map[string]any)
-		tag, _ := obj["tag"].(string)
-		if tag != "" {
-			targets = append(targets, tag)
-		}
+	// Compiler-owned default_http_client and non-inline rule sets are read-only.
+	if route.DefaultHTTPClient != maskedRoute.DefaultHTTPClient || !reflect.DeepEqual(nonInlineSets(route.Sets), nonInlineSets(maskedRoute.Sets)) {
+		return nil, ErrCustom
 	}
+	targets := collectCustomTargets(trusted)
+	exits, _ := trusted["outbounds"].([]any)
 	// The first cluster rule is owned by the compiler. It must precede all user rules.
 	editable := route
 	if hasClusterInbound(trusted) {
@@ -220,8 +264,6 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 	if !editable.valid(targets) {
 		return nil, ErrCustom
 	}
-	masked, _ := customObject(base)
-	maskDocument(masked)
 	// Only the preferred member of an existing selector is editable.
 	submitted, _ := input["outbounds"].([]any)
 	original, _ := masked["outbounds"].([]any)
@@ -249,6 +291,15 @@ func CustomCandidate(base, edited []byte) ([]byte, error) {
 	if !reflect.DeepEqual(masked, input) {
 		return nil, ErrCustom
 	}
+	// Restore unmasked compiler-owned non-inline rule_set entries (e.g. local paths).
+	rawExt := nonInlineSets(baseRoute.Sets)
+	extIdx := 0
+	for i := range route.Sets {
+		if route.Sets[i].Type != "inline" {
+			route.Sets[i] = rawExt[extIdx]
+			extIdx++
+		}
+	}
 	trusted["log"] = log
 	trusted["route"] = route
 	b, e := json.MarshalIndent(trusted, "", "  ")
@@ -270,7 +321,86 @@ func ManagedDefault(p Paths, st State, raw []byte, cluster ...ClusterCompile) bo
 		return false
 	}
 	expected, e := customObject(compiled)
-	return e == nil && reflect.DeepEqual(actual, expected)
+	if e == nil && reflect.DeepEqual(actual, expected) {
+		return true
+	}
+	if !ManagedACME(st.Settings) || p.Root == "" {
+		return false
+	}
+	var acmeCC ClusterCompile
+	if len(cluster) > 0 {
+		acmeCC = cluster[0]
+	}
+	acmeCC.ForceACME = true
+	acmeCompiled, e := CompileRoutedServer(p, st.Settings, st.Live, st.LiveSources, st.LiveRouting, acmeCC)
+	if e != nil {
+		return false
+	}
+	acmeExpected, e := customObject(acmeCompiled)
+	if e != nil {
+		return false
+	}
+	return sameExceptManagedTLS(p, actual, acmeExpected)
+}
+
+func sameExceptManagedTLS(p Paths, actual, acmeExpected map[string]any) bool {
+	if _, has := acmeExpected["certificate_providers"]; !has {
+		return false
+	}
+	if _, has := actual["certificate_providers"]; has {
+		return false
+	}
+	delete(acmeExpected, "certificate_providers")
+	if !normalizeManagedTLSPaths(p, actual) {
+		return false
+	}
+	return reflect.DeepEqual(actual, acmeExpected)
+}
+
+func isManagedCertFile(p Paths, rawPath string) bool {
+	clean := filepath.Clean(strings.TrimSpace(rawPath))
+	if clean == "" {
+		return false
+	}
+	for _, base := range []string{p.ACMEDir, filepath.Join(p.Root, "renewed")} {
+		if base == "" {
+			continue
+		}
+		if rel, err := filepath.Rel(filepath.Clean(base), clean); err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeManagedTLSPaths(p Paths, doc map[string]any) bool {
+	for _, section := range []string{"inbounds", "endpoints", "services"} {
+		entries, ok := doc[section].([]any)
+		if !ok {
+			continue
+		}
+		for _, item := range entries {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			tlsObj, ok := m["tls"].(map[string]any)
+			if !ok {
+				continue
+			}
+			crt, hasCrt := tlsObj["certificate_path"].(string)
+			key, hasKey := tlsObj["key_path"].(string)
+			if hasCrt || hasKey {
+				if !hasCrt || !hasKey || !isManagedCertFile(p, crt) || !isManagedCertFile(p, key) {
+					return false
+				}
+				delete(tlsObj, "certificate_path")
+				delete(tlsObj, "key_path")
+				tlsObj["certificate_provider"] = ACMETag
+			}
+		}
+	}
+	return true
 }
 func (s State) CustomActive() bool { return len(s.DefaultConfig) > 0 }
 
@@ -299,7 +429,7 @@ func ReadCustomSettings(base, live []byte) (*CustomSettings, error) {
 	if _, err = CustomCandidate(base, redacted); err != nil {
 		return nil, err
 	}
-	doc, e := customObject(live)
+	doc, e := customObject(redacted)
 	if e != nil {
 		return nil, ErrCustom
 	}
@@ -334,27 +464,52 @@ func (c CustomSettings) Apply(next []byte) ([]byte, error) {
 		return nil, err
 	}
 	maskDocument(fresh)
+	var freshRoute customRoute
+	if !decodeSection(fresh["route"], &freshRoute) {
+		return nil, ErrCustom
+	}
 	fresh["log"] = c.Log
 	preferred := c.Preferred
 	targets := map[string]bool{}
-	for _, x := range fresh["outbounds"].([]any) {
-		o := x.(map[string]any)
-		name, _ := o["tag"].(string)
+	for _, name := range collectCustomTargets(fresh) {
 		targets[name] = true
-		if o["type"] == "selector" && slices.Contains(o["outbounds"].([]any), any(preferred[name])) {
-			o["default"] = preferred[name]
+	}
+	if exits, ok := fresh["outbounds"].([]any); ok {
+		for _, x := range exits {
+			o := x.(map[string]any)
+			name, _ := o["tag"].(string)
+			if o["type"] == "selector" && slices.Contains(o["outbounds"].([]any), any(preferred[name])) {
+				o["default"] = preferred[name]
+			}
 		}
 	}
-	route := c.Route
+	route := customRoute{
+		Resolver:          freshRoute.Resolver,
+		DefaultHTTPClient: freshRoute.DefaultHTTPClient,
+		Final:             c.Route.Final,
+	}
 	if !targets[route.Final] {
 		route.Final = "direct"
+	}
+	setTags := map[string]bool{}
+	for _, s := range freshRoute.Sets {
+		if s.Type != "inline" {
+			route.Sets = append(route.Sets, s)
+			setTags[s.Tag] = true
+		}
+	}
+	for _, s := range c.Route.Sets {
+		if s.Type == "inline" && !setTags[s.Tag] {
+			route.Sets = append(route.Sets, s)
+			setTags[s.Tag] = true
+		}
 	}
 	var rules []customRule
 	if hasClusterInbound(fresh) {
 		rules = append(rules, clusterDirectRule())
 	}
-	for _, rule := range route.Rules {
-		if len(rule.Inbound) == 0 && targets[rule.Outbound] {
+	for _, rule := range c.Route.Rules {
+		if len(rule.Inbound) == 0 && targets[rule.Outbound] && (rule.Set == "" || setTags[rule.Set]) {
 			rules = append(rules, rule)
 		}
 	}

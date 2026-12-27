@@ -437,7 +437,7 @@ func TestCertDiscoveryAndReloader(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(certDir, "203.0.113.10.crt"), certPEM, 0o600)
 	_ = os.WriteFile(filepath.Join(certDir, "203.0.113.10.key"), keyPEM, 0o600)
 
-	settings := Settings{CertMode: CertModeIP, Domain: "203.0.113.10", ServerIP: "203.0.113.10"}
+	settings := Settings{CertMode: CertModeIP, TLSEnv: TLSStaging, Domain: "203.0.113.10", ServerIP: "203.0.113.10"}
 	info := InspectCert(p, settings)
 	if !info.Present || !info.Valid || !info.IsIP || info.WarnDays != 2 {
 		t.Fatalf("unexpected cert info: %+v", info)

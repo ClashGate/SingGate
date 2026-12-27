@@ -26,7 +26,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 	}
 	settings := st.Settings
 	port := settings.ValidationPort()
-	if !st.CustomActive() && config.InspectCert(p, settings).RenewalDue {
+	if c := config.InspectCert(p, settings); !st.CustomActive() && c.RenewalDue && c.Present {
 		code := renewCertificate(p, ops, automatic, &sync.Mutex{})
 		if code == CodeRenewed {
 			return nil
@@ -75,7 +75,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 	if err != nil {
 		return err
 	}
-	raw, err := CompileLiveServer(p, st, settings)
+	raw, err := CompileLiveServerACME(p, st, settings)
 	if err != nil {
 		return err
 	}
@@ -108,6 +108,13 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 		if _, _, err := ops.WaitForCert(p, settings, 120*time.Second); err != nil {
 			return rollback(err)
 		}
+		if config.ManagedACME(settings) {
+			pinSt := st
+			pinSt.Settings.ACMETLSALPN = settings.ACMETLSALPN
+			if err := activateCertificate(p, ops, pinSt); err != nil {
+				return rollback(err)
+			}
+		}
 	}
 	if settings.ACMETLSALPN != st.Settings.ACMETLSALPN {
 		current, err := config.LoadState(p)
@@ -123,6 +130,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 		}
 	}
 	if !automatic {
+		_ = os.Remove(recordFile(p))
 		config.ClearCertFailure(p)
 	}
 	return nil

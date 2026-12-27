@@ -207,6 +207,11 @@ func (s *Server) handleCoreUpdate(w http.ResponseWriter, r *http.Request, _ stri
 		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeUpgradeRunning})
 		return
 	}
+	if s.isCertTaskRunning() {
+		s.coreTaskMu.Unlock()
+		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeCertTaskRunning})
+		return
+	}
 	s.coreTask = coreTaskState{running: true, startedAt: time.Now(), code: CodeCoreUpdateStarted}
 	s.coreTaskMu.Unlock()
 

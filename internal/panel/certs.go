@@ -11,7 +11,12 @@ import (
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 )
+
+func (s *Server) portAvailableOrCoreOwned(port int, protos []string) bool {
+	return s.ops.PortIsAvailable(port, protos) || s.ops.QueryCoreStatus(s.paths).ListeningPorts[port]
+}
 
 type certTaskState struct {
 	running   bool
@@ -126,7 +131,7 @@ func (s *Server) handleCertToken(w http.ResponseWriter, r *http.Request, _ strin
 		s.respondMutation(w, r, false, CodeCertCFTokenRequired, nil, "", sess.CSRF)
 		return
 	}
-	if !config.ValidateCFTokenFormat(tok) {
+	if !config.ValidateCFTokenFormat(tok) || (st.Settings.CertMode == config.CertModeDNS && strings.HasPrefix(tok, "v1.0-")) {
 		s.respondMutation(w, r, false, CodeCertCFTokenInvalid, nil, "", sess.CSRF)
 		return
 	}
@@ -197,7 +202,12 @@ func (s *Server) applyCFTokenOnly(tok string) (bool, string, string) {
 	if err := config.SaveState(s.paths, st); err != nil {
 		return false, CodeInternalError, err.Error()
 	}
+	_ = os.Remove(recordFile(s.paths))
 	config.ClearCertFailure(s.paths)
+	select {
+	case s.certWake <- struct{}{}:
+	default:
+	}
 	return true, CodeCertCFTokenUpdated, ""
 }
 
@@ -239,7 +249,7 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 			s.respondMutation(w, r, false, CodeCertModeUnchanged, nil, "", sess.CSRF)
 			return
 		}
-		if !config.ValidateCFTokenFormat(cfToken) {
+		if !config.ValidateCFTokenFormat(cfToken) || (mode == config.CertModeDNS && strings.HasPrefix(cfToken, "v1.0-")) {
 			s.respondMutation(w, r, false, CodeCertCFTokenInvalid, nil, "", sess.CSRF)
 			return
 		}
@@ -282,13 +292,17 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 			return
 		}
 		if cfToken == "" {
+			if mode == config.CertModeDNS && strings.HasPrefix(strings.TrimSpace(st.Settings.CFToken), "v1.0-") {
+				s.respondMutation(w, r, false, CodeCertCFTokenRequired, nil, "", sess.CSRF)
+				return
+			}
 			cfToken = st.Settings.CFToken
 		}
 		if cfToken == "" {
 			s.respondMutation(w, r, false, CodeCertCFTokenRequired, nil, "", sess.CSRF)
 			return
 		}
-		if !config.ValidateCFTokenFormat(cfToken) {
+		if !config.ValidateCFTokenFormat(cfToken) || (mode == config.CertModeDNS && strings.HasPrefix(cfToken, "v1.0-")) {
 			s.respondMutation(w, r, false, CodeCertCFTokenInvalid, nil, "", sess.CSRF)
 			return
 		}
@@ -319,7 +333,7 @@ func (s *Server) handleCertMode(w http.ResponseWriter, r *http.Request, _ string
 			return
 		}
 	}
-	if _, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable); !available {
+	if _, available := st.Settings.SelectValidationPort(mode, s.portAvailableOrCoreOwned); !available {
 		s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
 		return
 	}
@@ -388,15 +402,28 @@ func (s *Server) applyManualModeSwitch() (bool, string, string) {
 	if err := config.SaveState(s.paths, st); err != nil {
 		return false, CodeInternalError, err.Error()
 	}
+	_ = os.Remove(recordFile(s.paths))
 	config.ClearCertFailure(s.paths)
 	s.certReload.Invalidate()
 	return true, CodeCertManualLoaded, ""
 }
 
 func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
+	unlock, err := update.AcquireLock(s.paths)
+	if err != nil {
+		s.finishCertTask(false, CodeCertTaskRunning, nil, err.Error())
+		return
+	}
+	defer unlock()
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
+		return
+	}
+	if st.CustomActive() {
+		s.finishCertTask(false, CodeCustomLocked, nil, "")
 		return
 	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
@@ -410,7 +437,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 
 	candSettings := st.Settings
 	candSettings.CertMode = mode
-	validationPort, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable)
+	validationPort, available := st.Settings.SelectValidationPort(mode, s.portAvailableOrCoreOwned)
 	if !available {
 		s.finishCertTask(false, CodeCertPort80Busy, nil, "")
 		return
@@ -420,12 +447,13 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		candSettings.CFToken = cfToken
 	}
 
-	compiled, err := CompileLiveServer(s.paths, st, candSettings)
+	compiled, err := CompileLiveServerACME(s.paths, st, candSettings)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	tmpPath := s.paths.ConfigJSON + ".new"
+	tmpPath := s.paths.ConfigJSON + ".cert-new"
+	defer os.Remove(tmpPath)
 	if err := config.AtomicWrite(tmpPath, compiled, 0o640); err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
@@ -474,6 +502,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 	s.stateMu.Lock()
 	cur, err := config.LoadState(s.paths)
 	if err != nil {
+		rollback()
 		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
@@ -484,11 +513,52 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		cur.Settings.CFToken = cfToken
 	}
+	if config.ManagedACME(cur.Settings) {
+		finalCfg, cerr := CompileLiveServer(s.paths, cur, cur.Settings)
+		if cerr != nil {
+			rollback()
+			s.stateMu.Unlock()
+			s.finishCertTask(false, CodeInternalError, nil, cerr.Error())
+			return
+		}
+		if cerr = config.AtomicWrite(tmpPath, finalCfg, 0o640); cerr != nil {
+			rollback()
+			s.stateMu.Unlock()
+			s.finishCertTask(false, CodeInternalError, nil, cerr.Error())
+			return
+		}
+		if out, cerr := s.ops.ValidateConfig(s.paths, tmpPath); cerr != nil {
+			_ = os.Remove(tmpPath)
+			rollback()
+			s.stateMu.Unlock()
+			s.finishCertTask(false, CodeConfigCheckFailed, nil, maskSecrets(out, cur.Settings))
+			return
+		}
+		if cerr = os.Rename(tmpPath, s.paths.ConfigJSON); cerr != nil {
+			_ = os.Remove(tmpPath)
+			rollback()
+			s.stateMu.Unlock()
+			s.finishCertTask(false, CodeInternalError, nil, cerr.Error())
+			return
+		}
+		if out, cerr := s.ops.ReloadCore(s.paths, config.ExpectedCorePorts(cur, ClusterInboundPort(s.paths))); cerr != nil {
+			rollback()
+			s.stateMu.Unlock()
+			detail := maskSecrets(out, cur.Settings)
+			if detail == "" {
+				detail = cerr.Error()
+			}
+			s.finishCertTask(false, CodeCoreReloadFailed, nil, detail)
+			return
+		}
+	}
 	if err := config.SaveState(s.paths, cur); err != nil {
+		rollback()
 		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
+	_ = os.Remove(recordFile(s.paths))
 	config.ClearCertFailure(s.paths)
 	s.certReload.Invalidate()
 	s.stateMu.Unlock()
@@ -568,13 +638,12 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 			return
 		}
 	case config.CertModeManual:
-		if !config.IsIP(target) && !config.IsValidDomain(target, true) {
+		if !config.IsIP(target) && !config.IsValidDomain(target, false) {
 			s.respondMutation(w, r, false, CodeCertDomainInvalid, nil, "", sess.CSRF)
 			return
 		}
 	}
 
-	// This endpoint destroys existing nodes. A mode change alone must never reach it.
 	current := config.NormalizeHost(st.Settings.Domain)
 	if current == "" {
 		current = config.NormalizeHost(st.Settings.ServerIP)
@@ -587,13 +656,17 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 	cfToken := strings.TrimSpace(body.CFToken)
 	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		if cfToken == "" {
+			if mode == config.CertModeDNS && strings.HasPrefix(strings.TrimSpace(st.Settings.CFToken), "v1.0-") {
+				s.respondMutation(w, r, false, CodeCertCFTokenRequired, nil, "", sess.CSRF)
+				return
+			}
 			cfToken = st.Settings.CFToken
 		}
 		if cfToken == "" {
 			s.respondMutation(w, r, false, CodeCertCFTokenRequired, nil, "", sess.CSRF)
 			return
 		}
-		if !config.ValidateCFTokenFormat(cfToken) {
+		if !config.ValidateCFTokenFormat(cfToken) || (mode == config.CertModeDNS && strings.HasPrefix(cfToken, "v1.0-")) {
 			s.respondMutation(w, r, false, CodeCertCFTokenInvalid, nil, "", sess.CSRF)
 			return
 		}
@@ -614,7 +687,7 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 		}
 	}
 
-	if _, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable); !available {
+	if _, available := st.Settings.SelectValidationPort(mode, s.portAvailableOrCoreOwned); !available {
 		s.respondMutation(w, r, false, CodeCertPort80Busy, nil, "", sess.CSRF)
 		return
 	}
@@ -655,9 +728,21 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 }
 
 func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useCertsNew bool, pair *config.ManualPair) {
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
+	unlock, err := update.AcquireLock(s.paths)
+	if err != nil {
+		s.finishCertTask(false, CodeCertTaskRunning, nil, err.Error())
+		return
+	}
+	defer unlock()
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
+		return
+	}
+	if st.CustomActive() {
+		s.finishCertTask(false, CodeCustomLocked, nil, "")
 		return
 	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
@@ -690,12 +775,12 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 			s.finishCertTask(false, CodeCertManualInvalid, nil, "failed to read certs.new files")
 			return
 		}
-		if err := config.AtomicWrite(s.paths.ManualCertPath(), newCrtBytes, 0o640); err != nil {
+		if err := config.AtomicWrite(s.paths.ManualKeyPath(), newKeyBytes, 0o640); err != nil {
 			rollback()
 			s.finishCertTask(false, CodeInternalError, nil, err.Error())
 			return
 		}
-		if err := config.AtomicWrite(s.paths.ManualKeyPath(), newKeyBytes, 0o640); err != nil {
+		if err := config.AtomicWrite(s.paths.ManualCertPath(), newCrtBytes, 0o640); err != nil {
 			rollback()
 			s.finishCertTask(false, CodeInternalError, nil, err.Error())
 			return
@@ -705,8 +790,9 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	// Step 1: Obtain / verify the new certificate FIRST before touching state.json or panel.json.
 	candSettings := st.Settings
 	candSettings.CertMode = mode
-	validationPort, available := st.Settings.SelectValidationPort(mode, s.ops.PortIsAvailable)
+	validationPort, available := st.Settings.SelectValidationPort(mode, s.portAvailableOrCoreOwned)
 	if !available {
+		rollback()
 		s.finishCertTask(false, CodeCertPort80Busy, nil, "")
 		return
 	}
@@ -719,10 +805,11 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 		candSettings.CFToken = cfToken
 	}
 
-	tmpPath := s.paths.ConfigJSON + ".new"
+	tmpPath := s.paths.ConfigJSON + ".cert-new"
+	defer os.Remove(tmpPath)
 	// A parsed manual pair needs only the final validated reload.
 	if pair == nil {
-		probeCfg, err := CompileLiveServer(s.paths, st, candSettings)
+		probeCfg, err := CompileLiveServerACME(s.paths, st, candSettings)
 		if err != nil {
 			rollback()
 			s.finishCertTask(false, CodeInternalError, nil, err.Error())
@@ -785,18 +872,19 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	s.stateMu.Lock()
 	cur, err := config.LoadState(s.paths)
 	if err != nil {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
 	// A draft can appear while ACME is waiting. Do not change its base address.
 	if len(config.ComputePending(cur)) > 0 && (pair == nil || config.BaseDomain(cur.Settings) != target) {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeCertPendingDrafts, nil, "")
 		return
 	}
+	oldHost := config.BaseDomain(cur.Settings)
 	cur.Settings.CertMode = mode
 	cur.Settings.ManualSource = config.ManualSource{}
 	if pair != nil {
@@ -811,39 +899,45 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 		cur.Settings.CFToken = cfToken
 	}
 	cur.Settings.ListenAddr = config.ResolveListenAddr(cur.Settings)
+	if err := config.RefreshOpenVPNCertsForHost(&cur, oldHost, config.BaseDomain(cur.Settings)); err != nil {
+		rollback()
+		s.stateMu.Unlock()
+		s.finishCertTask(false, CodeInternalError, nil, err.Error())
+		return
+	}
 
 	finalCfg, err := CompileLiveServer(s.paths, cur, cur.Settings)
 	if err != nil {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
 	if err := config.AtomicWrite(tmpPath, finalCfg, 0o640); err != nil {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
 	if out, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeConfigCheckFailed, nil, maskSecrets(out, cur.Settings))
 		return
 	}
 	if err := os.Rename(tmpPath, s.paths.ConfigJSON); err != nil {
 		_ = os.Remove(tmpPath)
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
 
 	s.ops.OpenFirewall(config.CollectFirewallSpecs(cur.Settings, cur.Live))
 	if out, err := s.ops.ReloadCore(s.paths, config.ExpectedCorePorts(cur, clusterPort)); err != nil {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		detail := maskSecrets(out, cur.Settings)
 		if detail == "" {
 			detail = err.Error()
@@ -853,8 +947,8 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	}
 
 	if err := config.SaveState(s.paths, cur); err != nil {
-		s.stateMu.Unlock()
 		rollback()
+		s.stateMu.Unlock()
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
@@ -862,6 +956,7 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	if useCertsNew {
 		_ = os.RemoveAll(s.paths.CertsNewDir)
 	}
+	_ = os.Remove(recordFile(s.paths))
 	config.ClearCertFailure(s.paths)
 	s.certReload.Invalidate()
 	newPanelURL := config.PanelBaseURL(cur.Settings)

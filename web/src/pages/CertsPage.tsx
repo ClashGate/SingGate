@@ -113,9 +113,12 @@ export function CertsPage({
     setNewDomain('')
     setManualPreview(undefined)
     setPreferredMode(settings.cert_mode)
+    setExternal(settings.cert_mode !== 'manual' || !!settings.manual_source?.cert)
+    setSourceCert(settings.manual_source?.cert || '')
+    setSourceKey(settings.manual_source?.key || '')
     setCfToken('')
     setCfTokenDirty(false)
-  }, [settings.cert_mode, settings.domain, settings.has_cf_token])
+  }, [settings.cert_mode, settings.domain, settings.has_cf_token, settings.manual_source?.cert, settings.manual_source?.key])
 
   const startPolling = (action: string, elapsed = 0) => {
     setCheckNeeded(false)
@@ -370,7 +373,9 @@ export function CertsPage({
           )
       if (manual && !res.ok) {
         if (res.code === 'manual_changed') resetPreview()
-        setManualError(tCode(res.code))
+        setManualError(tCode(res.code || 'cert_manual_invalid', res.params))
+        setBusy(false)
+        return
       }
       if (res.ok && res.running) {
         startPolling(changingHost ? 'domain' : 'mode')
@@ -415,6 +420,7 @@ export function CertsPage({
 
   const panelURL = (host: string) => {
     const name = host.replace(/^\*\./, '').replace(/^\[|\]$/g, '')
+    if (!name) return ''
     return 'https://' + (name.includes(':') ? '[' + name + ']' : name) + ':' + settings.panel_port
   }
 
@@ -478,7 +484,7 @@ export function CertsPage({
         title: t('确认切换信息'),
         message: t(
           '模式保持 {mode}，地址保留 {host}。确认后将先校验新填写的 Cloudflare 凭证并保存用于后续自动续期，不重新签发证书，现有节点与订阅不变。',
-          { mode: modeName(selectedMode), host: currentTarget }
+          { mode: modeName(selectedMode), host: panelURL(currentTarget) }
         ),
         confirmText: t('确认并校验更新'),
         tone: 'default',
@@ -495,7 +501,7 @@ export function CertsPage({
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
-              host: currentTarget,
+              host: panelURL(currentTarget),
               cred: cfSummary,
             }
           )
@@ -504,7 +510,7 @@ export function CertsPage({
             {
               oldMode: modeName(settings.cert_mode),
               newMode: modeName(selectedMode),
-              host: currentTarget,
+              host: panelURL(currentTarget),
             }
           )
 
@@ -553,14 +559,7 @@ export function CertsPage({
         )}
 
         {!isMissing && settings.cert_mode === 'manual' && !settings.manual_source?.cert && (
-          <div
-            className="rounded-xl border px-4 py-3 text-xs leading-relaxed"
-            style={{
-              background: 'var(--sg-live-bg)',
-              borderColor: 'var(--sg-live-border)',
-              color: 'var(--sg-text)',
-            }}
-          >
+          <div className={`sg-callout ${isExpiring ? 'is-warn' : ''}`}>
             {t('手动上传的证书不会自动续期，请在到期前上传新文件。')}
           </div>
         )}
@@ -590,7 +589,7 @@ export function CertsPage({
             <SgButton disabled={checkNeeded || busy || taskRunning} icon={<RefreshCw size={14} />}
               onClick={() => onOpenConfirm({
                 open: true, title: t('手动续期'), confirmText: t('申请续期'), tone: 'warn',
-                message: t('为 {host} 申请新证书，验证成功后自动替换当前证书。', { host: currentTarget }),
+                message: t('为 {host} 申请新证书，验证成功后自动替换当前证书。', { host: panelURL(currentTarget) }),
                 onConfirm: () => void requestRenewal(),
               })}>
               {taskRunning && taskAction.endsWith('renew') ? t('正在续期…') : t('手动续期')}
@@ -692,7 +691,7 @@ export function CertsPage({
             </h3>
             <p className="text-[13px] leading-relaxed mt-1 wrap-anywhere" style={{ color: 'var(--sg-text-secondary)' }}>
               {changingHost
-                ? t('原地址：{host}（更换地址后会重建默认节点并更换订阅）', { host: currentTarget })
+                ? t('原地址：{host}（更换地址将保留现有节点、密码与订阅令牌）', { host: panelURL(currentTarget) })
                 : t('留空则保留当前地址；仅切换模式不影响现有节点与订阅。')}
             </p>
           </div>
@@ -755,21 +754,26 @@ export function CertsPage({
                 </label>
               </> : <>
                 <label className="block">{t('证书链文件')}
-                  <input type="file" key={fileSelection} className="block w-full mt-1.5 file:rounded-lg file:border file:px-3 file:py-2 file:me-2" accept=".pem,.crt,.cer" onChange={e => { resetPreview(); setChainFile(e.target.files?.[0]) }} />
+                  <input type="file" key={fileSelection} className="sg-file-input block w-full mt-1.5" accept=".pem,.crt,.cer" onChange={e => { resetPreview(); setChainFile(e.target.files?.[0]) }} />
                 </label>
                 <label className="block">{t('私钥文件')}
-                  <input type="file" key={fileSelection} className="block w-full mt-1.5 file:rounded-lg file:border file:px-3 file:py-2 file:me-2" accept=".pem,.key" onChange={e => { resetPreview(); setKeyFile(e.target.files?.[0]) }} />
+                  <input type="file" key={fileSelection} className="sg-file-input block w-full mt-1.5" accept=".pem,.key" onChange={e => { resetPreview(); setKeyFile(e.target.files?.[0]) }} />
                 </label>
               </>}
               {manualPreview && <div className="space-y-2">
                 <div className="font-semibold">{t('面板访问地址')}</div>
                 {!!manualPreview.hosts?.length && <div className="flex flex-wrap gap-2">
-                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}><span dir="ltr" className="break-all whitespace-normal">{panelURL(host)}</span></SgButton>)}
+                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" className="h-auto min-h-8 py-1.5 whitespace-normal text-left" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}><span dir="ltr" className="break-all whitespace-normal">{panelURL(host)}</span></SgButton>)}
                 </div>}
                 {!!manualPreview.wildcards?.length && <>
                   <p>{t('泛域名证书需要具体的访问地址。')} {manualPreview.wildcards.join(', ')}</p>
-                  <SgInput dir="ltr" value={newDomain} placeholder="panel.example.com" className="w-full" onChange={e => setNewDomain(e.target.value)} />
-                  {resolvedHost && !manualPreview.hosts?.includes(resolvedHost) && (
+                  <SgInput dir="ltr" value={newDomain} placeholder="panel.example.com" className="w-full" onChange={e => setNewDomain(e.target.value)} aria-invalid={rawDomain.includes('*') || inputInvalid} />
+                  {rawDomain.includes('*') && (
+                    <p role="alert" className="text-xs" style={{ color: 'var(--sg-danger)' }}>
+                      {t('请输入具体的子域名，不能包含 *。')}
+                    </p>
+                  )}
+                  {resolvedHost && !parsedInput.includes('*') && !manualPreview.hosts?.includes(resolvedHost) && (
                     <p className="break-all font-semibold" dir="ltr">{panelURL(resolvedHost)}</p>
                   )}
                 </>}
@@ -841,7 +845,7 @@ export function CertsPage({
                   }
                 />
               </div>
-              {(settings.cert_mode === 'dns' || settings.cert_mode === 'cf-origin') && selectedMode === settings.cert_mode && !changingHost && (
+              {isTokenOnlyUpdate && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
                   {t('仅修改 Cloudflare 凭证不会重新签发证书，仅更新后续自动续期所用凭证。')}
                 </p>
@@ -860,7 +864,7 @@ export function CertsPage({
           {clusterNotice && !pendingBlocksChange && (
             <p className="text-xs leading-relaxed">{clusterNotice}</p>
           )}
-          {taskRunning && !taskAction.endsWith('renew') && (
+          {taskRunning && !taskAction.endsWith('renew') && !showProgress && (
             <p className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
               {manual ? t('正在校验证书并应用配置…') : taskAction === 'domain'
                 ? t('正在为新目标签发证书（若失败将自动回滚）… 已耗时 {s} 秒', { s: taskElapsed })
@@ -885,7 +889,12 @@ export function CertsPage({
       </div>
 
       <Modal open={!!renewResult} title={t('手动续期失败')} closeLabel={t('关闭')} onClose={() => setRenewResult('')} maxWidth="max-w-md">
-        <div className="sg-callout is-danger">{renewResult}</div>
+        <div className="space-y-4">
+          <div className="sg-callout is-danger">{renewResult}</div>
+          <div className="flex justify-end">
+            <SgButton tone="secondary" size="sm" onClick={() => setRenewResult('')}>{t('关闭')}</SgButton>
+          </div>
+        </div>
       </Modal>
       <TaskDialog title={t('HTTPS 证书管理')} closeLabel={t('关闭')}
         elapsed={taskRunning ? taskElapsed : 0}
@@ -950,7 +959,7 @@ export function CertsPage({
 
           {guideMode === 'ip' && (
             <ol className="sg-cert-steps">
-              <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: ipGuideTarget })}</li>
+              <li>{t('直接用本机公网 IP（{domain}）申请 Let\'s Encrypt 短期证书，无需域名或 Cloudflare。', { domain: ipGuideTarget })}</li>
               <li>{t('证书申请和续期需要放行选用的 TCP 端口（80 或 443）。')}</li>
             </ol>
           )}

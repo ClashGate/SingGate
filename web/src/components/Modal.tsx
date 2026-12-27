@@ -24,6 +24,9 @@ interface ModalProps {
   children: ReactNode
 }
 
+let openModalCount = 0
+let savedBodyOverflow = ''
+
 export function Modal({ progress, locked = !!progress, open, title, subtitle, closeLabel, maxWidth = 'max-w-md', onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -35,8 +38,11 @@ export function Modal({ progress, locked = !!progress, open, title, subtitle, cl
   useEffect(() => {
     if (!open || liquid) return
     const previous = document.activeElement as HTMLElement | null
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (openModalCount === 0) {
+      savedBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
+    openModalCount++
     const focusable = () => Array.from(
       panelRef.current?.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
@@ -78,7 +84,10 @@ export function Modal({ progress, locked = !!progress, open, title, subtitle, cl
     return () => {
       window.removeEventListener('keydown', onKey)
       cancelAnimationFrame(frame)
-      document.body.style.overflow = overflow
+      openModalCount = Math.max(0, openModalCount - 1)
+      if (openModalCount === 0) {
+        document.body.style.overflow = savedBodyOverflow
+      }
       previous?.focus?.()
     }
   }, [open, liquid])
@@ -100,7 +109,7 @@ export function Modal({ progress, locked = !!progress, open, title, subtitle, cl
               ? 'w-[min(24rem,calc(100%-2rem))]'
               : 'w-[min(28rem,calc(100%-2rem))]'
     return (
-      <GlassDialog open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>
+      <GlassDialog open={open} dismissible={!locked} onOpenChange={(next) => { if (!next) closeRef.current() }}>
         <GlassDialogContent className={width} tint={0.60} blur={3} dim={0.22}
           optics={{ borderColor: '#fff', borderAlpha: .74, borderWidth: 1, light: .6, refraction: 1.1, dispersion: .07 }}>
           <div className="sg-glass-dialog-heading flex items-start justify-between gap-3 px-1">

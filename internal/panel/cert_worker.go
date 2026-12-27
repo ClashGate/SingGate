@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/user"
@@ -17,7 +18,6 @@ import (
 
 // Run only the native ACME provider, under the core account. An empty
 // certificate store forces a fresh order. Reuse the existing ACME account.
-// The service deadline precedes CertMagic's first one-minute retry.
 func issueRenewal(p config.Paths, s config.Settings, old config.CertInfo) ([]byte, []byte, string) {
 	fail := func(code string) ([]byte, []byte, string) { return nil, nil, code }
 	account, err := user.Lookup(config.CoreUser)
@@ -37,7 +37,16 @@ func issueRenewal(p config.Paths, s config.Settings, old config.CertInfo) ([]byt
 	work := p
 	work.Root = dir
 	work.ACMEDir = filepath.Join(dir, "data")
-	if os.Mkdir(work.ACMEDir, 0700) != nil || os.Symlink(filepath.Join(p.ACMEDir, "acme"), filepath.Join(work.ACMEDir, "acme")) != nil || os.Chown(work.ACMEDir, uid, gid) != nil || os.Chown(dir, 0, gid) != nil || os.Chmod(dir, 0750) != nil {
+	if os.Mkdir(work.ACMEDir, 0700) != nil || os.Chown(work.ACMEDir, uid, gid) != nil || os.Chown(dir, 0, gid) != nil || os.Chmod(dir, 0750) != nil {
+		return fail(CodeRenewApply)
+	}
+	acmeAccounts := filepath.Join(p.ACMEDir, "acme")
+	if info, statErr := os.Stat(acmeAccounts); statErr != nil || !info.IsDir() {
+		if os.MkdirAll(acmeAccounts, 0700) != nil || os.Chown(acmeAccounts, uid, gid) != nil {
+			return fail(CodeRenewApply)
+		}
+	}
+	if os.Symlink(acmeAccounts, filepath.Join(work.ACMEDir, "acme")) != nil {
 		return fail(CodeRenewApply)
 	}
 	cfg := filepath.Join(dir, "worker.json")
@@ -45,12 +54,22 @@ func issueRenewal(p config.Paths, s config.Settings, old config.CertInfo) ([]byt
 	if err != nil || config.AtomicWrite(cfg, raw, 0640) != nil {
 		return fail(CodeRenewApply)
 	}
+	runtimeMax := 55 * time.Second
+	ctxTimeout := 65 * time.Second
+	timeoutStop := "5s"
+	if s.CertMode == config.CertModeDNS {
+		runtimeMax = 150 * time.Second
+		ctxTimeout = 165 * time.Second
+		timeoutStop = "15s"
+	}
 	unit := "singgate-" + filepath.Base(dir)
-	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), ctxTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--wait", "--pipe", "--collect", "--unit="+unit,
 		"-p", "User="+config.CoreUser, "-p", "Group="+config.CoreGroup, "-p", "NoNewPrivileges=yes",
-		"-p", "AmbientCapabilities=CAP_NET_BIND_SERVICE", "-p", "RuntimeMaxSec=55s", "-p", "TimeoutStopSec=3s",
+		"-p", "AmbientCapabilities=CAP_NET_BIND_SERVICE",
+		"-p", fmt.Sprintf("RuntimeMaxSec=%ds", int(runtimeMax.Seconds())),
+		"-p", "TimeoutStopSec="+timeoutStop,
 		p.CoreBin, "run", "-c", cfg)
 	var output bytes.Buffer
 	cmd.Stdout = &output
@@ -102,7 +121,7 @@ func issueRenewal(p config.Paths, s config.Settings, old config.CertInfo) ([]byt
 			case CodeCertDNSMismatch:
 				return fail(CodeRenewDNS)
 			}
-			if strings.Contains(strings.ToLower(msg), "timeout") || time.Since(start) >= 54*time.Second {
+			if strings.Contains(strings.ToLower(msg), "timeout") || time.Since(start) >= runtimeMax-time.Second {
 				return fail(CodeRenewTimeout)
 			}
 			if s.CertMode == config.CertModeDNS {

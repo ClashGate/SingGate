@@ -38,15 +38,11 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
           {t('取消')}
         </SgButton>
         <SgButton
-          data-autofocus={dialog.tone !== 'danger' || undefined}
+          data-autofocus={dialog.tone === 'default' || undefined}
           tone={dialog.tone === 'danger' ? 'danger' : 'primary'}
           size="sm"
           onClick={handleConfirm}
-          style={
-            dialog.tone === 'warn'
-              ? { background: 'var(--sg-warn-btn)', color: '#ffffff' }
-              : undefined
-          }
+          className={dialog.tone === 'warn' ? 'sg-btn-warn' : undefined}
         >
           {dialog.confirmText || t('确认')}
         </SgButton>

@@ -237,7 +237,7 @@ func generateMasqueClientIdentity() (clientPubB64 string, certPEM, keyPEM []byte
 	return base64.StdEncoding.EncodeToString(spkiDER), certPEM, keyPEM, nil
 }
 
-func registerCloudflareMASQUE(ctx context.Context, client *http.Client) (MasqueState, error) {
+func registerCloudflareMASQUE(ctx context.Context, client *http.Client, preferIPv6 bool) (MasqueState, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
@@ -290,7 +290,16 @@ func registerCloudflareMASQUE(ctx context.Context, client *http.Client) (MasqueS
 	peer, _ := peers[0].(map[string]any)
 	epMap, _ := peer["endpoint"].(map[string]any)
 
-	serverRaw, _ := epMap["v4"].(string)
+	serverRaw := ""
+	if preferIPv6 {
+		serverRaw, _ = epMap["v6"].(string)
+	}
+	if strings.TrimSpace(serverRaw) == "" {
+		serverRaw, _ = epMap["v4"].(string)
+	}
+	if strings.TrimSpace(serverRaw) == "" {
+		serverRaw, _ = epMap["v6"].(string)
+	}
 	if strings.TrimSpace(serverRaw) == "" {
 		serverRaw, _ = epMap["host"].(string)
 	}
@@ -376,10 +385,15 @@ func (s *Server) handleMasqueRegister(w http.ResponseWriter, r *http.Request, _ 
 	_ = s.saveMasqueState(pending)
 	s.masqueMu.Unlock()
 
+	preferIPv6 := false
+	if st, err := config.LoadState(s.paths); err == nil {
+		preferIPv6 = strings.Contains(st.Settings.ServerIP, ":")
+	}
+
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		ready, err := registerCloudflareMASQUE(ctx, nil)
+		ready, err := registerCloudflareMASQUE(ctx, nil, preferIPv6)
 		s.masqueMu.Lock()
 		defer s.masqueMu.Unlock()
 		defer func() { s.masqueRunning = false }()

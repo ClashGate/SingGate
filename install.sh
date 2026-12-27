@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.48 one-click installer
+# SingGate v0.49 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.48"
+SG_VERSION="0.49"
 # Release packaging pins this to the archive tag. Source installs follow stable.
 SG_PACKAGED_TAG=""
 SG_RELEASE_TAG="${SG_RELEASE_TAG:-$SG_PACKAGED_TAG}"
@@ -436,7 +436,9 @@ install_binaries() {
   id sing-box >/dev/null 2>&1 || useradd --system --no-create-home --shell "$nologin" sing-box
   install -d -m 755 "$ROOT_DIR" "$ROOT_DIR/bin"
   install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/acme"
+  install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/tailscale"
   install -d -m 750 -o root -g sing-box "$ROOT_DIR/certs"
+  install -d -m 750 -o root -g sing-box "$ROOT_DIR/renewed"
   install -d -m 700 -o root -g root "$ROOT_DIR/client"
 
   # 1. Install sing-box (latest preview / stable >= 1.14.0)
@@ -647,9 +649,9 @@ main() {
   interactive_setup
   ((deps_ready)) || install_deps
   detect_ip
+  check_existing
   if [[ $CERT_MODE == ip || $CERT_MODE == port ]]; then select_acme_port; fi
   preflight_checks
-  check_existing
   install_binaries
   prepare_manual_cert
 

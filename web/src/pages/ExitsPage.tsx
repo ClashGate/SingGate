@@ -62,7 +62,6 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
         return
       }
       ingest(result.state)
-      onNotify?.(t('正在向 Cloudflare 注册 MASQUE，完成后可点击「加入服务端出站」'), true)
     } catch {
       onNotify?.(t('请求失败，请刷新页面后重试'), false)
     } finally {
@@ -256,7 +255,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
           : busyKey === 'masque-register' ? t('正在提交 MASQUE 注册请求…')
           : busyKey ? t('正在更新出站草稿…') : ''
       } />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-bold tracking-tight">{t('出站节点')}</h2>

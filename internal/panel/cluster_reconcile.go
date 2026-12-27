@@ -50,9 +50,14 @@ func (s *Server) reconcileMeshLocked(st config.State, store peerStore) error {
 	if err != nil {
 		return err
 	}
-	live, err := os.ReadFile(s.paths.ConfigJSON)
-	if err != nil {
-		return err
+	var live []byte
+	if st.CustomActive() {
+		live = st.DefaultConfig
+	} else {
+		live, err = os.ReadFile(s.paths.ConfigJSON)
+		if err != nil {
+			return err
+		}
 	}
 	got, err := meshEntries(live)
 	if err != nil {

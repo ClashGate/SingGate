@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,11 +51,43 @@ func RenewedDir(p Paths, s Settings) string {
 
 func renewalStart(start, end time.Time) time.Time { return end.Add(-end.Sub(start) / 3) }
 
+func expectedCertIssuerDir(settings Settings) string {
+	if settings.CertMode == CertModeCFOrigin {
+		return "cloudflare-origin-ca-origin-ecc"
+	}
+	prov := acmeProviderURL(settings)
+	switch prov {
+	case "letsencrypt":
+		return "acme-v02.api.letsencrypt.org-directory"
+	case ACMEStagingURL:
+		return "acme-staging-v02.api.letsencrypt.org-directory"
+	default:
+		u, err := url.Parse(prov)
+		s := prov
+		if err == nil && (u.Host != "" || u.Path != "") {
+			s = u.Host + u.Path
+		}
+		s = strings.ToLower(strings.TrimSpace(s))
+		s = strings.ReplaceAll(s, "*", "wildcard_")
+		s = strings.NewReplacer("/", "-", ":", "-", "\\", "-").Replace(s)
+		return strings.Trim(s, "-")
+	}
+}
+
 // DiscoverCertFiles locates the active certificate and key paths for the current settings.
 // In manual mode it uses certs/fullchain.pem & privkey.pem.
-// In ACME modes it globs acme/certificates/*/<safe-name>/ and falls back to scanning all
-// certmagic certificate pairs whose leaf SAN matches the configured domain or IP, picking the newest valid pair.
+// In ACME/Origin CA modes it scopes strictly to the active issuer directory and selects
+// the best matching pair covering BaseDomain(settings).
 func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
+	return discoverCertFiles(p, settings, false)
+}
+
+// DiscoverValidCertFiles returns only an unexpired certificate/key pair for config pinning.
+func DiscoverValidCertFiles(p Paths, settings Settings) (string, string, error) {
+	return discoverCertFiles(p, settings, true)
+}
+
+func discoverCertFiles(p Paths, settings Settings, requireValid bool) (string, string, error) {
 	if settings.CertMode == CertModeManual {
 		certPath := p.ManualCertPath()
 		keyPath := p.ManualKeyPath()
@@ -72,6 +105,8 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		target = strings.TrimSpace(settings.ServerIP)
 	}
 	baseTarget := BaseDomain(settings)
+	isWildcard := strings.HasPrefix(target, "*.")
+	issuerDir := expectedCertIssuerDir(settings)
 	safeNames := []string{CertMagicSafeName(target)}
 	if baseSafe := CertMagicSafeName(baseTarget); baseSafe != safeNames[0] {
 		safeNames = append(safeNames, baseSafe)
@@ -79,6 +114,7 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 
 	seen := map[string]bool{}
 	var candidates []certCandidate
+	now := time.Now()
 
 	tryAdd := func(crtPath string) {
 		if seen[crtPath] {
@@ -97,7 +133,13 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		if err != nil {
 			return
 		}
+		if requireValid && !now.Before(leaf.NotAfter) {
+			return
+		}
 		if !certMatchesTarget(leaf, target) {
+			return
+		}
+		if settings.CertMode == CertModeCFOrigin && isWildcard && leaf.VerifyHostname("sub."+baseTarget) != nil {
 			return
 		}
 		if _, err := tls.LoadX509KeyPair(crtPath, keyPath); err != nil {
@@ -111,36 +153,36 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		})
 	}
 
-	// 1. Direct certmagic layout globs: <acme>/certificates/*/<safe>/<safe>.crt
-	for _, sn := range safeNames {
-		if sn == "" {
-			continue
-		}
-		pattern := filepath.Join(p.ACMEDir, "certificates", "*", sn, sn+".crt")
+	if settings.CertMode == CertModeCFOrigin {
+		pattern := filepath.Join(p.ACMEDir, "certificates", issuerDir, "*", "*.crt")
 		matches, _ := filepath.Glob(pattern)
 		for _, m := range matches {
 			tryAdd(m)
 		}
-	}
-
-	if ManagedACME(settings) && p.Root != "" {
-		matches, _ := filepath.Glob(filepath.Join(RenewedDir(p, settings), "*.crt"))
-		for _, m := range matches {
-			tryAdd(m)
-		}
-	}
-	// 2. Fallback scan across all certmagic directories matching by verified SAN/IP.
-	if len(candidates) == 0 {
-		pattern := filepath.Join(p.ACMEDir, "certificates", "*", "*", "*.crt")
-		matches, _ := filepath.Glob(pattern)
-		for _, m := range matches {
-			leaf, err := parseLeafCert(m)
-			if err != nil {
+	} else {
+		// 1. Direct certmagic layout globs scoped to the active issuer directory.
+		for _, sn := range safeNames {
+			if sn == "" {
 				continue
 			}
-			if certMatchesTarget(leaf, target) {
+			pattern := filepath.Join(p.ACMEDir, "certificates", issuerDir, sn, sn+".crt")
+			matches, _ := filepath.Glob(pattern)
+			for _, m := range matches {
 				tryAdd(m)
 			}
+		}
+
+		if ManagedACME(settings) && p.Root != "" {
+			matches, _ := filepath.Glob(filepath.Join(RenewedDir(p, settings), "*.crt"))
+			for _, m := range matches {
+				tryAdd(m)
+			}
+		}
+		// 2. Fallback scan across all cert dirs under the active issuer only.
+		pattern := filepath.Join(p.ACMEDir, "certificates", issuerDir, "*", "*.crt")
+		matches, _ := filepath.Glob(pattern)
+		for _, m := range matches {
+			tryAdd(m)
 		}
 	}
 
@@ -148,8 +190,15 @@ func DiscoverCertFiles(p Paths, settings Settings) (string, string, error) {
 		return "", "", os.ErrNotExist
 	}
 
-	// Prefer the certificate with the latest NotAfter (and newest mtime as tiebreaker).
+	// Prefer wildcard+apex coverage for wildcard targets, then latest NotAfter, then newest mtime.
 	sort.Slice(candidates, func(i, j int) bool {
+		if isWildcard {
+			iBoth := candidates[i].leaf.VerifyHostname(baseTarget) == nil && candidates[i].leaf.VerifyHostname("sub."+baseTarget) == nil
+			jBoth := candidates[j].leaf.VerifyHostname(baseTarget) == nil && candidates[j].leaf.VerifyHostname("sub."+baseTarget) == nil
+			if iBoth != jBoth {
+				return iBoth
+			}
+		}
 		if !candidates[i].leaf.NotAfter.Equal(candidates[j].leaf.NotAfter) {
 			return candidates[i].leaf.NotAfter.After(candidates[j].leaf.NotAfter)
 		}
@@ -196,9 +245,6 @@ func certMatchesTarget(leaf *x509.Certificate, target string) bool {
 	}
 	if strings.HasPrefix(t, "*.") {
 		base := strings.TrimPrefix(t, "*.")
-		if leaf.VerifyHostname("sub."+base) == nil {
-			return true
-		}
 		return leaf.VerifyHostname(base) == nil
 	}
 	return leaf.VerifyHostname(t) == nil
@@ -210,7 +256,11 @@ func ValidateCertPair(certPath, keyPath, target string) (*x509.Certificate, erro
 	if err != nil {
 		return nil, fmt.Errorf("invalid certificate: %w", err)
 	}
-	if time.Now().After(leaf.NotAfter) {
+	now := time.Now()
+	if now.Before(leaf.NotBefore.Add(-5 * time.Minute)) {
+		return nil, fmt.Errorf("certificate not valid until %s", leaf.NotBefore.Format("2006-01-02 15:04"))
+	}
+	if now.After(leaf.NotAfter) {
 		return nil, fmt.Errorf("certificate expired at %s", leaf.NotAfter.Format("2006-01-02 15:04"))
 	}
 	if target != "" && !certMatchesTarget(leaf, target) {
@@ -326,11 +376,11 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 	if r.cached != nil && time.Since(r.checkedAt) < r.interval {
 		return r.cached, nil
 	}
-	r.checkedAt = time.Now()
 
 	certPath, keyPath, err := DiscoverCertFiles(r.paths, r.settings())
 	if err != nil {
 		if r.cached != nil {
+			r.checkedAt = time.Now().Add(-r.interval + time.Second)
 			return r.cached, nil
 		}
 		return nil, fmt.Errorf("no HTTPS certificate found: %w", err)
@@ -341,12 +391,14 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 	if err1 == nil && err2 == nil && r.cached != nil &&
 		certPath == r.certPath && keyPath == r.keyPath &&
 		cst.ModTime().Equal(r.certMtime) && kst.ModTime().Equal(r.keyMtime) {
+		r.checkedAt = time.Now()
 		return r.cached, nil
 	}
 
 	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
 		if r.cached != nil {
+			r.checkedAt = time.Now().Add(-r.interval + time.Second)
 			return r.cached, nil
 		}
 		return nil, err
@@ -360,14 +412,18 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 	if err2 == nil {
 		r.keyMtime = kst.ModTime()
 	}
+	r.checkedAt = time.Now()
 	return r.cached, nil
 }
 
-// Invalidate clears the cached certificate so the next TLS handshake immediately reloads from disk.
+// Invalidate forces the next TLS handshake to reload from disk while keeping the cached cert as fallback.
 func (r *CertReloader) Invalidate() {
 	r.mu.Lock()
-	r.cached = nil
 	r.checkedAt = time.Time{}
+	r.certPath = ""
+	r.keyPath = ""
+	r.certMtime = time.Time{}
+	r.keyMtime = time.Time{}
 	r.mu.Unlock()
 }
 
@@ -383,20 +439,24 @@ func NormalizeHost(raw string) string {
 	if s == "" {
 		return ""
 	}
-	if strings.HasPrefix(s, "https://") {
-		s = strings.TrimPrefix(s, "https://")
-	} else if strings.HasPrefix(s, "http://") {
-		s = strings.TrimPrefix(s, "http://")
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "https://") {
+		s = s[len("https://"):]
+	} else if strings.HasPrefix(lower, "http://") {
+		s = s[len("http://"):]
 	}
 	if idx := strings.IndexByte(s, '/'); idx >= 0 {
 		s = s[:idx]
 	}
 	s = strings.TrimSpace(s)
-	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
-		s = s[1 : len(s)-1]
-	}
-	// Strip :port for IPv4 or hostnames (not bare IPv6 which has multiple colons).
-	if strings.Count(s, ":") == 1 {
+	if strings.HasPrefix(s, "[") {
+		if h, _, err := net.SplitHostPort(s); err == nil {
+			s = h
+		} else if strings.HasSuffix(s, "]") {
+			s = s[1 : len(s)-1]
+		}
+	} else if strings.Count(s, ":") == 1 {
+		// Strip :port for IPv4 or hostnames (not bare IPv6 which has multiple colons).
 		if h, _, err := net.SplitHostPort(s); err == nil {
 			s = h
 		}
@@ -572,7 +632,8 @@ func CheckDNSPointsHere(domain string, settings Settings) ([]string, bool) {
 	return resolved, matched
 }
 
-// AutoDiscoverManualCert promotes any single PEM cert/key file in dir to fullchain.pem / privkey.pem.
+// AutoDiscoverManualCert promotes any single PEM cert/key file in dir to fullchain.pem / privkey.pem,
+// copying only CERTIFICATE blocks into fullchain.pem and the first PRIVATE KEY block into privkey.pem.
 func AutoDiscoverManualCert(dir string) {
 	crtPath := filepath.Join(dir, "fullchain.pem")
 	keyPath := filepath.Join(dir, "privkey.pem")
@@ -586,8 +647,23 @@ func AutoDiscoverManualCert(dir string) {
 				continue
 			}
 			fp := filepath.Join(dir, e.Name())
-			if raw, err := os.ReadFile(fp); err == nil && strings.Contains(string(raw), "BEGIN CERTIFICATE") {
-				_ = AtomicWrite(crtPath, raw, 0o640)
+			raw, err := os.ReadFile(fp)
+			if err != nil || !strings.Contains(string(raw), "BEGIN CERTIFICATE") {
+				continue
+			}
+			var clean []byte
+			for rest := raw; len(rest) > 0; {
+				b, tail := pem.Decode(rest)
+				if b == nil {
+					break
+				}
+				rest = tail
+				if b.Type == "CERTIFICATE" {
+					clean = append(clean, pem.EncodeToMemory(b)...)
+				}
+			}
+			if len(clean) > 0 {
+				_ = AtomicWrite(crtPath, clean, 0o640)
 				break
 			}
 		}
@@ -598,8 +674,24 @@ func AutoDiscoverManualCert(dir string) {
 				continue
 			}
 			fp := filepath.Join(dir, e.Name())
-			if raw, err := os.ReadFile(fp); err == nil && strings.Contains(string(raw), "PRIVATE KEY") {
-				_ = AtomicWrite(keyPath, raw, 0o640)
+			raw, err := os.ReadFile(fp)
+			if err != nil || !strings.Contains(string(raw), "PRIVATE KEY") {
+				continue
+			}
+			var keyBlock *pem.Block
+			for rest := raw; len(rest) > 0; {
+				b, tail := pem.Decode(rest)
+				if b == nil {
+					break
+				}
+				rest = tail
+				if strings.HasSuffix(b.Type, "PRIVATE KEY") {
+					keyBlock = b
+					break
+				}
+			}
+			if keyBlock != nil {
+				_ = AtomicWrite(keyPath, pem.EncodeToMemory(keyBlock), 0o640)
 				break
 			}
 		}
@@ -647,25 +739,50 @@ func ClearCertFailure(p Paths) {
 	_ = os.Remove(p.CertFailedJSON)
 }
 
+func coreServiceState() (active, subState string, restarts int) {
+	restarts = -1
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, "systemctl", "is-active", CoreService).CombinedOutput()
+	active = strings.TrimSpace(string(out))
+	showOut, err := exec.CommandContext(ctx, "systemctl", "show", CoreService, "-p", "SubState", "-p", "NRestarts", "--value").CombinedOutput()
+	if err == nil {
+		lines := strings.Split(strings.TrimSpace(string(showOut)), "\n")
+		if len(lines) >= 1 {
+			subState = strings.TrimSpace(lines[0])
+		}
+		if len(lines) >= 2 {
+			if n, convErr := strconv.Atoi(strings.TrimSpace(lines[1])); convErr == nil {
+				restarts = n
+			}
+		}
+	}
+	return active, subState, restarts
+}
+
 // WaitForACMECert blocks until sing-box has a valid certificate matching settings, or fails/times out.
 func WaitForACMECert(p Paths, settings Settings, timeout time.Duration) (CertInfo, string, error) {
 	deadline := time.Now().Add(timeout)
+	initRestarts := -1
+	if runtime.GOOS == "linux" {
+		_, _, initRestarts = coreServiceState()
+	}
 	for {
-		info := InspectCert(p, settings)
-		if info.Present && info.Valid {
-			return info, "", nil
-		}
+		act := "active"
 		if runtime.GOOS == "linux" {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			out, _ := exec.CommandContext(ctx, "systemctl", "is-active", CoreService).CombinedOutput()
-			cancel()
-			act := strings.TrimSpace(string(out))
-			if act == "failed" || act == "inactive" {
+			var subState string
+			var curRestarts int
+			act, subState, curRestarts = coreServiceState()
+			if act == "failed" || act == "inactive" || subState == "auto-restart" || (initRestarts >= 0 && curRestarts > initRestarts) {
 				jctx, jcancel := context.WithTimeout(context.Background(), 5*time.Second)
 				jlog, _ := exec.CommandContext(jctx, "journalctl", "-u", CoreService, "-n", "25", "--no-pager").CombinedOutput()
 				jcancel()
-				return info, strings.TrimSpace(string(jlog)), errors.New("sing-box exited before certificate was issued")
+				return InspectCert(p, settings), strings.TrimSpace(string(jlog)), errors.New("sing-box exited before certificate was issued")
 			}
+		}
+		info := InspectCert(p, settings)
+		if info.Present && info.Valid && act == "active" {
+			return info, "", nil
 		}
 		if time.Now().After(deadline) {
 			var jlog []byte

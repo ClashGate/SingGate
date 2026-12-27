@@ -2,11 +2,11 @@ import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../lib/clipboard'
 import { CircleHelp } from 'lucide-react'
-import { fetchState, postApi } from '../lib/api'
+import { ApiError, fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgSelect, SgTabs } from '../components/AdaptiveControls'
 import { TaskProgress, ClusterTarget } from '../components/TaskProgress'
-import { Modal } from '../components/Modal'
+import { Modal, TaskDialog } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
 import { useLiquidTheme } from '@/lib/theme-context'
@@ -71,8 +71,10 @@ export function ClusterPage({
   tCode,
   ingest,
   onNotify,
+  onUnauthorized,
 }: {
   onNotify: (message: string, ok: boolean) => void
+  onUnauthorized?: () => void
   state: ClientState
   csrf: string
   ingest: (next: ClientState) => void
@@ -116,13 +118,26 @@ export function ClusterPage({
     setTsSSH(!!tsCfg?.ssh_server)
     setTsDERPEnabled(!!tsCfg?.derp_enabled)
     setTsDERPPort(tsCfg?.derp_port ? String(tsCfg.derp_port) : '')
-    setTsDERPSTUN(tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 0) : '3478')
+    setTsDERPSTUN(tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 3478) : '3478')
     setShowTsKeyGuide(false)
     setTsOpen(true)
   }
 
   async function saveTailscale() {
     if (tsBusy) return
+    const parsePort = (raw: string, fallback: number): number | null => {
+      const s = raw.trim()
+      if (!s) return fallback
+      if (!/^\d+$/.test(s)) return null
+      const n = Number(s)
+      return n >= 0 && n <= 65535 ? n : null
+    }
+    const derpPort = parsePort(tsDERPPort, 0)
+    const stunPort = parsePort(tsDERPSTUN, 3478)
+    if (derpPort === null || stunPort === null) {
+      onNotify(tCode('invalid_port'), false)
+      return
+    }
     setTsBusy(true)
     try {
       const payload: Record<string, unknown> = {
@@ -136,8 +151,8 @@ export function ClusterPage({
           .filter(Boolean),
         ssh_server: tsSSH,
         derp_enabled: tsDERPEnabled,
-        derp_port: tsDERPPort.trim() ? Number(tsDERPPort.trim()) || 0 : 0,
-        derp_stun_port: tsDERPSTUN.trim() ? Number(tsDERPSTUN.trim()) || 0 : 0,
+        derp_port: derpPort,
+        derp_stun_port: stunPort,
       }
       if (tsAuthKey.trim() !== '') {
         payload.auth_key = tsAuthKey.trim()
@@ -145,12 +160,16 @@ export function ClusterPage({
       const res = await postApi('/api/tailscale', payload, csrf, 45000)
       if (res.state) ingest(res.state)
       if (!res.ok) {
-        onNotify(res.code ? tCode(res.code) : t('操作失败'), false)
+        onNotify(res.code ? tCode(res.code, res.params) : t('操作失败'), false)
         return
       }
       setTsOpen(false)
       onNotify(t('Tailscale 配置已生效'), true)
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized?.()
+        return
+      }
       onNotify(t('操作失败'), false)
     } finally {
       setTsBusy(false)
@@ -602,20 +621,22 @@ export function ClusterPage({
                 <SgInput className="w-full" type="password" autoComplete="off" value={sshCFToken} onChange={event => setSshCFToken(event.target.value)} />
               </label>
             )}
-            <SgButton
-              tone="primary"
-              size="sm"
-              disabled={!deployStatus || deployOffline || deploying || !sshHost.trim() || !/^\d{1,5}$/.test(sshPort) || Number(sshPort) < 1 || Number(sshPort) > 65535 ||
-                (sshCertMode !== 'ip' && !sshDomain.trim()) || (sshCertMode === 'dns' && !sshCFToken.trim()) || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
-              onClick={() => setDeployDialog('confirm')}
-              icon={deployStatus?.running ? <Spinner size={13} /> : undefined}
-            >
-              {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
-            </SgButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <SgButton
+                tone="primary"
+                size="sm"
+                disabled={!deployStatus || deployOffline || deploying || !sshHost.trim() || !/^\d{1,5}$/.test(sshPort) || Number(sshPort) < 1 || Number(sshPort) > 65535 ||
+                  (sshCertMode !== 'ip' && !sshDomain.trim()) || (sshCertMode === 'dns' && !sshCFToken.trim()) || (sshAuth === 'password' ? !sshPass : !sshKey.trim())}
+                onClick={() => setDeployDialog('confirm')}
+                icon={deployStatus?.running ? <Spinner size={13} /> : undefined}
+              >
+                {deployStatus?.running ? t('正在远程部署…') : t('开始 SSH 部署')}
+              </SgButton>
+              {deployStatus?.done && (
+                <SgButton size="sm" onClick={() => setDeployDialog('task')}>{t('查看部署结果')}</SgButton>
+              )}
+            </div>
             {deployOffline && <p role="status" className="sg-callout is-warn">{t('暂时无法获取部署状态，正在重试')}</p>}
-            {deployStatus?.done && (
-              <SgButton className="ms-2" onClick={() => setDeployDialog('task')}>{t('查看部署结果')}</SgButton>
-            )}
           </Panel>
 
           <Panel id="cluster-tailscale-card" className="sg-card order-last lg:order-none p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
@@ -1110,7 +1131,7 @@ export function ClusterPage({
         <ol className="list-decimal pl-5 space-y-2 text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
           <li>{t('登录 Tailscale 后台（login.tailscale.com），进入「Settings → Keys（密钥）」。')}</li>
           <li>{t('在 Auth keys 区域点击「Generate auth key」，按需勾选 Reusable（可复用）或设置有效期后生成。')}</li>
-          <li>{t('复制 tskey-auth-... 开头的密钥粘贴到上方；若使用自建 Headscale，请在下方填写控制服务器地址并粘贴对应的 Pre-Auth Key。')}</li>
+          <li>{t('复制 tskey-auth-... 开头的密钥粘贴到 Auth Key 输入框；若使用自建 Headscale，请填写控制服务器地址并粘贴对应的 Pre-Auth Key。')}</li>
           <li>{t('若启用了 Exit Node 或广播子网路由，设备首次上线后需在 Tailscale 后台对应机器的「Edit route settings」中批准放行。')}</li>
         </ol>
         <div className="flex justify-end pt-1">
@@ -1152,11 +1173,7 @@ export function ClusterPage({
         </div>
       )}
     </Modal>
-    {nameBusy && (
-      <Modal open locked title={t('本机名称')} closeLabel={t('关闭')} onClose={() => {}}>
-        <TaskProgress message={t('正在保存本机名称…')} />
-      </Modal>
-    )}
+    <TaskDialog title={t('本机名称')} closeLabel={t('关闭')} message={nameBusy ? t('正在保存本机名称…') : ''} />
     </>
   )
 }

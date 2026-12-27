@@ -91,6 +91,40 @@ func GenerateOpenVPNSelfSignedTLS(host string) (string, string, error) {
 	return certPEM, keyPEM, nil
 }
 
+// RefreshOpenVPNCertsForHost regenerates pinned OpenVPN self-signed certs when the server host changes,
+// keeping Live and Inbounds paired with identical cert/key material for matching node IDs.
+func RefreshOpenVPNCertsForHost(st *State, oldHost, newHost string) error {
+	oldHost = NormalizeHost(oldHost)
+	newHost = NormalizeHost(newHost)
+	if newHost == "" || strings.EqualFold(oldHost, newHost) {
+		return nil
+	}
+	byID := map[string][2]string{}
+	refreshSlice := func(items []Inbound) error {
+		for i := range items {
+			if items[i].Kind != ProtoOpenVPN {
+				continue
+			}
+			pair, ok := byID[items[i].ID]
+			if !ok {
+				crt, key, err := GenerateOpenVPNSelfSignedTLS(newHost)
+				if err != nil {
+					return err
+				}
+				pair = [2]string{crt, key}
+				byID[items[i].ID] = pair
+			}
+			items[i].TLSCertPEM = pair[0]
+			items[i].TLSKeyPEM = pair[1]
+		}
+		return nil
+	}
+	if err := refreshSlice(st.Live); err != nil {
+		return err
+	}
+	return refreshSlice(st.Inbounds)
+}
+
 // IsClientEndpointType reports whether a sing-box client config object belongs in top-level "endpoints" instead of "outbounds".
 func IsClientEndpointType(t string) bool {
 	switch t {

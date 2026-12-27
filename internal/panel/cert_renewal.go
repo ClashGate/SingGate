@@ -107,15 +107,9 @@ func (s *Server) checkCertificate() time.Duration {
 	}
 	// Migrate previously issued managed configurations once after upgrade.
 	if hasProvider(s.paths) {
-		s.modeMu.RLock()
-		s.stateMu.Lock()
-		if !s.isCertTaskRunning() {
-			if err := s.pinManagedCertificate(); err != nil {
-				log.Printf("certificate activation: %v", err)
-			}
+		if err := s.pinManagedCertificate(); err != nil {
+			log.Printf("certificate activation: %v", err)
 		}
-		s.stateMu.Unlock()
-		s.modeMu.RUnlock()
 	}
 	if !c.RenewalDue {
 		return min(6*time.Hour, max(time.Minute, time.Until(time.Unix(c.RenewAt, 0))))
@@ -148,11 +142,18 @@ func hasProvider(p config.Paths) bool {
 	return false
 }
 func (s *Server) pinManagedCertificate() error {
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	unlock, err := update.AcquireLock(s.paths)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.isCertTaskRunning() {
+		return nil
+	}
 	st, err := config.LoadState(s.paths)
 	if err != nil || st.CustomActive() || !config.ManagedACME(st.Settings) || !hasProvider(s.paths) {
 		return err
@@ -220,7 +221,7 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 		mu.Lock()
 		cur, e := config.LoadState(p)
 		if e == nil && !cur.CustomActive() {
-			e = activateCertificate(p, ops, cur)
+			e = activateCertificateWith(p, ops, cur, true)
 		}
 		mu.Unlock()
 		if e != nil || hasProvider(p) {
@@ -254,12 +255,22 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 	if err != nil || cur.CustomActive() || config.RenewedDir(p, cur.Settings) != r.Identity || config.InspectCert(p, cur.Settings).NotAfter != c.NotAfter {
 		return fail(CodeRenewApply)
 	}
+	if err := config.EnsureCoreDir(filepath.Dir(r.Identity), 0o750); err != nil {
+		return fail(CodeRenewApply)
+	}
+	if err := config.EnsureCoreDir(r.Identity, 0o750); err != nil {
+		return fail(CodeRenewApply)
+	}
 	// Publish the certificate last so readers never discover a partial pair.
 	base := filepath.Join(r.Identity, fmt.Sprint(time.Now().UnixNano()))
 	if config.AtomicWrite(base+".key", key, 0640) != nil || config.AtomicWrite(base+".crt", crt, 0640) != nil || !newCertificate(config.InspectCert(p, settings), c, settings) || activateCertificate(p, ops, cur) != nil {
 		os.Remove(base + ".crt")
 		os.Remove(base + ".key")
 		return fail(CodeRenewApply)
+	}
+	if cur.Settings.ACMETLSALPN != settings.ACMETLSALPN {
+		cur.Settings.ACMETLSALPN = settings.ACMETLSALPN
+		_ = config.SaveState(p, cur)
 	}
 	if filepath.Dir(c.CertPath) == r.Identity {
 		os.Remove(c.CertPath)
@@ -276,11 +287,14 @@ func newCertificate(c, old config.CertInfo, s config.Settings) bool {
 	return err == nil
 }
 func activateCertificate(p config.Paths, ops CoreOps, st config.State) error {
+	return activateCertificateWith(p, ops, st, false)
+}
+func activateCertificateWith(p config.Paths, ops CoreOps, st config.State, pinAny bool) error {
 	old, err := os.ReadFile(p.ConfigJSON)
 	if err != nil {
 		return err
 	}
-	raw, err := CompileLiveServer(p, st, st.Settings)
+	raw, err := compileLiveServer(p, st, st.Settings, false, pinAny)
 	if err != nil {
 		return err
 	}

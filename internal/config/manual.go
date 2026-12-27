@@ -61,7 +61,11 @@ func ReadManual(p Paths, src ManualSource, staged bool) (*ManualPair, error) {
 			if err != nil {
 				return nil, errors.New("manual_read")
 			}
-			for _, dir := range []string{p.Root, "/proc", "/sys", "/dev"} {
+			rootDir := p.Root
+			if resolvedRoot, err := filepath.EvalSymlinks(p.Root); err == nil {
+				rootDir = resolvedRoot
+			}
+			for _, dir := range []string{rootDir, "/proc", "/sys", "/dev"} {
 				if rel, e := filepath.Rel(dir, resolved); e == nil && filepath.IsLocal(rel) {
 					return nil, errors.New("manual_path")
 				}
@@ -103,8 +107,19 @@ func ParseManual(chain, secret []byte) (*ManualPair, error) {
 			clean = append(clean, pem.EncodeToMemory(b)...)
 		}
 	}
-	block, _ := pem.Decode(secret)
-	if block == nil || !strings.HasSuffix(block.Type, "PRIVATE KEY") {
+	var block *pem.Block
+	for rest := secret; len(rest) > 0; {
+		b, tail := pem.Decode(rest)
+		if b == nil {
+			break
+		}
+		rest = tail
+		if strings.HasSuffix(b.Type, "PRIVATE KEY") {
+			block = b
+			break
+		}
+	}
+	if block == nil {
 		return nil, errors.New("manual_pair")
 	}
 	secret = pem.EncodeToMemory(block)
@@ -226,8 +241,8 @@ func (m *ManualPair) Unchanged(p Paths) bool {
 }
 
 func (m *ManualPair) Install(p Paths) error {
-	if err := AtomicWrite(p.ManualCertPath(), m.Chain, 0640); err != nil {
+	if err := AtomicWrite(p.ManualKeyPath(), m.Key, 0640); err != nil {
 		return err
 	}
-	return AtomicWrite(p.ManualKeyPath(), m.Key, 0640)
+	return AtomicWrite(p.ManualCertPath(), m.Chain, 0640)
 }

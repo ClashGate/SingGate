@@ -237,7 +237,6 @@ export function HomePage({
               <h2 className="text-base font-bold">{t('singbox 控制面板')}</h2>
               <span
                 className={`sg-pill ${state.zb_url ? 'is-live' : 'is-warn'}`}
-                title={t('运行状态面板')}
               >
                 {state.zb_url ? t('已配置') : t('未配置')}
               </span>
@@ -369,7 +368,7 @@ export function HomePage({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="sg-rail-icon is-blue">
+            <span className="sg-home-icon sg-rail-icon is-blue">
               <Server size={15} />
             </span>
             <h2 className="text-base font-bold tracking-tight">{t('服务器信息')}</h2>

@@ -72,6 +72,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
       const res = await postApi('/api/custom', body, state.csrf)
       if (res.ok && res.state) {
         ingest(res.state)
+        if (confirm === 'apply') setView((prev) => prev ? { ...prev, active: true, document: text } : prev)
         setReload((n) => n + 1)
       } else setError(res.code)
     } catch {
@@ -84,6 +85,10 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
 
   async function loadFile(file: File | undefined) {
     if (!file) return
+    if (file.size > 512 * 1024) {
+      setError('custom_invalid')
+      return
+    }
     try {
       const contents = await file.text()
       if (dirty) {

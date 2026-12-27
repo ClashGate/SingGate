@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 )
 
 // A preview returns SAN choices and a public certificate fingerprint only.
@@ -85,6 +86,11 @@ func (s *Server) syncExternal(expected config.Settings) {
 	m, err := config.ReadManual(p, expected.ManualSource, false)
 	s.modeMu.RLock()
 	defer s.modeMu.RUnlock()
+	unlock, lockErr := update.AcquireLock(p)
+	if lockErr != nil {
+		return
+	}
+	defer unlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, e := config.LoadState(p)

@@ -77,6 +77,16 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 			return config.ErrCustom
 		}
 		next = st.DefaultConfig
+		if fresh, ferr := CompileLiveServer(s.paths, st, st.Settings); ferr == nil {
+			var curObj, freshObj any
+			if json.Unmarshal(next, &curObj) == nil && json.Unmarshal(fresh, &freshObj) == nil {
+				curBytes, _ := json.Marshal(curObj)
+				freshBytes, _ := json.Marshal(freshObj)
+				if string(curBytes) != string(freshBytes) {
+					next = fresh
+				}
+			}
+		}
 		st.DefaultConfig = nil
 	} else {
 		if !view.Active {
@@ -98,15 +108,19 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 	if e = config.AtomicWrite(s.paths.ConfigJSON, next, 0640); e != nil {
 		return config.ErrCustom
 	}
-	ports := make([]int, 0, len(st.Live))
-	for _, in := range st.Live {
-		ports = append(ports, in.Port)
+	clusterPort := 0
+	if cc := s.clusterCompileOptions(); cc.Inbound != nil && cc.Inbound.Port > 0 {
+		clusterPort = cc.Inbound.Port
 	}
-	if cc := s.clusterCompileOptions(); cc.Inbound != nil {
-		ports = append(ports, cc.Inbound.Port)
-	}
+	ports := config.ExpectedCorePorts(st, clusterPort)
 	if _, e = s.ops.ReloadCore(s.paths, ports); e == nil {
 		if e = config.SaveState(s.paths, st); e == nil {
+			if restore {
+				select {
+				case s.certWake <- struct{}{}:
+				default:
+				}
+			}
 			return nil
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 	"github.com/ClashGate/SingGate/internal/version"
 )
 
@@ -535,8 +536,18 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 		}
 		byName[n.Name] = n
 	}
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	unlock, err := update.AcquireLock(s.paths)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if s.isCertTaskRunning() {
+		return errPeer
+	}
 	s.cluster.Lock()
 	defer s.cluster.Unlock()
 	peers, err := s.peersLocked()
@@ -780,8 +791,18 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 	if err != nil || nodeName == "" {
 		return errPeer
 	}
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	unlock, err := update.AcquireLock(s.paths)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if s.isCertTaskRunning() {
+		return errPeer
+	}
 	s.cluster.Lock()
 	defer s.cluster.Unlock()
 	st, err := config.LoadState(s.paths)

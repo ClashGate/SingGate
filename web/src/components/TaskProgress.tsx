@@ -15,8 +15,13 @@ export function ClusterTarget({ label, address }: { label: string; address?: str
 
 export function TaskProgress({ message, elapsed = 0 }: { message: string; elapsed?: number }) {
   // Keep advancing between deployment polls. A restored task may already be minutes old.
-  const [started] = useState(() => Date.now() - elapsed * 1000)
+  const [started, setStarted] = useState(() => Date.now() - elapsed * 1000)
   const [seconds, setSeconds] = useState(elapsed)
+  useEffect(() => {
+    const serverStart = Date.now() - elapsed * 1000
+    setStarted((prev) => (serverStart < prev - 1000 ? serverStart : prev))
+    setSeconds((prev) => Math.max(prev, elapsed))
+  }, [elapsed])
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000)
     return () => window.clearInterval(timer)

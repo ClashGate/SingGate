@@ -445,10 +445,52 @@ html[data-theme="dark"] .sg-input::placeholder {
 }
 
 .sg-btn-md {
-  height: 38px;
+  height: 40px;
   padding: 0 15px;
   font-size: 14px;
   line-height: 1;
+}
+
+.sg-btn-warn {
+  background: var(--sg-warn-btn);
+  border-color: var(--sg-warn-btn);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(180, 83, 9, 0.25);
+}
+
+.sg-btn-warn:hover:not(:disabled) {
+  background: #b45309;
+  border-color: #b45309;
+}
+
+.sg-file-input {
+  color: var(--sg-text-secondary);
+  font-size: 12px;
+}
+
+.sg-file-input::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--sg-border);
+  border-radius: 10px;
+  background: var(--sg-surface-muted);
+  color: var(--sg-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sg-file-input::file-selector-button:hover {
+  background: var(--sg-surface-hover);
+  border-color: var(--sg-border-strong);
+}
+
+html[data-theme="liquid"] .sg-file-input::file-selector-button {
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(241, 249, 255, 0.56));
+  border-color: rgba(255, 255, 255, 0.88);
+  color: var(--sg-text);
 }
 
 .sg-btn-row {
@@ -1204,6 +1246,18 @@ html[data-theme="dark"] .sg-pill.is-warn {
   color: oklch(78% 0.155 72);
 }
 
+.sg-pill.is-danger {
+  border-color: var(--sg-danger-border);
+  background: var(--sg-danger-bg);
+  color: var(--sg-danger);
+}
+
+html[data-theme="dark"] .sg-pill.is-danger {
+  border-color: var(--sg-danger-border);
+  background: var(--sg-danger-bg);
+  color: var(--sg-danger);
+}
+
 .sg-feature {
   background-image:
     linear-gradient(135deg, color-mix(in srgb, var(--sg-accent) 8%, transparent), transparent 46%),
@@ -1831,6 +1885,10 @@ html[data-theme="dark"] .sg-cert-alert {
   color: oklch(73.2% 0.112 45.904);
 }
 
+html[data-theme="dark"] .sg-cert-alert:hover {
+  background: oklch(26% 0.04 75);
+}
+
 .sg-pending-discard {
   display: inline-flex;
   align-items: center;
@@ -1987,6 +2045,13 @@ html[data-theme="dark"] .sg-about-hero {
 .sg-about-back:hover {
   background: var(--sg-surface);
   color: var(--sg-accent);
+}
+
+@media (max-width: 900px) {
+  .sg-about-back {
+    position: static;
+    margin-top: 14px;
+  }
 }
 
 .sg-about-tag {
@@ -3018,6 +3083,7 @@ html[data-theme="liquid"] :is(.sg-card, .sg-rail-cell, .sg-side, .sg-pending)::a
   pointer-events: none;
   box-shadow: 0 4px 10px -4px #123d7317, 0 16px 32px -12px #163c782e;
 }
+html[data-theme="liquid"] .sg-setting-link.sg-btn-secondary.sg-btn-sm,
 html[data-theme="liquid"] .sg-setting-link {
   background: transparent;
   border: 0;
@@ -3025,6 +3091,12 @@ html[data-theme="liquid"] .sg-setting-link {
   color: #144381;
   transition: translate .24s;
 }
+html[data-theme="liquid"] #nodes-panel .sg-node-delete.sg-btn-secondary.sg-btn-sm:hover:not(:disabled) {
+  background: var(--sg-danger-bg);
+  border-color: var(--sg-danger-border);
+  color: var(--sg-danger);
+}
+html[data-theme="liquid"] input.sg-input::placeholder { color: #63758a; }
 html[data-theme="liquid"] button:hover .sg-setting-link { translate: 3px; }
 html[data-theme="liquid"] #settings-grid :is(h2, span):has(> .sg-setting-icon) {
   display: flex;

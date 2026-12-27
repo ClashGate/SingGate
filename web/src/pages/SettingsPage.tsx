@@ -115,7 +115,7 @@ export function SettingsPage({
         return
       }
       setConfirmReset(false)
-      setMcpToken(res.mcp_token ?? '')
+      setMcpToken(action === 'disable' ? '' : (res.mcp_token ?? ''))
       if (!res.mcp_token) onNotify(t('操作成功'), true)
     } catch {
       onNotify(t('操作失败'), false)
@@ -137,7 +137,7 @@ export function SettingsPage({
         return
       }
       setConfirmRCReset(false)
-      setRcToken(res.remote_control_token ?? '')
+      setRcToken(action === 'disable' ? '' : (res.remote_control_token ?? ''))
       if (!res.remote_control_token) onNotify(t('操作成功'), true)
     } catch {
       onNotify(t('操作失败'), false)
@@ -495,7 +495,7 @@ export function SettingsPage({
         </div>
       </Modal>
 
-      <Panel id="settings-telemetry-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center">
+      <Panel id="settings-telemetry-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight">{liquid && <ChartNoAxesColumn aria-hidden className="sg-setting-icon" />}{t('匿名统计')}</h2>

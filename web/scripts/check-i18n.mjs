@@ -39,14 +39,15 @@ for (const m of enUiBlock[1].matchAll(keyRe)) {
   enUiKeys.add(m[1].replace(/\\'/g, "'"))
 }
 
-// Scan all t('...') calls in web/src (excluding lib/i18n.ts)
+// Scan all t('...') / t("...") calls in web/src (excluding lib/i18n.ts)
 const usedKeys = new Set()
-const tCallRe = /\bt\(\s*'((?:[^'\\]|\\.)*)'/g
+const tCallRe = /\bt\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g
 for (const file of walk(srcDir)) {
   if (path.resolve(file) === path.resolve(i18nFile)) continue
   const content = fs.readFileSync(file, 'utf8')
   for (const m of content.matchAll(tCallRe)) {
-    usedKeys.add(m[1].replace(/\\'/g, "'"))
+    const raw = m[1] !== undefined ? m[1].replace(/\\'/g, "'") : m[2].replace(/\\"/g, '"')
+    usedKeys.add(raw)
   }
 }
 

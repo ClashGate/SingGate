@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { SgButton, SgInput } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
@@ -15,6 +15,14 @@ export function PasswordModal({ open, busy, t, onClose, onSubmit }: PasswordModa
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
+
+  useEffect(() => {
+    if (!open) {
+      setCur('')
+      setNext('')
+      setConfirm('')
+    }
+  }, [open])
 
   const handleClose = () => {
     if (busy) return
