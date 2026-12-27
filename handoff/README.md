@@ -6,7 +6,15 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. Managed certificate renewal on test (2026-12-27)
+## 0. Certificate task progress on test (2026-12-27)
+
+Target v0.47-test.6 on test only. A parent refresh used to cancel the active poll and discard a completed task. Polling now follows the task lifecycle, with non-overlapping requests. After three connection errors or three minutes of monitoring an active renewal, Check progress reads status without submitting another order. Minimize long-running renewal dialogs after two minutes. A client timeout does not cancel a server task.
+
+The old issue was reproduced locally in a React DOM simulation during a parent rerender. Checked success, failure, interrupted status reads and recovery without resubmission. The remote panel could not be inspected because the browser rejected the certificate name. Its actual renewal result remains unknown. No live changes were made.
+
+Changing the host still rotates subscriptions and resets local nodes. Peers store origins and relay destinations. Warn cluster members before a host change. No automatic address migration in this version. Preserve TLS verification and require proof of the same peer identity before any future migration.
+
+### Managed certificate renewal on test (2026-12-27)
 
 Target v0.47-test.5 on test only. The HTTPS page and scheduler use the final third of actual leaf validity for IP, port and DNS ACME certificates. The threshold is a SingGate policy. Manual uploads, custom configurations and Cloudflare Origin CA are excluded. The scheduler reserves up to three automatic jobs in cert-renewal.json, spaced by a quarter of the renewal window with a 1–12 hour bound. Manual requests share the task lock and preserve the automatic count. A successful replacement must cover the target, expire later and be outside its own renewal window.
 
@@ -675,6 +683,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.44 | ClashGate-style same-version `test` (`vX.YY-test` / `vX.YY-test.N`) → `main` (`vX.YY`) release workflow, default-expanded node connection & protocol parameters, and inline Cloudflare Tunnel Token acquisition guide button (`0.43` skipped) | `internal/update/channel.go`, `update.go`, `scripts/package.sh`, `.github/workflows/release.yml`, `web/src/components/AddNodeModal.tsx`, `AboutPage.tsx` |
 | 0.45 | Move Tailscale card to Cluster right column, remove collapse on node options, add side-by-side input + modal guides for Tunnel Token & Tailscale Auth Key, fix last-row node alignment, replace `opal.png` with procedural macOS 26/27 `<canvas>` backdrop, Option 1 Liquid Glass perf, and fix topbar `backdrop-filter: none` | `web/src/pages/ClusterPage.tsx`, `SettingsPage.tsx`, `NodesPage.tsx`, `web/src/components/AddNodeModal.tsx`, `LiquidBackdrop.tsx`, `AdaptiveControls.tsx`, `web/src/index.css` |
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
+| 0.47-test.6 | Recover certificate task status and warn before clustered host changes | Test only |
 | 0.47-test.5 | Managed ACME scheduling, manual renewal and failure guidance | Test only |
 | 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |

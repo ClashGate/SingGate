@@ -305,6 +305,11 @@ export const EN_UI: Record<string, string> = {
   '证书已过期，客户端无法连接或更新订阅':
     'Certificate has expired; clients cannot connect or update subscriptions',
   'HTTPS 证书自动续期失败': 'Automatic HTTPS certificate renewal failed',
+  '无法确认任务结果。请检查网络和 HTTPS 地址，恢复连接后查询进度，无需重复申请。': 'Task status unavailable. Check your connection and HTTPS address, then check progress without submitting again.',
+  '集群成员仍会连接旧地址，换址后免登和互联节点可能失效。建议先退出集群，换址后重新加入。': 'Peers will keep using the old address. Single sign-on and relays may stop working. Leave the cluster before changing the address and rejoin afterwards.',
+  '查询进度': 'Check progress',
+  '服务器仍在处理续期，已转到后台。可以离开此页，无需重复申请。': 'Renewal is still running on the server. You can leave this page without submitting again.',
+  '未找到证书任务，请刷新页面核对证书状态。': 'No certificate task found. Refresh to check the certificate.',
   '手动续期': 'Renew manually',
   '申请续期': 'Request renewal',
   '手动续期失败': 'Manual renewal failed',

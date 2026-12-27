@@ -1,5 +1,5 @@
 import { Panel } from '../components/GlassPanel'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   Shield,
   ChevronDown,
@@ -91,7 +91,8 @@ export function CertsPage({
   const [failDetailOpen, setFailDetailOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideMode, setGuideMode] = useState<CertMode>(settings.cert_mode)
-  const pollTimerRef = useRef<number | null>(null)
+  const [checkNeeded, setCheckNeeded] = useState(false)
+  const submission = useRef(0)
 
   useEffect(() => {
     setNewDomain('')
@@ -100,93 +101,96 @@ export function CertsPage({
     setCfTokenDirty(false)
   }, [settings.cert_mode, settings.domain, settings.has_cf_token])
 
-  const stopPolling = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current)
-      pollTimerRef.current = null
+  const startPolling = (action: string, elapsed = 0) => {
+    setCheckNeeded(false)
+    setTaskRunning(true)
+    setBusy(true)
+    setTaskAction(action)
+    setTaskElapsed(elapsed)
+  }
+
+  const pausePolling = () => {
+    setTaskRunning(false)
+    setBusy(false)
+    setShowProgress(false)
+    setCheckNeeded(true)
+  }
+
+  // Parent state refreshes recreate callbacks. Only a task transition should
+  // tear down the polling loop, especially while a final response is in flight.
+  const receiveTask = useEffectEvent((snap: CertTaskStatus) => {
+    setTaskElapsed(snap.elapsed || 0)
+    if (snap.running) {
+      if (snap.action) setTaskAction(snap.action)
+      if (snap.action?.endsWith('renew') && snap.elapsed >= 120) setShowProgress(false)
+      return
     }
-  }, [])
-
-  const handleTaskSnapshot = useCallback(
-    (snap: CertTaskStatus) => {
-      setTaskElapsed(snap.elapsed || 0)
-      setTaskAction(snap.action || '')
-      if (snap.running) {
-        setTaskRunning(true)
-        setBusy(true)
-        return
-      }
-      stopPolling()
-      setTaskRunning(false)
-      setBusy(false)
-      if (!snap.done) return
-      if (snap.state) onStateUpdated(snap.state)
-      const msg = snap.code ? tCode(snap.code, snap.params) : snap.ok ? t('操作成功') : t('操作失败')
-      if (snap.action === 'renew' && !snap.ok) {
-        setRenewResult(msg)
-        return
-      }
-      if (snap.action === 'auto-renew') return
-      onShowToast(msg, snap.ok, snap.ok ? '' : snap.detail || '')
-      if (snap.ok && snap.action === 'domain' && snap.params?.url) {
-        setNewPanelUrl(String(snap.params.url))
-        setNewDomain('')
-      }
-    },
-    [onShowToast, onStateUpdated, stopPolling, t, tCode]
-  )
-
-  const startPolling = useCallback(
-    (action: string, elapsed = 0) => {
-      stopPolling()
-      setTaskRunning(true)
-      setBusy(true)
-      setTaskAction(action)
-      setTaskElapsed(elapsed)
-      let pending = false
-      const tick = async () => {
-        if (pending) return
-        pending = true
-        try {
-          const snapshot = await fetchCertTask()
-          if (pollTimerRef.current === timer) handleTaskSnapshot(snapshot)
-        } catch (err) {
-          if (pollTimerRef.current === timer && err instanceof ApiError && err.status === 401) {
-            stopPolling()
-            setTaskRunning(false)
-            setBusy(false)
-            onUnauthorized()
-          }
-        } finally {
-          pending = false
-        }
-      }
-      const timer = window.setInterval(() => void tick(), 2000)
-      pollTimerRef.current = timer
-    },
-    [handleTaskSnapshot, onUnauthorized, stopPolling]
-  )
+    setTaskRunning(false)
+    setBusy(false)
+    setShowProgress(false)
+    if (!snap.done) {
+      onShowToast(t('未找到证书任务，请刷新页面核对证书状态。'), false)
+      return
+    }
+    if (snap.state) onStateUpdated(snap.state)
+    const msg = snap.code ? tCode(snap.code, snap.params) : snap.ok ? t('操作成功') : t('操作失败')
+    if (snap.action === 'renew' && !snap.ok) {
+      setRenewResult(msg)
+      return
+    }
+    if (snap.action === 'auto-renew') return
+    onShowToast(msg, snap.ok, snap.ok ? '' : snap.detail || '')
+    if (snap.ok && snap.action === 'domain' && snap.params?.url) {
+      setNewPanelUrl(String(snap.params.url))
+      setNewDomain('')
+    }
+  })
+  const expireSession = useEffectEvent(onUnauthorized)
 
   useEffect(() => {
     let alive = true
-    ;(async () => {
+    let failures = 0
+    let timer: number | undefined
+    const started = Date.now()
+    const tick = async () => {
       try {
         const snap = await fetchCertTask()
-        if (!alive || !snap.running) return
-        setTaskRunning(true)
-        setBusy(true)
-        setTaskAction(snap.action || '')
-        setTaskElapsed(snap.elapsed || 0)
-        startPolling(snap.action || 'mode', snap.elapsed)
-      } catch {
-        // The certificate task endpoint is optional until a task starts.
+        if (!alive) return
+        if (snap.running && snap.action?.endsWith('renew') && Date.now() - started >= 180000) {
+          pausePolling()
+          return
+        }
+        failures = 0
+        receiveTask(snap)
+        if (!snap.running) return
+      } catch (err) {
+        if (!alive) return
+        if (err instanceof ApiError && err.status === 401) {
+          expireSession()
+          return
+        }
+        if (++failures >= 3) {
+          pausePolling()
+          return
+        }
       }
-    })()
+      timer = window.setTimeout(tick, 2000)
+    }
+    if (taskRunning) timer = window.setTimeout(tick, 2000)
     return () => {
       alive = false
-      stopPolling()
+      window.clearTimeout(timer)
     }
-  }, [startPolling, stopPolling])
+  }, [taskRunning])
+
+  useEffect(() => {
+    let alive = true
+    const before = submission.current
+    void fetchCertTask().then(snap => {
+      if (alive && submission.current === before && snap.running) startPolling(snap.action, snap.elapsed)
+    }).catch(() => { /* A page load does not submit a task. */ })
+    return () => { alive = false }
+  }, [])
 
   const modeName = (mode: CertMode) => {
     if (mode === 'ip') return t('IP 证书')
@@ -242,7 +246,7 @@ export function CertsPage({
     cfTokenDirty && cfToken.trim() !== ''
   const requiresToken = usesCFToken && !settings.has_cf_token && !cfToken.trim()
   const hasEffectiveChange = changingHost || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual'
-  const canSubmit = !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
+  const canSubmit = !checkNeeded && !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
     !requiresToken && hasEffectiveChange && !(changingHost && pendingBlocksChange)
 
   const hostFieldError = inputInvalid
@@ -278,6 +282,7 @@ export function CertsPage({
       : 'node.example.com'
 
   const executeSubmit = async () => {
+    submission.current++
     setTaskAction('')
     setShowProgress(true)
     setBusy(true)
@@ -323,11 +328,12 @@ export function CertsPage({
   }
 
   const requestRenewal = async () => {
+    submission.current++
     setBusy(true)
     setShowProgress(true)
     setTaskAction('renew')
     try {
-      const res = await postApi('/api/cert/renew', {}, csrf)
+      const res = await postApi('/api/cert/renew', {}, csrf, 15000)
       if (res.ok && res.running) {
         startPolling('renew')
         return
@@ -336,10 +342,14 @@ export function CertsPage({
       setRenewResult(tCode(res.code || 'internal_error'))
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onUnauthorized()
-      else setRenewResult(t('网络请求失败，请检查面板连接状态'))
+      else pausePolling()
     }
     setBusy(false)
   }
+
+  const clusterNotice = changingHost && (state.cluster_member_count ?? 0) > 0
+    ? t('集群成员仍会连接旧地址，换址后免登和互联节点可能失效。建议先退出集群，换址后重新加入。')
+    : ''
 
   const handleSubmit = () => {
     if (!canSubmit) return
@@ -376,7 +386,7 @@ export function CertsPage({
       onOpenConfirm({
         open: true,
         title: t('确认切换信息'),
-        message,
+        message: clusterNotice ? message + ' ' + clusterNotice : message,
         confirmText: t('确认并校验切换'),
         tone: 'warn',
         onConfirm: () => {
@@ -485,6 +495,15 @@ export function CertsPage({
           </div>
         )}
 
+        {checkNeeded && (
+          <div role="alert" className="sg-callout is-warn flex items-center justify-between gap-3 flex-wrap">
+            <span className="flex-1">{t('无法确认任务结果。请检查网络和 HTTPS 地址，恢复连接后查询进度，无需重复申请。')}</span>
+            <SgButton onClick={() => startPolling(taskAction)}>{t('查询进度')}</SgButton>
+          </div>
+        )}
+        {taskRunning && taskAction.endsWith('renew') && taskElapsed >= 120 && (
+          <div role="status" className="sg-callout is-warn">{t('服务器仍在处理续期，已转到后台。可以离开此页，无需重复申请。')}</div>
+        )}
         {cert.renewal_due && (
           <div role={renewal ? 'alert' : 'status'} className={`sg-callout ${renewal ? 'is-danger' : 'is-warn'} flex items-center justify-between flex-wrap gap-3`}>
             <div className="space-y-1 flex-1 min-w-0">
@@ -498,7 +517,7 @@ export function CertsPage({
                 </div>
               </>}
             </div>
-            <SgButton disabled={busy || taskRunning} icon={<RefreshCw size={14} />}
+            <SgButton disabled={checkNeeded || busy || taskRunning} icon={<RefreshCw size={14} />}
               onClick={() => onOpenConfirm({
                 open: true, title: t('手动续期'), confirmText: t('申请续期'), tone: 'warn',
                 message: t('为 {host} 申请新证书，验证成功后自动替换当前证书。', { host: currentTarget }),
@@ -721,7 +740,10 @@ export function CertsPage({
             </div>
           )}
 
-          {taskRunning && (
+          {clusterNotice && !pendingBlocksChange && (
+            <p className="text-xs leading-relaxed">{clusterNotice}</p>
+          )}
+          {taskRunning && !taskAction.endsWith('renew') && (
             <p className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
               {taskAction === 'domain'
                 ? t('正在为新目标签发证书（若失败将自动回滚）… 已耗时 {s} 秒', { s: taskElapsed })
