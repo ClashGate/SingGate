@@ -6,6 +6,10 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
+## 0. CLI certificate menu (2026-12-27)
+
+The management menu uses “更换证书 (cert)” and “Change certificate (cert)” for all modes. The command and certificate behavior are unchanged. Manual mode reads fullchain.pem and privkey.pem in /etc/singgate/certs/. Address changes can stage a replacement in certs.new/. There is no external path setting. Avoid linking to another service's private key because the installer changes ownership and permissions on these paths. External certificate sync is a proposal only.
+
 ## 0. Panel address migration · v0.48-test.1 and v0.48 (2026-12-27)
 
 Owner decision for both products. A certificate or host change must preserve cluster membership, existing nodes, ports, credentials, routing and subscription tokens. Upgrade all peers before switching. External clients using the old URL may need to replace the host while keeping the path and token. Ensure DNS and the new HTTPS port are reachable first. Desktop scope only.

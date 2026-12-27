@@ -305,7 +305,7 @@ func runMenu(paths config.Paths, pr printer) error {
 			fmt.Println("  7) View recent logs")
 			fmt.Println("  8) Update core & panel")
 			fmt.Println("  9) Switch language (zh / en)")
-			fmt.Println("  c) Change certificate / domain")
+			fmt.Println("  c) Change certificate (cert)")
 			fmt.Println("  u) Uninstall")
 			fmt.Println("  0) Exit")
 		} else {
@@ -319,7 +319,7 @@ func runMenu(paths config.Paths, pr printer) error {
 			fmt.Println("  7) 查看最近日志 (log)")
 			fmt.Println("  8) 更新内核与面板 (update)")
 			fmt.Println("  9) 切换语言 (lang)")
-			fmt.Println("  c) 更换域名证书 (cert)")
+			fmt.Println("  c) 更换证书 (cert)")
 			fmt.Println("  u) 卸载 (uninstall)")
 			fmt.Println("  0) 退出")
 		}
