@@ -82,6 +82,12 @@ const (
 	CodeCertCFTokenUnchanged  = "cert_cf_token_unchanged"
 	CodeCertCFTokenUpdated    = "cert_cf_token_updated"
 	CodeCertNotDNSMode        = "cert_not_dns_mode"
+	CodeManualPath            = "manual_path"
+	CodeManualRead            = "manual_read"
+	CodeManualValidity        = "manual_validity"
+	CodeManualPair            = "manual_pair"
+	CodeManualTarget          = "manual_target"
+	CodeManualChanged         = "manual_changed"
 	CodeCertManualInvalid     = "cert_manual_invalid"
 	CodeCertManualLoaded      = "cert_manual_loaded"
 	CodeCertSwitched          = "cert_switched"
@@ -203,6 +209,12 @@ var AllMessageCodes = []string{
 	CodeCertCFTokenUnchanged,
 	CodeCertCFTokenUpdated,
 	CodeCertNotDNSMode,
+	CodeManualPath,
+	CodeManualRead,
+	CodeManualValidity,
+	CodeManualPair,
+	CodeManualTarget,
+	CodeManualChanged,
 	CodeCertManualInvalid,
 	CodeCertManualLoaded,
 	CodeCertSwitched,

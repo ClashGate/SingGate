@@ -117,16 +117,16 @@ type Server struct {
 	masqueMu      sync.Mutex
 	masqueRunning bool
 	fetchSource   func(context.Context, string) (string, error)
-	sourceHTTP  *http.Client
-	paths       config.Paths
-	distFS      fs.FS
-	ops         CoreOps
-	httpsMode   bool
+	sourceHTTP    *http.Client
+	paths         config.Paths
+	distFS        fs.FS
+	ops           CoreOps
+	httpsMode     bool
 
 	meshIdentityMu  sync.Mutex
 	meshTickets     map[string]meshTicket // guarded by cluster mutex
 	stateMu         sync.Mutex
-	inventoryActive sync.Map // peer origin -> chan struct{} closed after reconciliation
+	inventoryActive sync.Map     // peer origin -> chan struct{} closed after reconciliation
 	modeMu          sync.RWMutex // serialize mode transitions against managed mutations
 	recentAdds      map[string]recentAddEntry
 	certWake        chan struct{}
@@ -263,6 +263,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/reset-sub", s.requireManaged(s.handleResetSub))
 	s.mux.HandleFunc("GET /api/cert/task", s.requireAuth(false, s.handleCertTask))
 	s.mux.HandleFunc("POST /api/cert/renew", s.requireManaged(s.handleRenew))
+	s.mux.HandleFunc("POST /api/cert/manual", s.requireManaged(s.handleManual))
 	s.mux.HandleFunc("POST /api/cert/mode", s.requireManaged(s.handleCertMode))
 	s.mux.HandleFunc("POST /api/cert/token", s.requireManaged(s.handleCertToken))
 	s.mux.HandleFunc("POST /api/cert/domain", s.requireManaged(s.handleCertDomain))

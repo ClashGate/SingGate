@@ -36,6 +36,7 @@ export interface PublicTailscaleSettings {
 
 export interface PublicSettings {
   cert_mode: CertMode
+  manual_source?: { cert: string; key: string }
   domain: string
   server_ip: string
   tls_env: 'production' | 'staging'
@@ -293,7 +294,15 @@ export interface ClusterView {
   imported?: ClusterImportedNode[]
 }
 
+export interface ManualChoices {
+  host: string
+  hosts: string[] | null
+  wildcards: string[] | null
+}
+
 export interface ApiResult {
+  choices?: ManualChoices
+  fingerprint?: string
   mcp_token?: string
   remote_control_token?: string
   cluster?: ClusterView

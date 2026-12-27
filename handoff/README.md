@@ -6,9 +6,18 @@ This document is for whoever builds SingGate, agent or person. It records what t
 
 ---
 
-## 0. CLI certificate menu (2026-12-27)
+## 0. Manual certificates · v0.48-test.2 (2026-12-27)
 
-The management menu uses “更换证书 (cert)” and “Change certificate (cert)” for all modes. The command and certificate behavior are unchanged. Manual mode reads fullchain.pem and privkey.pem in /etc/singgate/certs/. Address changes can stage a replacement in certs.new/. There is no external path setting. Avoid linking to another service's private key because the installer changes ownership and permissions on these paths. External certificate sync is a proposal only.
+SingGate test only. Stable stays on v0.48. Leave ClashGate for a separate pass. The CLI menu says “更换证书 (cert)” / “Change certificate (cert)”. Use the panel test channel for an existing install. Reinstallation regenerates credentials and nodes. On a fresh install pin the test script and binary together.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/test/install.sh | bash -s -- --version v0.48-test.2
+```
+
+- Choose manual in the installer, `singgate cert` or the desktop HTTPS page. Enter absolute paths to an existing PEM chain and key outside the SingGate root or upload both files. The installer creates the upload directory before prompting. The CLI stages replacements in `certs.new/`. The panel previews SANs and checks the leaf fingerprint again on confirmation. For unattended installation use `--cert-file PATH --key-file PATH` with optional `--domain HOST`.
+- Prefer the current covered host, then an unambiguous concrete SAN or a unique local DNS match. IP candidates must match a server address. Ask when ambiguous. Wildcards need a concrete covered hostname. Preserve nodes, tokens and cluster trust on address changes. Verify public DNS and reachability separately.
+- External paths are stored in `manual_source`. Read through symlinks and install validated copies under `certs/`. Never change source files, permissions or Nginx configuration. In managed mode the existing watcher checks every six hours. Renew via the original certificate manager. Keep the previous pair on read, validation or reload failure and report it on the HTTPS page. Uploaded files are one-time copies.
+- Local coverage includes SAN choice, mismatched keys, changed preview, external rotation, rollback, uploads and installer selection with generated PEMs. No live VPS or public CA run. Mobile work remains deferred.
 
 ## 0. Panel address migration · v0.48-test.1 and v0.48 (2026-12-27)
 
@@ -417,6 +426,9 @@ How packaging and update detection work:
 
 ## 1. Owner decisions (updated 2026-12-27)
 
+- Keep manual certificate input consistent across all three entry points. Infer the panel host from the certificate before asking for an address. External certificate management stays independent of SingGate.
+
+
 - Address changes retain all nodes, subscriptions and cluster identities. See the migration section above. This supersedes earlier reset instructions.
 
 - **Renewal UI (2026-12-27).** Show manual renewal throughout the automatic window and hide it after replacement. Keep remaining days for display. Show the cause of failure and recovery instructions, and stop after three automatic attempts.
@@ -699,6 +711,7 @@ Each iteration copies a slice from ClashGate, ships, and updates this file. Vers
 | 0.46 | Native ACME port selection, recovery and a unified installer. Cluster member nodes local disk cache (`cluster-inventory.json`), login-page Terms of Use modal, manual pure-Go Cloudflare MASQUE outbound (`masque-client`), AboutPage brand/project icons, half-width Server Info card, Certs guide modal, Cluster default Existing tab, and full-site UI/copy/toast polish, node JSON export, transactional imports and member cleanup, offline node removal, low-frequency inventory refresh and responsive default theme (source after `v0.46-test.4`) | `internal/panel/inventory.go`, `masque.go`, `web/public/brand/`, `web/src/pages/AboutPage.tsx`, `HomePage.tsx`, `ExitsPage.tsx`, `RoutingPage.tsx`, `ClusterPage.tsx`, `CertsPage.tsx`, `CustomPage.tsx`, `SettingsPage.tsx`, `web/src/index.css` |
 | 0.47-test.6 | Recover certificate task status and warn before clustered host changes | Test only |
 | 0.48 | Verify and sync panel address changes while keeping nodes, subscriptions and cluster trust. Both channels. |
+| 0.48-test.2 | Manual certificate host discovery, upload and read-only external synchronization. Test only. |
 | 0.47-test.5 | Managed ACME scheduling, manual renewal and failure guidance | Test only |
 | 0.47-test.4 | Native relay cleanup on leave and Check, including missed notifications | Test only |
 | 0.47-test.3 | Shared desktop dialog layout, waiting feedback and unsaved navigation prompts | Test only |

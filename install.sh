@@ -22,6 +22,8 @@ SELF_BIN="$ROOT_DIR/bin/singgate"
 SELF_LINK="/usr/local/bin/singgate"
 
 CERT_MODE="ip"
+MANUAL_CERT=""
+MANUAL_KEY=""
 CERT_MODE_SET=0
 ACME_PORT=0
 DOMAIN=""
@@ -180,6 +182,8 @@ parse_args() {
     case "$1" in
       --cert-mode) CERT_MODE="$2"; CERT_MODE_SET=1; shift 2 ;;
       --domain|-d) DOMAIN="$2"; shift 2 ;;
+      --cert-file) MANUAL_CERT="$2"; shift 2 ;;
+      --key-file) MANUAL_KEY="$2"; shift 2 ;;
       --cf-token)  CF_TOKEN="$2"; shift 2 ;;
       --panel-port) PANEL_PORT="$2"; shift 2 ;;
       --staging)   TLS_ENV="staging"; shift ;;
@@ -190,11 +194,17 @@ parse_args() {
       --singbox-version) SINGBOX_VERSION="$2"; shift 2 ;;
       --lang)      SG_LANG=$(_norm_lang "$2"); shift 2 ;;
       -h|--help)
-        printf 'SingGate installer [--version vX.YY[-test.N] | --binary PATH]\n'
+        printf 'SingGate installer [--version vX.YY[-test.N] | --binary PATH] [--cert-file PATH --key-file PATH [--domain HOST]]\n'
         exit 0 ;;
       *) shift ;;
     esac
   done
+  if [[ -n $MANUAL_CERT || -n $MANUAL_KEY ]]; then
+    [[ -n $MANUAL_CERT && -n $MANUAL_KEY ]] || die "$(L '请同时指定证书链和私钥路径' 'Supply both --cert-file and --key-file')"
+    [[ $CERT_MODE_SET == 0 || $CERT_MODE == manual ]] || die "$(L '证书文件仅适用于手动模式' 'Certificate files require manual mode')"
+    CERT_MODE=manual
+    CERT_MODE_SET=1
+  fi
 }
 
 resolve_singgate_release() {
@@ -254,7 +264,7 @@ interactive_setup() {
     printf '  1) %s\n' "$(L 'IP 证书模式（默认）：免域名、免 Cloudflare，直接用本机公网 IP 申请（优先 TCP 80，占用时尝试 443）' 'IP certificate (default): no domain or Cloudflare needed; uses public IP (TCP 80, or 443 if busy)')" >/dev/tty
     printf '  2) %s\n' "$(L '端口模式：域名解析到本机，优先 TCP 80，占用时尝试 443' 'Port mode: point DNS here, TCP 80 or 443')" >/dev/tty
     printf '  3) %s\n' "$(L 'DNS API 模式：使用 Cloudflare API Token（无需 80 端口，支持 *.泛域名）' 'DNS API mode: Cloudflare API Token (no port 80 needed, supports *.wildcards)')" >/dev/tty
-    printf '  4) %s\n' "$(L '手动证书模式：使用自备证书文件（/etc/singgate/certs/）' 'Manual certificate: bring your own cert files (/etc/singgate/certs/)')" >/dev/tty
+    printf '  4) %s\n' "$(L '手动证书模式：使用已有证书或上传文件' 'Manual certificate: use existing files or upload')" >/dev/tty
     local c
     while :; do
       c=$(ask "$(L '请输入 [1/2/3/4]（回车默认 1）：' 'Choose [1/2/3/4] (Enter = 1): ')" 1)
@@ -287,13 +297,7 @@ interactive_setup() {
         [[ -n $CF_TOKEN ]] && printf '%s\n' "$(L 'API Token 不能包含空格或引号' 'API Token cannot contain spaces or quotes')" >/dev/tty
         CF_TOKEN=$(ask_secret "$(L '请输入 Cloudflare API Token（输入不回显，需 Zone.DNS 编辑权限）：' 'Enter Cloudflare API Token (hidden input, Zone.DNS Edit permission): ')")
       done ;;
-    manual)
-      while :; do
-        [[ -n $DOMAIN ]] && DOMAIN=$(normalize_host "$DOMAIN")
-        if [[ -n $DOMAIN ]] && (is_ip "$DOMAIN" || [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]]); then break; fi
-        [[ -n $DOMAIN ]] && printf '%s\n' "$(L "域名或 IP 格式不正确：$DOMAIN" "Invalid domain or IP: $DOMAIN")" >/dev/tty
-        DOMAIN=$(ask "$(L '请输入证书对应的域名或 IP：' 'Enter domain or IP covered by your certificate: ')" '')
-      done ;;
+    manual) ;; # Select the host only after reading the certificate.
     *) die "$(L "不支持的证书模式：$CERT_MODE" "Unsupported cert mode: $CERT_MODE")" ;;
   esac
 }
@@ -417,7 +421,7 @@ preflight_checks() {
         info "$(L 'Cloudflare Token 校验通过' 'Cloudflare Token verified')"
       fi ;;
     manual)
-      is_ip "$DOMAIN" || [[ $DOMAIN =~ $WILDCARD_DOMAIN_RE ]] || die "$(L "域名或 IP 格式不正确：$DOMAIN" "Invalid domain or IP: $DOMAIN")" ;;
+      [[ -z $DOMAIN ]] || is_ip "$DOMAIN" || [[ $DOMAIN =~ $DOMAIN_RE ]] || die "$(L "域名或 IP 格式不正确：$DOMAIN" "Invalid domain or IP: $DOMAIN")" ;;
   esac
 }
 
@@ -507,21 +511,40 @@ install_binaries() {
 prepare_manual_cert() {
   [[ $CERT_MODE == manual ]] || return 0
   log "$(L '校验手动证书' 'Validating manual certificate')"
+  local choice selected ans
+  local -a verify
   while :; do
-    if "$SELF_BIN" verify-cert --domain "$DOMAIN" 2>/dev/null; then
-      chown root:sing-box "$ROOT_DIR/certs/fullchain.pem" "$ROOT_DIR/certs/privkey.pem" 2>/dev/null || true
-      chmod 640 "$ROOT_DIR/certs/fullchain.pem" "$ROOT_DIR/certs/privkey.pem"
-      info "$(L '手动证书校验通过' 'Manual certificate verified')"
-      return 0
+    if has_tty && [[ -z $MANUAL_CERT && -z $MANUAL_KEY ]]; then
+      printf '%s\n' "$(L '1. 使用服务器已有证书' '1. Use existing server certificate')" \
+        "$(L '2. 上传证书文件' '2. Upload certificate files')" >/dev/tty
+      choice=$(ask "$(L '请选择 [1/2]（q 取消）：' 'Choose [1/2] (q to cancel): ')" 1)
+      case $choice in
+        1)
+          MANUAL_CERT=$(ask "$(L '证书链绝对路径：' 'Certificate chain absolute path: ')")
+          MANUAL_KEY=$(ask "$(L '私钥绝对路径：' 'Private key absolute path: ')")
+          if [[ -z $MANUAL_CERT || -z $MANUAL_KEY ]]; then MANUAL_CERT=""; MANUAL_KEY=""; continue; fi ;;
+        2)
+          printf '%s %s/certs/\n%s\n' "$(L '证书目录已创建：' 'Certificate directory ready:')" "$ROOT_DIR" \
+            "$(L '请上传 fullchain.pem 和 privkey.pem' 'Upload fullchain.pem and privkey.pem')" >/dev/tty
+          ans=$(ask "$(L '上传后按回车检测（q 取消）：' 'Press Enter to check (q to cancel): ')")
+          if [[ $ans == [qQ]* ]]; then exit 0; fi ;;
+        q|Q) exit 0 ;;
+        *) continue ;;
+      esac
     fi
-    if ! has_tty; then
-      die "$(L "请先将 fullchain.pem 与 privkey.pem 放入 $ROOT_DIR/certs/" "Place valid fullchain.pem and privkey.pem in $ROOT_DIR/certs/")"
+    verify=(verify-cert --select --domain "$DOMAIN" --server-ip "$SERVER_IP" --cert-file "$MANUAL_CERT" --key-file "$MANUAL_KEY")
+    if has_tty; then
+      if ! selected=$(SINGGATE_LANG="$SG_LANG" "$SELF_BIN" "${verify[@]}" --interactive </dev/tty); then
+        MANUAL_CERT=""; MANUAL_KEY=""; DOMAIN=""
+        continue
+      fi
+    else
+      selected=$(SINGGATE_LANG="$SG_LANG" "$SELF_BIN" "${verify[@]}") || die "$(L '手动证书校验失败' 'Manual certificate validation failed')"
     fi
-    printf '\n%s \033[1;36m%s/certs/\033[0m (fullchain.pem & privkey.pem)\n' \
-      "$(L '请将证书与私钥放入' 'Place certificate chain and private key into')" "$ROOT_DIR" >/dev/tty
-    local ans
-    ans=$(ask "$(L '放好后按回车检测（输入 q 取消安装）：' 'Press Enter to check (or q to cancel): ')" '')
-    [[ $ans != [qQ]* ]] || { printf '%s\n' "$(L '已取消安装。' 'Installation cancelled.')"; exit 0; }
+    [[ -n $selected ]] || die "$(L '未识别证书地址' 'No certificate address selected')"
+    DOMAIN="$selected"
+    info "$(L '证书校验通过，面板地址将使用' 'Certificate verified, panel host:') $DOMAIN"
+    return 0
   done
 }
 
@@ -645,6 +668,7 @@ main() {
       --lang "$SG_LANG"
       --out-secrets "$summary_file"
     )
+    if [[ $CERT_MODE == manual ]]; then init_args+=(--cert-file "$MANUAL_CERT" --key-file "$MANUAL_KEY"); fi
     [[ -n $PANEL_PORT ]] && init_args+=(--panel-port "$PANEL_PORT")
     [[ -n $ACME_SERVER ]] && init_args+=(--acme-server "$ACME_SERVER")
 

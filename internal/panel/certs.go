@@ -384,6 +384,7 @@ func (s *Server) applyManualModeSwitch() (bool, string, string) {
 	}
 
 	st.Settings.CertMode = config.CertModeManual
+	st.Settings.ManualSource = config.ManualSource{}
 	if err := config.SaveState(s.paths, st); err != nil {
 		return false, CodeInternalError, err.Error()
 	}
@@ -478,6 +479,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		return
 	}
 	cur.Settings.CertMode = mode
+	cur.Settings.ManualSource = config.ManualSource{}
 	cur.Settings.ACMETLSALPN = candSettings.ACMETLSALPN
 	if mode == config.CertModeDNS || mode == config.CertModeCFOrigin {
 		cur.Settings.CFToken = cfToken
@@ -496,7 +498,7 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 
 // handleCertDomain switches domain or IP (and certificate mode).
 // Refuses while pending drafts exist; obtains & validates the new cert first (full rollback on failure),
-// then regenerates 1 default Hysteria2 node and rotates the subscription token (keeping panel password & port).
+// keeping existing nodes, credentials and subscription tokens.
 func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
 		Mode    string `json:"mode"`
@@ -649,6 +651,10 @@ func (s *Server) handleCertDomain(w http.ResponseWriter, r *http.Request, _ stri
 }
 
 func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string, useCertsNew bool) {
+	s.applyAddress(mode, target, cfToken, useCertsNew, nil)
+}
+
+func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useCertsNew bool, pair *config.ManualPair) {
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
@@ -661,7 +667,7 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	oldExpectedPorts := config.ExpectedCorePorts(st, clusterPort)
 
 	rollback := func() {
-		if useCertsNew {
+		if useCertsNew || pair != nil {
 			_ = oldManualCrt.Restore(s.paths.ManualCertPath())
 			_ = oldManualKey.Restore(s.paths.ManualKeyPath())
 		}
@@ -671,7 +677,13 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		_, _ = s.ops.ReloadCore(s.paths, oldExpectedPorts)
 	}
 
-	if useCertsNew {
+	if pair != nil {
+		if !pair.Covers(target) || pair.Install(s.paths) != nil {
+			rollback()
+			s.finishCertTask(false, CodeCertManualInvalid, nil, "")
+			return
+		}
+	} else if useCertsNew {
 		newCrtBytes, err1 := os.ReadFile(filepath.Join(s.paths.CertsNewDir, "fullchain.pem"))
 		newKeyBytes, err2 := os.ReadFile(filepath.Join(s.paths.CertsNewDir, "privkey.pem"))
 		if err1 != nil || err2 != nil {
@@ -707,65 +719,69 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		candSettings.CFToken = cfToken
 	}
 
-	probeCfg, err := CompileLiveServer(s.paths, st, candSettings)
-	if err != nil {
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
 	tmpPath := s.paths.ConfigJSON + ".new"
-	if err := config.AtomicWrite(tmpPath, probeCfg, 0o640); err != nil {
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
-	if out, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
-		_ = os.Remove(tmpPath)
-		rollback()
-		detail := maskSecrets(out, candSettings)
-		config.SaveCertFailure(s.paths, mode, CodeConfigCheckFailed, detail)
-		s.finishCertTask(false, CodeConfigCheckFailed, nil, detail)
-		return
-	}
-	if err := os.Rename(tmpPath, s.paths.ConfigJSON); err != nil {
-		_ = os.Remove(tmpPath)
-		rollback()
-		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
-
-	if mode == config.CertModeIP || mode == config.CertModePort {
-		s.ops.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
-	}
-
-	expectedLivePorts := config.ExpectedCorePorts(st, clusterPort)
-	if out, err := s.ops.ReloadCore(s.paths, expectedLivePorts); err != nil {
-		rollback()
-		detail := maskSecrets(out, candSettings)
-		if detail == "" {
-			detail = err.Error()
-		}
-		config.SaveCertFailure(s.paths, mode, CodeCoreReloadFailed, detail)
-		s.finishCertTask(false, CodeCoreReloadFailed, nil, detail)
-		return
-	}
-
-	if mode != config.CertModeManual {
-		if _, logOut, err := s.ops.WaitForCert(s.paths, candSettings, 120*time.Second); err != nil {
+	// A parsed manual pair needs only the final validated reload.
+	if pair == nil {
+		probeCfg, err := CompileLiveServer(s.paths, st, candSettings)
+		if err != nil {
 			rollback()
-			detail := maskSecrets(logOut, candSettings)
+			s.finishCertTask(false, CodeInternalError, nil, err.Error())
+			return
+		}
+
+		if err := config.AtomicWrite(tmpPath, probeCfg, 0o640); err != nil {
+			rollback()
+			s.finishCertTask(false, CodeInternalError, nil, err.Error())
+			return
+		}
+		if out, err := s.ops.ValidateConfig(s.paths, tmpPath); err != nil {
+			_ = os.Remove(tmpPath)
+			rollback()
+			detail := maskSecrets(out, candSettings)
+			config.SaveCertFailure(s.paths, mode, CodeConfigCheckFailed, detail)
+			s.finishCertTask(false, CodeConfigCheckFailed, nil, detail)
+			return
+		}
+		if err := os.Rename(tmpPath, s.paths.ConfigJSON); err != nil {
+			_ = os.Remove(tmpPath)
+			rollback()
+			s.finishCertTask(false, CodeInternalError, nil, err.Error())
+			return
+		}
+
+		if mode == config.CertModeIP || mode == config.CertModePort {
+			s.ops.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
+		}
+
+		expectedLivePorts := config.ExpectedCorePorts(st, clusterPort)
+		if out, err := s.ops.ReloadCore(s.paths, expectedLivePorts); err != nil {
+			rollback()
+			detail := maskSecrets(out, candSettings)
 			if detail == "" {
 				detail = err.Error()
 			}
-			code := config.ClassifyCertFailure(detail, mode)
-			config.SaveCertFailure(s.paths, mode, code, detail)
-			s.finishCertTask(false, code, nil, detail)
+			config.SaveCertFailure(s.paths, mode, CodeCoreReloadFailed, detail)
+			s.finishCertTask(false, CodeCoreReloadFailed, nil, detail)
 			return
 		}
+
+		if mode != config.CertModeManual {
+			if _, logOut, err := s.ops.WaitForCert(s.paths, candSettings, 120*time.Second); err != nil {
+				rollback()
+				detail := maskSecrets(logOut, candSettings)
+				if detail == "" {
+					detail = err.Error()
+				}
+				code := config.ClassifyCertFailure(detail, mode)
+				config.SaveCertFailure(s.paths, mode, code, detail)
+				s.finishCertTask(false, code, nil, detail)
+				return
+			}
+		}
+
 	}
 
-	// Step 2: New certificate verified! Commit new domain, regenerate 1 default Hysteria2 node,
-	// rotate subscription token, keep panel password and panel port.
+	// Commit the new address without changing credentials or subscriptions.
 	s.stateMu.Lock()
 	cur, err := config.LoadState(s.paths)
 	if err != nil {
@@ -775,13 +791,17 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 		return
 	}
 	// A draft can appear while ACME is waiting. Do not change its base address.
-	if len(config.ComputePending(cur)) > 0 {
+	if len(config.ComputePending(cur)) > 0 && (pair == nil || config.BaseDomain(cur.Settings) != target) {
 		s.stateMu.Unlock()
 		rollback()
 		s.finishCertTask(false, CodeCertPendingDrafts, nil, "")
 		return
 	}
 	cur.Settings.CertMode = mode
+	cur.Settings.ManualSource = config.ManualSource{}
+	if pair != nil {
+		cur.Settings.ManualSource = pair.Source
+	}
 	cur.Settings.ACMETLSALPN = candSettings.ACMETLSALPN
 	cur.Settings.Domain = target
 	if mode == config.CertModeIP {
@@ -847,6 +867,10 @@ func (s *Server) runCertDomainTask(mode config.CertMode, target, cfToken string,
 	newPanelURL := config.PanelBaseURL(cur.Settings)
 	s.stateMu.Unlock()
 
+	if pair != nil && config.BaseDomain(st.Settings) == target {
+		s.finishCertTask(true, CodeCertManualLoaded, nil, "")
+		return
+	}
 	synced, total := s.announceAddress(context.Background(), func(done, count int) {
 		s.certTaskMu.Lock()
 		s.certTask.params = map[string]any{"synced": done, "total": count, "url": newPanelURL}

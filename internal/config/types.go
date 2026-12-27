@@ -58,17 +58,18 @@ type TailscaleSettings struct {
 
 // Settings holds persisted server and certificate settings in state.json.
 type Settings struct {
-	CertMode       CertMode `json:"cert_mode"`
-	Domain         string   `json:"domain"`
-	ServerIP       string   `json:"server_ip"`
-	TLSEnv         TLSEnv   `json:"tls_env"`
-	ACMETLSALPN    bool     `json:"acme_tls_alpn,omitempty"`
-	ACMEServer     string   `json:"acme_server,omitempty"`
-	CFToken        string   `json:"cf_token,omitempty"`
-	Email          string   `json:"email,omitempty"`
-	PanelPort      int      `json:"panel_port"`
-	ClashAPIPort   int      `json:"clash_api_port"`
-	ClashAPISecret string   `json:"clash_api_secret"`
+	CertMode       CertMode     `json:"cert_mode"`
+	ManualSource   ManualSource `json:"manual_source,omitempty"`
+	Domain         string       `json:"domain"`
+	ServerIP       string       `json:"server_ip"`
+	TLSEnv         TLSEnv       `json:"tls_env"`
+	ACMETLSALPN    bool         `json:"acme_tls_alpn,omitempty"`
+	ACMEServer     string       `json:"acme_server,omitempty"`
+	CFToken        string       `json:"cf_token,omitempty"`
+	Email          string       `json:"email,omitempty"`
+	PanelPort      int          `json:"panel_port"`
+	ClashAPIPort   int          `json:"clash_api_port"`
+	ClashAPISecret string       `json:"clash_api_secret"`
 	// SingBoxAPIPort is the loopback gRPC-Web API used by the official dashboard.
 	SingBoxAPIPort int    `json:"singbox_api_port,omitempty"`
 	Lang           string `json:"lang"`

@@ -94,6 +94,10 @@ func (s *Server) checkCertificate() time.Duration {
 	if err != nil || s.isCertTaskRunning() {
 		return time.Minute
 	}
+	if !st.CustomActive() && st.Settings.CertMode == config.CertModeManual && st.Settings.ManualSource.External() {
+		s.syncExternal(st.Settings)
+		return 6 * time.Hour
+	}
 	if st.CustomActive() || !config.ManagedACME(st.Settings) {
 		return 6 * time.Hour
 	}

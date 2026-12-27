@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -443,6 +445,9 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 // Called by install.sh; sensitive values like CF_TOKEN are read from SG_CF_TOKEN env var (never CLI flags).
 func cmdInstallInit(paths config.Paths, args []string) error {
 	fs := flag.NewFlagSet("install-init", flag.ContinueOnError)
+	var source config.ManualSource
+	fs.StringVar(&source.Cert, "cert-file", "", "external certificate")
+	fs.StringVar(&source.Key, "key-file", "", "external key")
 	certMode := fs.String("cert-mode", "ip", "ip|port|dns|manual")
 	domain := fs.String("domain", "", "domain or public IP")
 	serverIP := fs.String("server-ip", "", "detected server public IP")
@@ -508,7 +513,15 @@ func cmdInstallInit(paths config.Paths, args []string) error {
 		defLang = "en"
 	}
 
+	if cm == config.CertModeManual {
+		if _, err := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), dom); err != nil {
+			return err
+		}
+	} else if source.External() {
+		return errors.New("manual mode required")
+	}
 	settings := config.Settings{
+		ManualSource:   source,
 		CertMode:       cm,
 		ACMETLSALPN:    (cm == config.CertModeIP || cm == config.CertModePort) && os.Getenv("SG_ACME_PORT") == "443",
 		Domain:         dom,
@@ -636,21 +649,141 @@ func cmdWaitCert(paths config.Paths, args []string) error {
 	return nil
 }
 
-// cmdVerifyCert validates manual certificate files under /etc/singgate/certs/.
+func manualProblem(pr printer, err error) error {
+	var detail string
+	switch err.Error() {
+	case "manual_path":
+		detail = pr.t("请输入 SingGate 目录之外的证书和私钥绝对路径")
+	case "manual_read":
+		detail = pr.t("未找到证书或私钥，请检查路径和读取权限")
+	case "manual_validity":
+		detail = pr.t("证书已过期或尚未生效")
+	case "manual_pair":
+		detail = pr.t("请检查 PEM 格式以及证书与私钥是否匹配")
+	default:
+		detail = pr.t("请使用证书覆盖的域名或本机 IP")
+	}
+	return fmt.Errorf(pr.t("手动证书校验失败：%s"), detail)
+}
+
+func manualTarget(pr printer, m *config.ManualPair, explicit, current, ip string, interactive bool, reader *bufio.Reader) (string, error) {
+	if explicit != "" {
+		if !m.ValidTarget(explicit, current, ip) {
+			return "", manualProblem(pr, errors.New("manual_target"))
+		}
+		return explicit, nil
+	}
+	c, e := m.Choices(context.Background(), current, ip)
+	if e != nil {
+		return "", manualProblem(pr, e)
+	}
+	if c.Host != "" {
+		return c.Host, nil
+	}
+	if !interactive {
+		return "", errors.New(pr.t("请用 --domain 指定证书覆盖的具体地址"))
+	}
+	for idx, h := range c.Hosts {
+		fmt.Fprintf(os.Stderr, "%d) %s\n", idx+1, h)
+	}
+	if len(c.Wildcards) > 0 {
+		fmt.Fprintln(os.Stderr, strings.Join(c.Wildcards, ", "))
+	}
+	for {
+		fmt.Fprint(os.Stderr, pr.t("请选择地址编号或输入证书覆盖的具体域名（q 取消）："))
+		line, err := reader.ReadString('\n')
+		if err != nil && line == "" {
+			return "", err
+		}
+		line = strings.TrimSpace(line)
+		if strings.EqualFold(line, "q") {
+			return "", errors.New(pr.t("已取消"))
+		}
+		if n, err := strconv.Atoi(line); err == nil && n > 0 && n <= len(c.Hosts) {
+			return c.Hosts[n-1], nil
+		}
+		if h := config.NormalizeHost(line); h != "" && !config.IsIP(h) && m.Covers(h) {
+			return h, nil
+		}
+		fmt.Fprintln(os.Stderr, pr.t("请使用证书覆盖的域名或本机 IP"))
+	}
+}
+
+// The installer captures only the selected address on stdout.
 func cmdVerifyCert(paths config.Paths, args []string) error {
 	fs := flag.NewFlagSet("verify-cert", flag.ContinueOnError)
 	domain := fs.String("domain", "", "domain or IP")
+	ip := fs.String("server-ip", "", "detected IP")
+	selectHost := fs.Bool("select", false, "select installation host")
+	interactive := fs.Bool("interactive", false, "ask when multiple hosts match")
+	var src config.ManualSource
+	fs.StringVar(&src.Cert, "cert-file", "", "certificate chain")
+	fs.StringVar(&src.Key, "key-file", "", "private key")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	config.AutoDiscoverManualCert(paths.CertsDir)
-	_, err := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), strings.TrimSpace(*domain))
-	return err
+	if !src.External() {
+		config.AutoDiscoverManualCert(paths.CertsDir)
+	}
+	if !*selectHost {
+		_, err := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), strings.TrimSpace(*domain))
+		return err
+	}
+	pr := printer{lang: detectLang("")}
+	m, err := config.ReadManual(paths, src, false)
+	if err != nil {
+		return manualProblem(pr, err)
+	}
+	h, err := manualTarget(pr, m, config.NormalizeHost(*domain), "", *ip, *interactive, bufio.NewReader(os.Stdin))
+	if err != nil {
+		return err
+	}
+	if err = m.Install(paths); err != nil {
+		return err
+	}
+	fmt.Println(h)
+	return nil
 }
 
-// cmdCert switches certificate mode and/or domain/IP safely:
-// refuses if pending drafts exist, obtains & verifies the new cert FIRST (full rollback on failure),
-// then regenerates 1 default Hysteria2 node and rotates the subscription token (keeping panel password & port).
+func chooseManual(paths config.Paths, pr printer, st config.State, explicit string, reader *bufio.Reader) (*config.ManualPair, string, error) {
+	ask := func(msg string) string {
+		fmt.Print(msg)
+		line, _ := reader.ReadString('\n')
+		return strings.TrimSpace(line)
+	}
+	for {
+		var src config.ManualSource
+		switch ask(pr.t("1. 使用服务器已有证书\n2. 上传证书文件\n请选择 [1/2]（q 取消）：")) {
+		case "1":
+			src.Cert = ask(pr.t("证书链绝对路径："))
+			src.Key = ask(pr.t("私钥绝对路径："))
+			if src.Cert == "" || src.Key == "" {
+				fmt.Println(pr.t("请输入 SingGate 目录之外的证书和私钥绝对路径"))
+				continue
+			}
+		case "2":
+			if err := os.MkdirAll(paths.CertsNewDir, 0750); err != nil {
+				return nil, "", err
+			}
+			pr.printf("证书目录已就绪：%s，请上传 fullchain.pem 和 privkey.pem", paths.CertsNewDir)
+			if ask(pr.t("上传后按回车检测（q 取消）：")) == "q" {
+				return nil, "", errors.New(pr.t("已取消"))
+			}
+			config.AutoDiscoverManualCert(paths.CertsNewDir)
+		default:
+			return nil, "", errors.New(pr.t("已取消"))
+		}
+		pair, err := config.ReadManual(paths, src, !src.External())
+		if err != nil {
+			fmt.Println(manualProblem(pr, err))
+			continue
+		}
+		host, err := manualTarget(pr, pair, explicit, config.BaseDomain(st.Settings), st.Settings.ServerIP, true, reader)
+		return pair, host, err
+	}
+}
+
+// Change certificate and address while retaining existing node and subscription identities.
 func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if !config.IsInstalled(paths) {
 		return errors.New(pr.t("尚未安装，请先运行一键安装命令"))
@@ -676,7 +809,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	pr.printf("  1) IP 证书（无需域名，TCP 80 或 443）")
 	pr.printf("  2) 端口模式（单域名，需解析到本机并开放 TCP 80 或 443）")
 	pr.printf("  3) Cloudflare DNS（DNS-01，支持泛域名，无需 80 端口）")
-	pr.printf("  4) 手动证书（自行上传 fullchain.pem 与 privkey.pem）")
+	pr.printf("  4) 手动证书（使用已有证书或上传文件）")
 
 	var mode config.CertMode
 	switch pr.prompt("请选择 [1-4]：") {
@@ -693,7 +826,15 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	}
 
 	target := config.NormalizeHost(domainArg)
-	if mode == config.CertModeIP {
+	var pair *config.ManualPair
+	var manualReader *bufio.Reader
+	if mode == config.CertModeManual {
+		manualReader = bufio.NewReader(os.Stdin)
+		pair, target, err = chooseManual(paths, pr, st, target, manualReader)
+		if err != nil {
+			return err
+		}
+	} else if mode == config.CertModeIP {
 		if target == "" {
 			target = config.NormalizeHost(st.Settings.ServerIP)
 			if target == "" {
@@ -783,30 +924,17 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		return errors.New(pr.t("TCP 80 和 443 均被占用，请使用域名和 DNS API"))
 	}
 
-	useCertsNew := false
-	if mode == config.CertModeManual {
-		_ = os.MkdirAll(paths.CertsNewDir, 0o750)
-		pr.printf("请将新证书放入 %s（或 %s）并命名为 fullchain.pem 和 privkey.pem，然后按回车继续…", paths.CertsNewDir, paths.CertsDir)
-		ans := strings.ToLower(pr.prompt("确认继续？ [y/N]："))
-		if !strings.HasPrefix(ans, "y") {
-			pr.printf("已取消")
-			return nil
-		}
-		config.AutoDiscoverManualCert(paths.CertsNewDir)
-		newCrt := filepath.Join(paths.CertsNewDir, "fullchain.pem")
-		newKey := filepath.Join(paths.CertsNewDir, "privkey.pem")
-		if _, err := config.ValidateCertPair(newCrt, newKey, target); err == nil {
-			useCertsNew = true
-		} else {
-			config.AutoDiscoverManualCert(paths.CertsDir)
-			if _, err2 := config.ValidateCertPair(paths.ManualCertPath(), paths.ManualKeyPath(), target); err2 != nil {
-				return fmt.Errorf(pr.t("手动证书校验失败：%s"), err2.Error())
-			}
-		}
-	} else {
+	{
 		pr.printf("将切换到：%s（%s）", target, certModeLabel(mode, pr))
 		pr.printf("保留现有节点、密码和订阅令牌。换址后请在客户端更新订阅地址。")
-		ans := strings.ToLower(pr.prompt("确认继续？ [y/N]："))
+		var ans string
+		if manualReader != nil {
+			fmt.Print(pr.t("确认继续？ [y/N]："))
+			ans, _ = manualReader.ReadString('\n')
+		} else {
+			ans = pr.prompt("确认继续？ [y/N]：")
+		}
+		ans = strings.ToLower(strings.TrimSpace(ans))
 		if !strings.HasPrefix(ans, "y") {
 			pr.printf("已取消")
 			return nil
@@ -820,7 +948,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	clusterPort := panel.ClusterInboundPort(paths)
 	oldExpected := config.ExpectedCorePorts(st, clusterPort)
 	rollback := func() {
-		if useCertsNew {
+		if pair != nil {
 			_ = oldCrt.Restore(paths.ManualCertPath())
 			_ = oldKey.Restore(paths.ManualKeyPath())
 		}
@@ -832,24 +960,18 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		_, _ = config.ReloadOrRestartCore(paths, oldExpected)
 	}
 
-	if useCertsNew {
-		b1, err1 := os.ReadFile(filepath.Join(paths.CertsNewDir, "fullchain.pem"))
-		b2, err2 := os.ReadFile(filepath.Join(paths.CertsNewDir, "privkey.pem"))
-		if err1 != nil || err2 != nil {
-			return fmt.Errorf(pr.t("手动证书校验失败：%s"), "certs.new read failed")
-		}
-		if err := config.AtomicWrite(paths.ManualCertPath(), b1, 0o640); err != nil {
-			rollback()
-			return err
-		}
-		if err := config.AtomicWrite(paths.ManualKeyPath(), b2, 0o640); err != nil {
+	if pair != nil {
+		if err := pair.Install(paths); err != nil {
 			rollback()
 			return err
 		}
 	}
-
 	candSettings := st.Settings
 	candSettings.CertMode = mode
+	candSettings.ManualSource = config.ManualSource{}
+	if pair != nil {
+		candSettings.ManualSource = pair.Source
+	}
 	candSettings.ACMETLSALPN = validationPort == 443
 	candSettings.Domain = target
 	if mode == config.CertModeIP {
@@ -859,49 +981,56 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		candSettings.CFToken = cfToken
 	}
 
-	pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
-	probeCfg, err := panel.CompileLiveServer(paths, st, candSettings)
-	if err != nil {
-		rollback()
-		return err
+	if pair == nil {
+		pr.printf("正在签发/验证新证书（最多等待 120 秒）…")
 	}
 	tmpCfg := paths.ConfigJSON + ".new"
-	if err := config.AtomicWrite(tmpCfg, probeCfg, 0o640); err != nil {
-		rollback()
-		return err
-	}
-	if out, err := config.ValidateConfigFile(paths, tmpCfg); err != nil {
-		_ = os.Remove(tmpCfg)
-		rollback()
-		return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
-	}
-	if err := os.Rename(tmpCfg, paths.ConfigJSON); err != nil {
-		_ = os.Remove(tmpCfg)
-		rollback()
-		return err
-	}
-	if mode == config.CertModeIP || mode == config.CertModePort {
-		config.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
-	}
-	expectedLive := config.ExpectedCorePorts(st, clusterPort)
-	if out, err := config.ReloadOrRestartCore(paths, expectedLive); err != nil {
-		rollback()
-		return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
-	}
-
-	if mode != config.CertModeManual {
-		if _, logOut, err := config.WaitForACMECert(paths, candSettings, 120*time.Second); err != nil {
+	// A parsed manual pair needs only the final validated reload.
+	if pair == nil {
+		probeCfg, err := panel.CompileLiveServer(paths, st, candSettings)
+		if err != nil {
 			rollback()
-			detail := logOut
-			if detail == "" {
-				detail = err.Error()
-			}
-			if cfToken != "" {
-				detail = strings.ReplaceAll(detail, cfToken, "***")
-			}
-			config.SaveCertFailure(paths, mode, config.ClassifyCertFailure(detail, mode), detail)
-			return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), detail)
+			return err
 		}
+
+		if err := config.AtomicWrite(tmpCfg, probeCfg, 0o640); err != nil {
+			rollback()
+			return err
+		}
+		if out, err := config.ValidateConfigFile(paths, tmpCfg); err != nil {
+			_ = os.Remove(tmpCfg)
+			rollback()
+			return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
+		}
+		if err := os.Rename(tmpCfg, paths.ConfigJSON); err != nil {
+			_ = os.Remove(tmpCfg)
+			rollback()
+			return err
+		}
+		if mode == config.CertModeIP || mode == config.CertModePort {
+			config.OpenFirewall([]string{fmt.Sprintf("%d/tcp", validationPort)})
+		}
+		expectedLive := config.ExpectedCorePorts(st, clusterPort)
+		if out, err := config.ReloadOrRestartCore(paths, expectedLive); err != nil {
+			rollback()
+			return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), out)
+		}
+
+		if mode != config.CertModeManual {
+			if _, logOut, err := config.WaitForACMECert(paths, candSettings, 120*time.Second); err != nil {
+				rollback()
+				detail := logOut
+				if detail == "" {
+					detail = err.Error()
+				}
+				if cfToken != "" {
+					detail = strings.ReplaceAll(detail, cfToken, "***")
+				}
+				config.SaveCertFailure(paths, mode, config.ClassifyCertFailure(detail, mode), detail)
+				return fmt.Errorf(pr.t("新证书获取失败，已自动回滚原配置：%s"), detail)
+			}
+		}
+
 	}
 
 	// Only the address changes. Preserve the existing node identities and token.
@@ -950,7 +1079,7 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 		_ = os.MkdirAll(paths.ClientDir, 0o700)
 		_ = config.AtomicWrite(filepath.Join(paths.ClientDir, "clash.yaml"), clashRaw, 0o600)
 	}
-	if useCertsNew {
+	if pair != nil && pair.Staged {
 		_ = os.RemoveAll(paths.CertsNewDir)
 	}
 	config.ClearCertFailure(paths)

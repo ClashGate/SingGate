@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { ApiError, fetchCertTask, postApi } from '../lib/api'
-import type { CertMode, CertTaskStatus, ClientState } from '../lib/types'
+import type { CertMode, CertTaskStatus, ClientState, ManualChoices } from '../lib/types'
 import type { ConfirmState } from '../components/ConfirmDialog'
 import { SgButton, SgInput, SgLinkButton, SgSelect } from '../components/AdaptiveControls'
 import { Modal, TaskDialog } from '../components/Modal'
@@ -81,6 +81,20 @@ export function CertsPage({
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
   const [newDomain, setNewDomain] = useState('')
+  const [external, setExternal] = useState(settings.cert_mode !== 'manual' || !!settings.manual_source?.cert)
+  const [sourceCert, setSourceCert] = useState(settings.manual_source?.cert || '')
+  const [sourceKey, setSourceKey] = useState(settings.manual_source?.key || '')
+  const [chainFile, setChainFile] = useState<File>()
+  const [keyFile, setKeyFile] = useState<File>()
+  const [manualPreview, setManualPreview] = useState<(ManualChoices & { fingerprint: string })>()
+  const [manualError, setManualError] = useState('')
+  const [fileSelection, setFileSelection] = useState(0)
+  const [reading, setReading] = useState(false)
+  const resetPreview = () => {
+    setManualPreview(undefined)
+    setManualError('')
+    setNewDomain('')
+  }
   const [syncNotice, setSyncNotice] = useState('')
   const [newPanelUrl, setNewPanelUrl] = useState('')
 
@@ -97,6 +111,7 @@ export function CertsPage({
 
   useEffect(() => {
     setNewDomain('')
+    setManualPreview(undefined)
     setPreferredMode(settings.cert_mode)
     setCfToken('')
     setCfTokenDirty(false)
@@ -140,6 +155,12 @@ export function CertsPage({
       return
     }
     if (snap.state) onStateUpdated(snap.state)
+    if (snap.ok && snap.state?.settings.cert_mode === 'manual') {
+      resetPreview()
+      setFileSelection(v => v + 1)
+      setChainFile(undefined)
+      setKeyFile(undefined)
+    }
     const msg = snap.code ? tCode(snap.code, snap.params) : snap.ok ? t('操作成功') : t('操作失败')
     if (snap.action === 'renew' && !snap.ok) {
       setRenewResult(msg)
@@ -228,6 +249,33 @@ export function CertsPage({
   const selectedMode = preferredMode
   const usesCFToken = selectedMode === 'dns' || selectedMode === 'cf-origin'
 
+  const manual = selectedMode === 'manual'
+  const ready = external ? !!sourceCert.trim() && !!sourceKey.trim() : !!chainFile && !!keyFile
+  const manualPayload = async () => external
+    ? { source: { cert: sourceCert.trim(), key: sourceKey.trim() } }
+    : { chain: await chainFile?.text(), key: await keyFile?.text() }
+  const inspectManual = async () => {
+    setReading(true)
+    resetPreview()
+    try {
+      if (!external && [chainFile, keyFile].some(f => (f?.size || 0) > 512 * 1024)) {
+        setManualError(t('证书和私钥文件各不能超过 512 KB。'))
+        return
+      }
+      const res = await postApi('/api/cert/manual', await manualPayload(), csrf, 15000)
+      if (!res.ok || !res.choices || !res.fingerprint) {
+        setManualError(tCode(res.code || 'cert_manual_invalid'))
+        return
+      }
+      setManualPreview({ ...res.choices, fingerprint: res.fingerprint })
+      setNewDomain(res.choices.host)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onUnauthorized()
+      else setManualError(t('读取失败，请检查文件和网络连接。'))
+    } finally {
+      setReading(false)
+    }
+  }
   const rawDomain = newDomain.trim()
   const parsedInput = rawDomain ? certificateHost(rawDomain) : ''
   const inputInvalid = rawDomain !== '' && !parsedInput
@@ -235,7 +283,7 @@ export function CertsPage({
   // Blank address keeps the current host when compatible, or auto-uses the server's public IP for IP certs.
   const currentCompatible = !!canonicalCurrent && supportsHost(selectedMode, canonicalCurrent, currentHostIsIP)
   const autoPulledIP = rawDomain === '' && selectedMode === 'ip' && !currentHostIsIP && !!publicIP
-  const resolvedHost = rawDomain !== ''
+  const resolvedHost = manual ? parsedInput : rawDomain !== ''
     ? parsedInput
     : selectedMode === 'ip'
       ? (currentHostIsIP ? canonicalCurrent : certificateHost(publicIP))
@@ -253,7 +301,7 @@ export function CertsPage({
     cfTokenDirty && cfToken.trim() !== ''
   const requiresToken = usesCFToken && !settings.has_cf_token && !cfToken.trim()
   const hasEffectiveChange = changingHost || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual'
-  const canSubmit = !checkNeeded && !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
+  const canSubmit = (!manual || (!!manualPreview && !!parsedInput && !parsedInput.includes('*'))) && !checkNeeded && !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
     !requiresToken && hasEffectiveChange && !(changingHost && pendingBlocksChange)
 
   const hostFieldError = inputInvalid
@@ -303,7 +351,9 @@ export function CertsPage({
         setBusy(false)
         return
       }
-      const res = changingHost
+      const res = manual
+        ? await postApi('/api/cert/manual', { ...await manualPayload(), domain: resolvedHost, fingerprint: manualPreview?.fingerprint }, csrf, 15000)
+        : changingHost
         ? await postApi(
             '/api/cert/domain',
             {
@@ -318,6 +368,10 @@ export function CertsPage({
             { mode: selectedMode, cf_token: usesCFToken ? cfToken.trim() : '' },
             csrf
           )
+      if (manual && !res.ok) {
+        if (res.code === 'manual_changed') resetPreview()
+        setManualError(tCode(res.code))
+      }
       if (res.ok && res.running) {
         startPolling(changingHost ? 'domain' : 'mode')
         return
@@ -361,6 +415,15 @@ export function CertsPage({
 
   const handleSubmit = () => {
     if (!canSubmit) return
+    if (manual) {
+      onOpenConfirm({
+        open: true, title: t('确认切换信息'),
+        message: t('将使用手动证书，面板地址为 {host}。节点和订阅令牌保持不变。', { host: resolvedHost }) +
+          (changingHost ? ' ' + t('换址后请在客户端更新订阅地址。') : ''),
+        confirmText: t('确认并校验更新'), tone: 'default', onConfirm: () => void executeSubmit(),
+      })
+      return
+    }
     const cfSummary = usesCFToken
       ? cfToken.trim()
         ? t('使用新填写的 Cloudflare 凭证')
@@ -421,12 +484,7 @@ export function CertsPage({
       return
     }
 
-    const message = selectedMode === 'manual' && settings.cert_mode === 'manual'
-      ? t(
-          '模式保持手动证书，地址保留 {host}。确认后将重新校验 /etc/singgate/certs/ 下的证书与私钥并生效，现有节点与订阅不变。',
-          { host: currentTarget }
-        )
-      : usesCFToken
+    const message = usesCFToken
         ? t(
             '模式：{oldMode} → {newMode}；地址保留 {host}；凭证：{cred}。确认后将先校验信息并签发证书，保留现有节点与订阅链接。',
             {
@@ -461,7 +519,6 @@ export function CertsPage({
   const guideTarget = changingHost ? resolvedHost : currentTarget
   const ipGuideTarget = guideTarget || publicIP || t('本机公网 IP')
   const domainGuideTarget = guideTarget || t('你的域名')
-  const manualGuideTarget = guideTarget || t('当前目标地址')
 
   return (
     <div id="certs-panel" className="space-y-6">
@@ -499,7 +556,7 @@ export function CertsPage({
               color: 'var(--sg-text)',
             }}
           >
-            {t('手动证书不会自动续期。更新文件后请点下方「校验切换信息」重新校验。')}
+            {settings.manual_source?.cert ? t('每 6 小时检查外部证书，更新后自动同步。续期由原证书管理程序负责。') : t('手动上传的证书不会自动续期，请在到期前上传新文件。')}
           </div>
         )}
 
@@ -536,12 +593,12 @@ export function CertsPage({
           </div>
         )}
 
-        {failure && settings.cert_mode !== 'manual' && (
+        {failure && (settings.cert_mode !== 'manual' || failure.mode === 'manual') && (
           <div role="alert" className="sg-callout is-danger space-y-2">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="space-y-1 min-w-0">
                 <div className="font-semibold">
-                  {t('上次证书签发失败（累计 {n} 次）', { n: failure.fails })}
+                  {failure.mode === 'manual' ? t('手动证书同步失败，已保留原证书。') : t('上次证书签发失败（累计 {n} 次）', { n: failure.fails })}
                 </div>
                 <div>{tCode(failure.code)}</div>
                 {failureTimeText && <div className="font-mono tabular-nums opacity-75">{failureTimeText}</div>}
@@ -641,8 +698,8 @@ export function CertsPage({
               name="cert_mode"
               label={t('证书方式')}
               value={selectedMode}
-              disabled={busy || taskRunning}
-              onValueChange={(value) => setPreferredMode(value as CertMode)}
+              disabled={busy || taskRunning || reading}
+              onValueChange={(value) => { resetPreview(); setChainFile(undefined); setKeyFile(undefined); setPreferredMode(value as CertMode) }}
               className="min-w-0 flex-1"
               options={MODES.map((mode) => ({
                 value: mode,
@@ -671,6 +728,48 @@ export function CertsPage({
             </SgButton>
           </div>
 
+          {manual ? (
+            <fieldset disabled={busy || taskRunning || reading} className="min-w-0 space-y-3 text-xs">
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {[true, false].map(value => (
+                  <label key={String(value)} className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="manual-source" checked={external === value}
+                      onChange={() => { setExternal(value); resetPreview(); setChainFile(undefined); setKeyFile(undefined) }} />
+                    {value ? t('使用服务器已有证书') : t('上传证书文件')}
+                  </label>
+                ))}
+              </div>
+              {external ? <>
+                <label className="block space-y-1">{t('证书链绝对路径')}
+                  <SgInput dir="ltr" value={sourceCert} onChange={e => { resetPreview(); setSourceCert(e.target.value) }}
+                    placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" className="w-full" spellCheck={false} />
+                </label>
+                <label className="block space-y-1">{t('私钥绝对路径')}
+                  <SgInput dir="ltr" value={sourceKey} onChange={e => { resetPreview(); setSourceKey(e.target.value) }}
+                    placeholder="/etc/letsencrypt/live/example.com/privkey.pem" className="w-full" spellCheck={false} />
+                </label>
+                <p style={{ color: 'var(--sg-text-muted)' }}>{t('只读原文件，每 6 小时自动同步。')}</p>
+              </> : <>
+                <label className="block">{t('证书链文件')}
+                  <input type="file" key={fileSelection} className="block w-full mt-1.5 file:rounded-lg file:border file:px-3 file:py-2 file:me-2" accept=".pem,.crt,.cer" onChange={e => { resetPreview(); setChainFile(e.target.files?.[0]) }} />
+                </label>
+                <label className="block">{t('私钥文件')}
+                  <input type="file" key={fileSelection} className="block w-full mt-1.5 file:rounded-lg file:border file:px-3 file:py-2 file:me-2" accept=".pem,.key" onChange={e => { resetPreview(); setKeyFile(e.target.files?.[0]) }} />
+                </label>
+              </>}
+              {manualPreview && <div className="space-y-2">
+                <div className="font-semibold">{t('面板访问地址')}</div>
+                {!!manualPreview.hosts?.length && <div className="flex flex-wrap gap-2">
+                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}>{host}</SgButton>)}
+                </div>}
+                {!!manualPreview.wildcards?.length && <>
+                  <p>{t('泛域名证书需要具体的访问地址。')} {manualPreview.wildcards.join(', ')}</p>
+                  <SgInput dir="ltr" value={newDomain} placeholder="panel.example.com" className="w-full" onChange={e => setNewDomain(e.target.value)} />
+                </>}
+              </div>}
+              {manualError && <div role="alert" className="sg-callout is-danger">{manualError}</div>}
+            </fieldset>
+          ) : (
           <div className="space-y-2">
             <label htmlFor="cert-new-host" className="block text-xs font-semibold" style={{ color: 'var(--sg-text-secondary)' }}>
               {t('目标域名或公网 IP')}
@@ -692,6 +791,8 @@ export function CertsPage({
               </p>
             )}
           </div>
+
+          )}
 
           {usesCFToken && (
             <div className="space-y-1.5">
@@ -754,7 +855,7 @@ export function CertsPage({
           )}
           {taskRunning && !taskAction.endsWith('renew') && (
             <p className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
-              {taskAction === 'domain'
+              {manual ? t('正在校验证书并应用配置…') : taskAction === 'domain'
                 ? t('正在为新目标签发证书（若失败将自动回滚）… 已耗时 {s} 秒', { s: taskElapsed })
                 : t('正在签发并验证证书… 已耗时 {s} 秒', { s: taskElapsed })}
             </p>
@@ -765,11 +866,11 @@ export function CertsPage({
               tone="primary"
               size="md"
               className="w-full"
-              disabled={!canSubmit}
-              onClick={handleSubmit}
-              icon={busy || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
+              disabled={manual && !manualPreview ? !ready || reading || busy || checkNeeded : !canSubmit}
+              onClick={manual && !manualPreview ? inspectManual : handleSubmit}
+              icon={busy || reading || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             >
-              {busy || taskRunning ? t('处理中…') : t('校验切换信息')}
+              {reading ? t('正在识别证书…') : busy || taskRunning ? t('处理中…') : manual && !manualPreview ? t('识别证书') : t('校验切换信息')}
             </SgButton>
           </div>
         </Panel>
@@ -783,7 +884,7 @@ export function CertsPage({
         elapsed={taskRunning ? taskElapsed : 0}
         onDismiss={taskRunning ? () => setShowProgress(false) : undefined}
         message={!busy || !showProgress ? '' : taskAction.endsWith('renew') ? t('正在申请并验证新证书，请稍候…') : !taskRunning ? t('正在提交证书设置…')
-          : taskAction === 'domain' ? syncNotice || t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
+          : manual ? syncNotice || t('正在校验证书并应用配置…') : taskAction === 'domain' ? syncNotice || t('正在为新地址签发证书，失败时将自动回滚…') : t('正在签发并验证证书…')} />
       <Modal
         open={guideOpen}
         title={
@@ -835,11 +936,9 @@ export function CertsPage({
 
           {guideMode === 'manual' && (
             <ol className="sg-cert-steps">
-              <li>{t('准备包含 {domain} 的完整证书链与私钥（支持泛域名证书）。', { domain: manualGuideTarget })}</li>
-              <li>{changingHost
-                ? t('将新证书和私钥放到 /etc/singgate/certs.new/，命名为 fullchain.pem 和 privkey.pem。')
-                : t('上传至 /etc/singgate/certs/，命名为 fullchain.pem 与 privkey.pem（或 .crt / .key）。')}</li>
-              {!changingHost && <li>{t('点击「校验切换信息」校验并启用。到期前替换文件后再次校验即可。')}</li>}
+              <li>{t('使用已有证书时填写服务器绝对路径，或上传 PEM 格式的证书链与私钥。')}</li>
+              <li>{t('自动识别证书地址，多个地址时可自行选择。')}</li>
+              <li>{t('每 6 小时检查外部证书，更新后自动同步。续期由原证书管理程序负责。')}</li>
             </ol>
           )}
 

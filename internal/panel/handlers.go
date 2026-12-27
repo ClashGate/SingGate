@@ -56,6 +56,7 @@ type ClientState struct {
 
 // PublicSettings exposes panel settings to the authenticated admin UI.
 type PublicSettings struct {
+	ManualSource         config.ManualSource     `json:"manual_source"`
 	CertMode             config.CertMode         `json:"cert_mode"`
 	Domain               string                  `json:"domain"`
 	ServerIP             string                  `json:"server_ip"`
@@ -269,7 +270,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 
 	var certFailure *config.CertFailure
-	if st.Settings.CertMode != config.CertModeManual {
+	if st.Settings.CertMode != config.CertModeManual || st.Settings.ManualSource.External() {
 		certFailure = config.LoadCertFailure(s.paths)
 	}
 
@@ -307,6 +308,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		ClashSubURL:         config.ClashSubscriptionURL(st.Settings, auth.SubToken),
 		ClashImportURL:      config.ClashSubscriptionImportURL(st.Settings, auth.SubToken),
 		Settings: PublicSettings{
+			ManualSource:         st.Settings.ManualSource,
 			CertMode:             st.Settings.CertMode,
 			Domain:               st.Settings.Domain,
 			ServerIP:             st.Settings.ServerIP,
