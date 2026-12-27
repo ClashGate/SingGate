@@ -552,7 +552,7 @@ export function CertsPage({
           </div>
         )}
 
-        {!isMissing && settings.cert_mode === 'manual' && (
+        {!isMissing && settings.cert_mode === 'manual' && !settings.manual_source?.cert && (
           <div
             className="rounded-xl border px-4 py-3 text-xs leading-relaxed"
             style={{
@@ -561,7 +561,7 @@ export function CertsPage({
               color: 'var(--sg-text)',
             }}
           >
-            {settings.manual_source?.cert ? t('每 6 小时检查外部证书，更新后自动同步。续期由原证书管理程序负责。') : t('手动上传的证书不会自动续期，请在到期前上传新文件。')}
+            {t('手动上传的证书不会自动续期，请在到期前上传新文件。')}
           </div>
         )}
 
@@ -753,7 +753,6 @@ export function CertsPage({
                   <SgInput dir="ltr" value={sourceKey} onChange={e => { resetPreview(); setSourceKey(e.target.value) }}
                     placeholder="/etc/letsencrypt/live/example.com/privkey.pem" className="w-full" spellCheck={false} />
                 </label>
-                <p style={{ color: 'var(--sg-text-muted)' }}>{t('只读原文件，每 6 小时自动同步。')}</p>
               </> : <>
                 <label className="block">{t('证书链文件')}
                   <input type="file" key={fileSelection} className="block w-full mt-1.5 file:rounded-lg file:border file:px-3 file:py-2 file:me-2" accept=".pem,.crt,.cer" onChange={e => { resetPreview(); setChainFile(e.target.files?.[0]) }} />
@@ -946,14 +945,12 @@ export function CertsPage({
             <ol className="sg-cert-steps">
               <li>{t('使用已有证书时填写服务器绝对路径，或上传 PEM 格式的证书链与私钥。')}</li>
               <li>{t('自动识别证书地址，多个地址时可自行选择。')}</li>
-              <li>{t('每 6 小时检查外部证书，更新后自动同步。续期由原证书管理程序负责。')}</li>
             </ol>
           )}
 
           {guideMode === 'ip' && (
             <ol className="sg-cert-steps">
               <li>{t("直接用本机公网 IP（{domain}）申请 Let's Encrypt 短期证书，无需域名或 Cloudflare。", { domain: ipGuideTarget })}</li>
-              <li>{t('证书有效期约 6 天，系统每 6 小时自动检查并通过 ARI 续期。')}</li>
               <li>{t('证书申请和续期需要放行选用的 TCP 端口（80 或 443）。')}</li>
             </ol>
           )}
