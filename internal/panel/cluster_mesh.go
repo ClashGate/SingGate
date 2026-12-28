@@ -261,7 +261,7 @@ func (s *Server) reloadServerWithCluster() error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, err := config.LoadState(s.paths)
-	if err != nil || len(st.DefaultConfig) > 0 {
+	if err != nil || st.CustomActive() {
 		return errPeer
 	}
 	return s.reloadClusterLocked(st, s.clusterCompileOptions(), false)
@@ -270,6 +270,9 @@ func (s *Server) reloadServerWithCluster() error {
 // Caller holds stateMu. Publish changed routing/imports or a rebased custom
 // baseline only once the core has successfully loaded the matching config.
 func (s *Server) reloadClusterLocked(st config.State, cc config.ClusterCompile, save bool) error {
+	if st.CustomActive() {
+		return errPeer
+	}
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 	if err != nil {
 		return err
@@ -277,15 +280,6 @@ func (s *Server) reloadClusterLocked(st config.State, cc config.ClusterCompile, 
 	oldCfg, err := os.ReadFile(s.paths.ConfigJSON)
 	if err != nil && !os.IsNotExist(err) {
 		return err
-	}
-	if st.CustomActive() {
-		base := newCfg
-		newCfg, err = config.RebaseCustom(st.DefaultConfig, oldCfg, base)
-		if err != nil {
-			return err
-		}
-		st.DefaultConfig = base
-		save = true
 	}
 	return s.installClusterConfig(st, cc, oldCfg, newCfg, func() error {
 		if save {
@@ -532,11 +526,12 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	}
 	st.DefaultConfig = nil
 	if b.Custom != nil {
-		st.DefaultConfig = newCfg
 		newCfg, err = b.Custom.Apply(newCfg)
 		if err != nil {
 			return empty, errIncompatible
 		}
+		st.Settings.CustomServerEnabled = true
+		st.ManualConfig = true
 	}
 	client, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
@@ -600,7 +595,7 @@ func (s *Server) syncConfigToPeer(ctx context.Context, origin, password string) 
 		var live []byte
 		live, err = os.ReadFile(s.paths.ConfigJSON)
 		if err == nil {
-			custom, err = config.ReadCustomSettings(st.DefaultConfig, live)
+			custom, err = config.ReadCustomSettings(live, live)
 		}
 	}
 	s.stateMu.Unlock()

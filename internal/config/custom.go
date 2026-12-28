@@ -402,7 +402,7 @@ func normalizeManagedTLSPaths(p Paths, doc map[string]any) bool {
 	}
 	return true
 }
-func (s State) CustomActive() bool { return len(s.DefaultConfig) > 0 }
+func (s State) CustomActive() bool { return s.Settings.CustomServerEnabled }
 
 func hasClusterInbound(doc map[string]any) bool {
 	inbounds, _ := doc["inbounds"].([]any)

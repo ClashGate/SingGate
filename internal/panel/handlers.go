@@ -18,6 +18,7 @@ import (
 type ClientState struct {
 	CustomActive        bool                   `json:"custom_active"`
 	CustomServerEnabled bool                   `json:"custom_server_enabled"`
+	ManualConfig        bool                   `json:"manual_config"`
 	ClientRouting       config.ClientRouting   `json:"client_routing"`
 	Routing             config.Routing         `json:"routing"`
 	RoutingDefaults     config.Routing         `json:"routing_defaults"`
@@ -302,7 +303,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 	return ClientState{
 		CustomActive:        st.CustomActive(),
-		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
+		CustomServerEnabled: st.CustomActive(),
+		ManualConfig:        st.ManualConfig,
 		ClientRouting:       st.ClientRouting,
 		Routing:             st.Routing,
 		Targets:             config.ServerTargetsForCluster(st.Sources, cc),
@@ -333,7 +335,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			RemoteControlEnabled: st.Settings.RemoteControlEnabled,
 			NodeName:             func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
 			NodeNameSet:          func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
-			CustomServerEnabled:  st.Settings.CustomServerEnabled || st.CustomActive(),
+			CustomServerEnabled:  st.CustomActive(),
 			Tailscale:            ts,
 		},
 		Status: StatusView{

@@ -379,8 +379,12 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 		return err
 	}
 	if !st.CustomActive() {
-		if len(config.ComputePending(st)) > 0 {
-			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
+		if len(config.ComputePending(st)) > 0 || st.ManualConfig {
+			if st.ManualConfig {
+				pr.printf("当前配置含直接编辑的内容，已保留，待在面板应用后才会覆盖")
+			} else {
+				pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
+			}
 		} else {
 			compiled, err := panel.CompileLiveServer(paths, st, st.Settings)
 			if err != nil {

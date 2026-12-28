@@ -55,8 +55,22 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
 		return
 	}
+	if body.CustomServerEnabled != nil {
+		code, err := s.setCustomMode(*body.CustomServerEnabled)
+		if err != nil {
+			if code == "" {
+				code = CodeCustomInvalid
+			}
+			s.respondMutation(w, r, false, code, nil, "", sess.CSRF)
+			return
+		}
+		if body.AutoUpdate == nil && body.MCPEnabled == nil && body.RemoteControlEnabled == nil && body.NodeName == nil {
+			s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
+			return
+		}
+	}
 	s.stateMu.Lock()
-	if (body.MCPEnabled != nil || body.RemoteControlEnabled != nil || body.CustomServerEnabled != nil) && s.isCertTaskRunning() {
+	if (body.MCPEnabled != nil || body.RemoteControlEnabled != nil) && s.isCertTaskRunning() {
 		s.stateMu.Unlock()
 		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
 		return
@@ -83,9 +97,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		if *body.RemoteControlEnabled && st.Settings.RemoteControlToken == "" {
 			st.Settings.RemoteControlToken = config.TokenHex(8)
 		}
-	}
-	if body.CustomServerEnabled != nil {
-		st.Settings.CustomServerEnabled = *body.CustomServerEnabled
 	}
 	if body.NodeName != nil {
 		name, err := config.ValidateLocalClusterNodeName(*body.NodeName)

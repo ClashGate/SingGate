@@ -106,11 +106,24 @@ func LoadState(p Paths) (State, error) {
 		st.SchemaVersion = 1
 	}
 	NormalizeClientRouting(&st)
+	// Older builds kept a second template in default_config and could write it
+	// back over config.json. Keep the file that is already on disk, drop the
+	// snapshot, and leave editing open so the panel does not treat the file as
+	// its own again until the user leaves and applies.
+	if len(st.DefaultConfig) > 0 {
+		st.DefaultConfig = nil
+		st.Settings.CustomServerEnabled = true
+		st.ManualConfig = true
+		if err := SaveState(p, st); err != nil {
+			return State{}, err
+		}
+	}
 	return st, nil
 }
 
 // SaveState writes state.json atomically with 0600 permissions.
 func SaveState(p Paths, st State) error {
+	st.DefaultConfig = nil
 	if st.SchemaVersion == 0 {
 		st.SchemaVersion = 1
 	}

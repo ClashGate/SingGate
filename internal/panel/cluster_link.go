@@ -261,11 +261,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 		return s.reconcileMeshLocked(st, old)
 	}
 	if st.CustomActive() {
-		before := old.compileOptions()
-		before.Imported = st.ImportedNodes
-		if !config.ManagedDefault(s.paths, st, st.DefaultConfig, before) {
-			return errPeer
-		}
+		return errPeer
 	}
 	next := peerStore{Inbound: old.Inbound, Members: slices.Clone(old.Members), Removed: map[string]int64{}}
 	now := time.Now().Unix()

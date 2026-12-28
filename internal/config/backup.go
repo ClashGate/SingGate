@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strconv"
 
 	"github.com/ClashGate/SingGate/internal/version"
@@ -48,7 +49,7 @@ type Backup struct {
 func ExportBackup(st State, live []byte) ([]byte, error) {
 	b := Backup{Format: backupFormat, Version: version.Version}
 	if st.CustomActive() {
-		c, e := ReadCustomSettings(st.DefaultConfig, live)
+		c, e := ReadCustomSettings(live, live)
 		if e != nil {
 			return nil, ErrBackup
 		}
@@ -117,7 +118,11 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 		return plan, ErrBackup
 	}
 	if b.Custom != nil {
-		doc, e := EditorDocument(st.DefaultConfig)
+		base, e := os.ReadFile(p.ConfigJSON)
+		if e != nil {
+			return plan, ErrBackup
+		}
+		doc, e := EditorDocument(base)
 		if e != nil {
 			return plan, ErrBackup
 		}
@@ -145,7 +150,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 			return plan, ErrBackup
 		}
 		edited, _ := json.Marshal(m)
-		plan.Server, e = CustomCandidate(st.DefaultConfig, edited)
+		plan.Server, e = CustomCandidate(base, edited)
 		if e != nil {
 			return plan, ErrBackup
 		}

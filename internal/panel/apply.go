@@ -129,6 +129,7 @@ func (s *Server) applyDraft() error {
 		auth.SubToken = st.PendingSubToken
 		st.PendingSubToken = ""
 	}
+	st.ManualConfig = false
 	return s.commitAppliedState(st, oldState, auth, rotatingToken, oldAuthRaw, oldStateRaw, oldCfg, oldCfgErr, clusterPort, clientRaw)
 }
 

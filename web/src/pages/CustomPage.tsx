@@ -1,6 +1,6 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
-import { AlignLeft, Download, FileUp, RotateCcw } from 'lucide-react'
+import { AlignLeft, Download, FileUp } from 'lucide-react'
 import { postApi } from '../lib/api'
 import type { ApiResult, ClientState } from '../lib/types'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
@@ -22,10 +22,10 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
   const [error, setError] = useState('')
   const [syntaxError, setSyntaxError] = useState('')
   const [reload, setReload] = useState(0)
-  const [confirm, setConfirm] = useState<'apply' | 'restore' | 'reload' | 'load-file' | null>(null)
+  const [confirm, setConfirm] = useState<'apply' | 'leave' | 'reload' | 'load-file' | null>(null)
   const [pendingFileText, setPendingFileText] = useState<string | null>(null)
   const dirty = !!view && text !== view.document
-  const mode = dirty ? view.active : !!state.custom_active
+  const editing = !!state.custom_active
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => {
@@ -60,15 +60,31 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
       if (current) setError('custom_invalid')
     })
     return () => { current = false }
-  }, [state.csrf, mode, reload])
+  }, [state.csrf, editing, reload])
+
+  async function switchMode(next: boolean) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const res = await postApi('/api/settings', { custom_server_enabled: next }, state.csrf)
+      if (res.state) ingest(res.state)
+      if (!res.ok) setError(res.code || 'custom_invalid')
+    } catch {
+      setError('custom_invalid')
+    } finally {
+      setBusy(false)
+      setConfirm(null)
+    }
+  }
 
   async function commit() {
-    if (!view || !confirm || confirm === 'reload' || confirm === 'load-file' || busy) return
+    if (!view || confirm !== 'apply' || busy) return
     setBusy(true)
     setError('')
     setSyntaxError('')
     try {
-      const body = { action: confirm, revision: view.revision, document: confirm === 'apply' ? text : '' }
+      const body = { action: 'apply', revision: view.revision, document: text }
       const res = await postApi('/api/custom', body, state.csrf)
       if (res.ok && res.state) {
         ingest(res.state)
@@ -125,30 +141,33 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-base font-bold tracking-tight">{t('自定义服务端')}</h2>
-              <span className={`sg-pill ${state.custom_active ? 'is-warn' : 'is-live'}`}>
-                {state.custom_active ? t('当前：自定义配置') : t('当前：默认服务端模板')}
+              <span className={`sg-pill ${editing ? 'is-warn' : 'is-live'}`}>
+                {editing ? t('当前：可直接编辑') : t('当前：面板管理')}
               </span>
             </div>
             <p className="text-xs" style={{ color: 'var(--sg-text-muted)' }}>
-              {t('直接编辑完整的服务端配置，校验通过后立即生效。')}
+              {editing
+                ? t('可以直接编辑这份配置。保存前只做 sing-box 校验，失败不会写入。')
+                : t('这份配置由面板管理。进入编辑不会改文件，也不会重载内核。')}
             </p>
           </div>
-          {view?.active && (
-            <SgButton
-              tone="danger"
-              size="sm"
-              disabled={busy}
-              className="shrink-0"
-              onClick={() => setConfirm('restore')}
-              icon={busy ? <Spinner size={13} /> : <RotateCcw size={13} />}
-            >
-              {busy ? t('正在恢复默认服务端模板…') : t('恢复默认服务端模板')}
-            </SgButton>
-          )}
+          <SgButton
+            tone={editing ? 'danger' : 'primary'}
+            size="sm"
+            disabled={busy || (!editing && state.pending_count > 0)}
+            className="shrink-0"
+            onClick={() => {
+              if (editing && dirty) setConfirm('leave')
+              else void switchMode(!editing)
+            }}
+            icon={busy ? <Spinner size={13} /> : undefined}
+          >
+            {editing ? t('回到面板管理') : t('直接编辑这份配置')}
+          </SgButton>
         </div>
 
         <div className="sg-callout is-warn">
-          <p>{t('请勿修改系统凭证、监听路径或集群首条直连规则；未应用的内容退出后不保留。')}</p>
+          <p>{t('切换只打开或关闭编辑，不改配置文件。回到面板管理后，文件会保持你编过的内容，直到你在面板应用。')}</p>
         </div>
 
         {state.pending_count > 0 && (
@@ -165,7 +184,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
             autoComplete="off"
             autoCapitalize="off"
             value={text}
-            disabled={busy}
+            disabled={busy || !editing}
             onChange={(e) => {
               setText(e.target.value)
               setConfirm(null)
@@ -190,15 +209,15 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           <SgButton
             tone="primary"
             size="sm"
-            disabled={!view || busy || state.pending_count > 0 || !text.trim()}
+            disabled={!editing || !view || busy || state.pending_count > 0 || !text.trim()}
             onClick={() => setConfirm('apply')}
           >
-            {t('校验并应用自定义配置')}
+            {t('校验并保存配置')}
           </SgButton>
           <SgButton
             tone="secondary"
             size="sm"
-            disabled={!view || busy || !text.trim()}
+            disabled={!editing || !view || busy || !text.trim()}
             onClick={formatJSON}
             icon={<AlignLeft size={13} />}
           >
@@ -223,7 +242,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           <SgButton
             tone="secondary"
             size="sm"
-            disabled={busy || !view}
+            disabled={busy || !view || !editing}
             onClick={() => fileRef.current?.click()}
             icon={<FileUp size={13} />}
           >
@@ -245,15 +264,15 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
 
       <Modal
         open={!!confirm}
-        progress={busy ? confirm === 'restore' ? t('正在恢复默认服务端模板…') : t('正在校验并应用自定义配置…') : undefined}
+        progress={busy && confirm === 'apply' ? t('正在校验并保存配置…') : undefined}
         title={
-          confirm === 'restore'
-            ? t('恢复默认服务端模板')
+          confirm === 'leave'
+            ? t('回到面板管理')
             : confirm === 'reload'
               ? t('重新载入线上配置')
               : confirm === 'load-file'
                 ? t('从本地文件载入')
-                : t('校验并应用自定义配置')
+                : t('校验并保存配置')
         }
         maxWidth="max-w-sm"
         closeLabel={t('关闭')}
@@ -262,11 +281,9 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
         {confirm && (
           <div className="space-y-4">
             <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
-              {confirm === 'restore'
-                ? t('恢复默认服务端模板会重载内核并中断现有连接。确认继续？')
-                : confirm === 'reload' || confirm === 'load-file'
-                  ? t('放弃未保存的修改？')
-                  : t('自定义配置会在确认后重载内核，现有连接将短暂中断。')}
+              {confirm === 'leave' || confirm === 'reload' || confirm === 'load-file'
+                ? t('放弃未保存的修改？')
+                : t('校验通过后才会写入这份配置，并重载内核，现有连接会短暂中断。')}
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <SgButton tone="secondary" size="sm" disabled={busy} onClick={() => { setConfirm(null); setPendingFileText(null) }}>
@@ -288,6 +305,8 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
                     }
                     setPendingFileText(null)
                     setConfirm(null)
+                  } else if (confirm === 'leave') {
+                    void switchMode(false)
                   } else {
                     void commit()
                   }
@@ -296,11 +315,11 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
               >
                 {busy
                   ? t('应用中…')
-                  : confirm === 'restore'
-                    ? t('确认恢复默认配置')
+                  : confirm === 'leave'
+                    ? t('回到面板管理')
                     : confirm === 'reload' || confirm === 'load-file'
                       ? t('确认操作')
-                      : t('确认应用自定义配置')}
+                      : t('确认保存配置')}
               </SgButton>
             </div>
           </div>

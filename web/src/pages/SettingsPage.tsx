@@ -336,7 +336,7 @@ export function SettingsPage({
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
             </h2>
-            {!liquid && <span className="sg-setting-description">{t('直接编辑 singbox 服务端配置')}</span>}
+            {!liquid && <span className="sg-setting-description">{t('开启后可直接编辑这份配置；关闭后由面板管理。切换不会改文件，也不会重载内核。')}</span>}
           </div>
           <Switch
             checked={customEnabled}

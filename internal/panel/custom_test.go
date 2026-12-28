@@ -40,8 +40,8 @@ func customFixture(t *testing.T) (*Server, config.Paths, customView, []byte) {
 		t.Fatal(e)
 	}
 	v, _, e := s.customView(st)
-	if e != nil || strings.Contains(v.Document, st.Settings.ClashAPISecret) || strings.Contains(v.Document, st.Sources[0].Nodes[0].Password) {
-		t.Fatal("editor redaction failed")
+	if e != nil || !strings.Contains(v.Document, st.Sources[0].Nodes[0].Password) || strings.Contains(v.Document, "[managed]") {
+		t.Fatal("editor did not show the real configuration")
 	}
 	return s, p, v, raw
 }
@@ -170,4 +170,75 @@ func TestCustomHTTP(t *testing.T) {
 	}
 	post(endpoint, map[string]string{"action": "restore", "revision": active.Revision}, 200)
 	post("/api/routing", map[string]string{"final": "direct"}, 200)
+}
+
+func TestCustomModeKeepsOneConfig(t *testing.T) {
+	s, p, v, original := customFixture(t)
+	var reloads int
+	reload := s.ops.ReloadCore
+	s.ops.ReloadCore = func(paths config.Paths, ports []int) (string, error) {
+		reloads++
+		return reload(paths, ports)
+	}
+	if e := s.switchCustom(v.Revision, false, nil); e != nil {
+		t.Fatal(e)
+	}
+	if reloads != 0 {
+		t.Fatal("entering custom reloaded the core")
+	}
+	got, e := os.ReadFile(p.ConfigJSON)
+	if e != nil || !bytes.Equal(got, original) {
+		t.Fatal("entering custom changed config.json")
+	}
+	st, e := config.LoadState(p)
+	if e != nil || !st.CustomActive() || len(st.DefaultConfig) != 0 {
+		t.Fatal("custom mode did not open on the same file")
+	}
+	view, _, e := s.customView(st)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(view.Document, st.Sources[0].Nodes[0].Password) || strings.Contains(view.Document, "[managed]") {
+		t.Fatal("editor did not show the real configuration")
+	}
+	edit := strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1)
+	if edit == view.Document {
+		t.Fatal("fixture missing log level")
+	}
+	if _, err := config.CustomCandidate(original, []byte(edit)); err == nil {
+		t.Fatal("old whitelist accepted the edit")
+	}
+	if e = s.switchCustom(view.Revision, false, []byte(edit)); e != nil {
+		t.Fatal(e)
+	}
+	live, e := os.ReadFile(p.ConfigJSON)
+	if e != nil || !bytes.Contains(live, []byte(`"level": "debug"`)) || bytes.Contains(live, []byte("[managed]")) {
+		t.Fatal("validated edit was not saved")
+	}
+	if !bytes.Contains(live, []byte(st.Sources[0].Nodes[0].Password)) {
+		t.Fatal("save dropped a real credential")
+	}
+	st, e = config.LoadState(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	view, _, e = s.customView(st)
+	if e != nil {
+		t.Fatal(e)
+	}
+	reloadsBeforeExit := reloads
+	if e = s.switchCustom(view.Revision, true, nil); e != nil {
+		t.Fatal(e)
+	}
+	if reloads != reloadsBeforeExit {
+		t.Fatal("leaving custom reloaded the core")
+	}
+	after, e := os.ReadFile(p.ConfigJSON)
+	if e != nil || !bytes.Equal(after, live) {
+		t.Fatal("leaving custom changed config.json")
+	}
+	st, e = config.LoadState(p)
+	if e != nil || st.CustomActive() || len(st.DefaultConfig) != 0 {
+		t.Fatal("custom mode stayed open")
+	}
 }

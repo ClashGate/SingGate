@@ -168,6 +168,7 @@ export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean
   custom_server_enabled?: boolean
+  manual_config?: boolean
   routing: Routing
   routing_defaults: Routing
   client_routing: Routing & { disable_regional?: boolean }

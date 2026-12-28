@@ -303,21 +303,14 @@ export function App() {
     [armToastTimer]
   )
 
-  const customServerEnabled = !!(
-    state?.custom_active ||
-    state?.custom_server_enabled ||
-    state?.settings.custom_server_enabled
-  )
-
   const tabLockedMessage = useCallback(
     (tab: TabKey): string => {
-      if (tab === 'advanced' && !customServerEnabled) return t('请先到设置页开启自定义服务端')
       if (state?.custom_active && (tab === 'routing' || tab === 'outbounds' || tab === 'nodes' || tab === 'certs')) {
-        return t('已启用自定义服务端配置，请自行修改相关配置')
+        return t('正在直接编辑这份配置，请在自定义服务端里修改。')
       }
       return ''
     },
-    [customServerEnabled, state?.custom_active, t]
+    [state?.custom_active, t]
   )
 
   const stateRevision = useRef(0)
@@ -753,6 +746,17 @@ export function App() {
 
   const handleApply = () => {
     if (!state) return
+    if (state.manual_config) {
+      setConfirm({
+        open: true,
+        title: t('应用配置'),
+        message: t('应用会用面板状态重新生成配置，并取代你直接编辑过的内容。singbox 重载会短暂中断现有连接。'),
+        confirmText: t('仍然应用'),
+        tone: 'warn',
+        onConfirm: () => void runMutation('/api/apply', {}, '/api/apply'),
+      })
+      return
+    }
     if (state.pending_count > 0) {
       void runMutation('/api/apply', {}, '/api/apply')
       return
@@ -1208,7 +1212,7 @@ export function App() {
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
                       <span className="sg-rail-label">{t('运行状态')}</span>
                     </span>
-                    <span className="sg-rail-mode">{state.custom_active ? t('自定义') : t('默认模板')}</span>
+                    <span className="sg-rail-mode">{state.custom_active ? t('可直接编辑') : t('面板管理')}</span>
                   </div>
                   <div className="sg-rail-main">
                     <span className={`sg-live-dot is-${coreMeta.tone}`} />
@@ -1408,7 +1412,7 @@ export function App() {
               )}
 
               {activeTab === 'cluster' && <ClusterPage onNotify={showToast} onUnauthorized={() => { setAuthed(false); setState(null); showToast(tCode('session_expired'), false) }} state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
-              {customServerEnabled && activeTab === 'advanced' && (
+              {activeTab === 'advanced' && (
                 <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
               {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} onNotify={showToast} />}

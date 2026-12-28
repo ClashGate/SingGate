@@ -36,34 +36,9 @@ func ensureRuntimeAPIState(paths config.Paths) (bool, error) {
 		return false, err
 	}
 
-	if st.CustomActive() {
-		oldBase := append([]byte(nil), st.DefaultConfig...)
-		oldLive, err := os.ReadFile(paths.ConfigJSON)
-		if err != nil {
-			return false, err
-		}
-		newBase, err := panel.CompileLiveServer(paths, st, st.Settings)
-		if err != nil {
-			return false, err
-		}
-		next, err := config.RebaseCustom(oldBase, oldLive, newBase)
-		if err != nil {
-			return false, err
-		}
-		if err := installRuntimeConfig(paths, next); err != nil {
-			return false, err
-		}
-		st.DefaultConfig = newBase
-		if err := config.SaveState(paths, st); err != nil {
-			_ = config.AtomicWrite(paths.ConfigJSON, oldLive, 0o640)
-			return false, err
-		}
-		return true, nil
-	}
-
-	// A pending draft intentionally keeps the live config unchanged; the new
-	// port takes effect on Apply, which compiles from the persisted state.
-	if len(config.ComputePending(st)) > 0 {
+	// Direct editing and pending drafts keep config.json unchanged. The new
+	// port is stored in state and written the next time the panel applies.
+	if st.CustomActive() || st.ManualConfig || len(config.ComputePending(st)) > 0 {
 		if err := config.SaveState(paths, st); err != nil {
 			return false, err
 		}
