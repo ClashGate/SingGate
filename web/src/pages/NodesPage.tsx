@@ -436,16 +436,25 @@ export function NodesPage({
                                   <span className={`sg-node-proto ${node.status === 'listening' ? 'is-live' : 'is-down'}`}>
                                     {node.kind_label || node.protocol}
                                   </span>
-                                  <span
-                                    className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
-                                    title={
-                                      clashOk
-                                        ? t('支持 Clash / Mihomo 客户端')
-                                        : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略，推荐使用 AnyTLS')
-                                    }
-                                  >
-                                    Clash
-                                  </span>
+                                  {member.product === 'clashgate' ? (
+                                    <span
+                                      className="sg-compat-tag is-clash"
+                                      title={t('支持 singbox 客户端')}
+                                    >
+                                      singbox
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`sg-compat-tag ${clashOk ? 'is-clash' : 'is-unsupported'}`}
+                                      title={
+                                        clashOk
+                                          ? t('支持 Clash / Mihomo 客户端')
+                                          : t('Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略，推荐使用 AnyTLS')
+                                      }
+                                    >
+                                      Clash
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">

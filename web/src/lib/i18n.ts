@@ -575,6 +575,7 @@ export const EN_UI: Record<string, string> = {
   '刷新中…': 'Refreshing…',
   '刷新节点': 'Refresh nodes',
   '支持 Clash / Mihomo 客户端': 'Supported by Clash / Mihomo clients',
+  '支持 singbox 客户端': 'Supported by singbox clients',
   'Clash / Mihomo 不支持此节点，将在 Clash 订阅中自动忽略，推荐使用 AnyTLS': 'Clash / Mihomo skips this node in subscriptions. We recommend AnyTLS.',
   'Gecko（仅 singbox）': 'Gecko (singbox only)',
   'BBR 拥塞配置': 'BBR congestion profile',

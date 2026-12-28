@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.53 one-click installer
+# SingGate v0.54 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.53"
+SG_VERSION="0.54"
 # Release packaging pins this to the archive tag. Source installs follow stable.
 SG_PACKAGED_TAG=""
 SG_RELEASE_TAG="${SG_RELEASE_TAG:-$SG_PACKAGED_TAG}"

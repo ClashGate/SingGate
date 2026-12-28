@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.54',
+    zh: '节点页中 ClashGate 集群成员下的节点改显示 singbox 标签；SingGate 成员仍显示 Clash 兼容标签。',
+    en: 'ClashGate cluster member nodes on NodesPage now show the singbox badge; SingGate member nodes continue to show the Clash compatibility badge.',
+  },
+  {
     v: '0.53',
     zh: 'SingGate 之间 AnyTLS 互联出站（|Cluster）优先使用对方「本机名称」命名，不再默认使用域名；重名成员自动追加序号去重。',
     en: 'SingGate-to-SingGate AnyTLS relay outbounds (|Cluster) now prefer each peer’s local node name over its domain, with automatic numeric suffixes if two peers share a name.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.47',
     zh: 'SSH 部署完成后自动加入集群，弹窗显示面板地址和初始密码。集群状态简化为在线与离线，MCP 新增集群、证书和待生效变更查询。',
     en: 'SSH deployment now adds the panel to the cluster and shows its URL and initial password. Member counts show online and offline servers. MCP can inspect members, certificates and pending changes.',
-  },
-  {
-    v: '0.46',
-    zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 singbox 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
-    en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a singbox 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
   },
 ]
 
