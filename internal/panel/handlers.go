@@ -296,6 +296,10 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	}
 	cc.Imported = st.ImportedNodes
 
+	ts := publicTailscale(st.Settings.Tailscale)
+	if csrf != "" {
+		ts.AuthKey = st.Settings.Tailscale.AuthKey
+	}
 	return ClientState{
 		CustomActive:        st.CustomActive(),
 		CustomServerEnabled: st.Settings.CustomServerEnabled || st.CustomActive(),
@@ -330,7 +334,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			NodeName:             func() string { name, _ := config.LocalClusterNodeName(st.Settings); return name }(),
 			NodeNameSet:          func() bool { _, set := config.LocalClusterNodeName(st.Settings); return set }(),
 			CustomServerEnabled:  st.Settings.CustomServerEnabled || st.CustomActive(),
-			Tailscale:            publicTailscale(st.Settings.Tailscale),
+			Tailscale:            ts,
 		},
 		Status: StatusView{
 			Active:            coreSt.Active,

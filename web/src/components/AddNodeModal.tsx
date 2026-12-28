@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CircleHelp, SlidersHorizontal } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
+import { SecretInput } from './SecretInput'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import type { InboundView, ProtocolKind, PublicTailscaleSettings } from '../lib/types'
@@ -504,22 +505,15 @@ export function AddNodeModal({
                   {t('Cloudflare Tunnel Token（必填）')}
                 </label>
                 <div className="flex items-stretch gap-2">
-                  <SgInput
+                  <SecretInput
                     id="cf-tunnel-token"
+                    t={t}
                     aria-invalid={tunnelTokenInvalid && !!credentials.tunnelToken}
                     aria-describedby="cf-tunnel-token-help"
                     required
-                    dir="ltr"
-                    type="text"
                     value={credentials.tunnelToken}
                     onChange={(event) => setCredential('tunnelToken', event.target.value)}
                     placeholder={t('粘贴 Cloudflare Zero Trust 隧道 Token')}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    clearable={false}
-                    className="min-w-0 flex-1"
-                    inputClassName="font-mono"
                   />
                   <SgButton
                     type="button"
@@ -626,13 +620,18 @@ export function AddNodeModal({
                   </div>
 
                   {credentials.tsAuthMode === 'custom' && (
-                    <Field
-                      id="ts-custom-auth-key"
-                      label={t('客户端 Auth Key')}
-                      value={credentials.tsAuthKey}
-                      onChange={(value) => setCredential('tsAuthKey', value)}
-                      placeholder="tskey-auth-..."
-                    />
+                    <div>
+                      <label htmlFor="ts-custom-auth-key" className="block text-xs font-medium mb-1.5 text-[var(--sg-text-secondary)]">
+                        {t('客户端 Auth Key')}
+                      </label>
+                      <SecretInput
+                        id="ts-custom-auth-key"
+                        t={t}
+                        value={credentials.tsAuthKey}
+                        onChange={(event) => setCredential('tsAuthKey', event.target.value)}
+                        placeholder="tskey-auth-..."
+                      />
+                    </div>
                   )}
 
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>

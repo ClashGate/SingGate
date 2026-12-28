@@ -25,6 +25,7 @@ export type LangCode = 'zh' | 'en'
 export interface PublicTailscaleSettings {
   enabled: boolean
   has_auth_key: boolean
+  auth_key?: string
   control_url?: string
   hostname?: string
   advertise_exit_node: boolean

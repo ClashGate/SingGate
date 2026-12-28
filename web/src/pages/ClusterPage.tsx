@@ -1,3 +1,4 @@
+import { SecretInput } from '../components/SecretInput'
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../lib/clipboard'
@@ -99,7 +100,9 @@ export function ClusterPage({
   const [tsOpen, setTsOpen] = useState(false)
   const [tsBusy, setTsBusy] = useState(false)
   const [tsEnabled, setTsEnabled] = useState(false)
-  const [tsAuthKey, setTsAuthKey] = useState('')
+  const [tsAuthKey, setTsAuthKey] = useState<string>()
+  const changedKey = tsAuthKey?.trim() || ''
+  const keyEdited = changedKey !== '' && changedKey !== tsCfg?.auth_key
   const [tsControlURL, setTsControlURL] = useState('')
   const [tsHostname, setTsHostname] = useState('')
   const [tsExitNode, setTsExitNode] = useState(true)
@@ -112,7 +115,7 @@ export function ClusterPage({
 
   function openTailscaleModal() {
     setTsEnabled(!!tsCfg?.enabled)
-    setTsAuthKey('')
+    setTsAuthKey(undefined)
     setTsControlURL(tsCfg?.control_url ?? '')
     setTsHostname(tsCfg?.hostname ?? '')
     setTsExitNode(tsCfg ? !!tsCfg.advertise_exit_node : true)
@@ -134,7 +137,7 @@ export function ClusterPage({
 
   const tsDirty =
     tsEnabled !== !!tsCfg?.enabled ||
-    tsAuthKey.trim() !== '' ||
+    keyEdited ||
     tsControlURL.trim() !== (tsCfg?.control_url ?? '').trim() ||
     tsHostname.trim() !== (tsCfg?.hostname ?? '').trim() ||
     tsExitNode !== (tsCfg ? !!tsCfg.advertise_exit_node : true) ||
@@ -175,8 +178,8 @@ export function ClusterPage({
         derp_port: derpPort,
         derp_stun_port: stunPort,
       }
-      if (tsAuthKey.trim() !== '') {
-        payload.auth_key = tsAuthKey.trim()
+      if (keyEdited) {
+        payload.auth_key = changedKey
       }
       const res = await postApi('/api/tailscale', payload, csrf, 45000)
       if (res.state) ingest(res.state)
@@ -976,17 +979,12 @@ export function ClusterPage({
                 {t('Tailscale Auth Key')}
               </label>
               <div className="flex items-stretch gap-2">
-                <SgInput
+                <SecretInput
                   id="ts-auth-key"
-                  dir="ltr"
-                  type="text"
-                  value={tsAuthKey}
+                  t={t}
+                  value={tsAuthKey ?? tsCfg?.auth_key ?? ''}
                   onChange={(e) => setTsAuthKey(e.target.value)}
                   placeholder={tsCfg?.has_auth_key ? t('已保存（留空保持不变）') : 'tskey-auth-...'}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="min-w-0 flex-1"
-                  inputClassName="font-mono"
                 />
                 <SgButton
                   type="button"

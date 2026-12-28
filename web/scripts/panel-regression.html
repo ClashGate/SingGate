@@ -4,6 +4,7 @@
 <!-- Run npm --prefix web run dev and open /scripts/panel-regression.html. -->
 <pre id="results"></pre><main></main>
 <script type="module">
+import '../src/index.css'
 import { createElement as h } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -38,6 +39,39 @@ window.fetch = async url => Response.json(url === '/api/cluster/deploy-task' ? {
   url === '/api/cluster' ? {ok:false,code:'duplicate_node_name',params:{name:'Tokyo'}} :
   {ok:false,code:'cert_task_running'})
 
+let copied = '', denyCopy = false
+Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText:async value => {
+  if (denyCopy) throw new Error('denied')
+  copied = value
+}}})
+document.execCommand = () => false
+async function checkSecret(id, expected) {
+  const field = byId(id)
+  const toggle = document.querySelector('button[aria-controls="'+id+'"][aria-pressed]')
+  const copy = document.querySelector('button[aria-controls="'+id+'"]:not([aria-pressed])')
+  check(field?.value === expected && field.type === 'password' && toggle?.ariaLabel === 'Show secret' && copy?.disabled, id+' masked')
+  if (!field || !toggle || !copy) return
+  toggle.click()
+  await tick()
+  check(field.type === 'text' && field.value === expected && toggle.ariaLabel === 'Hide secret' && !copy.disabled, id+' reveal')
+  copied = ''
+  copy.click()
+  await tick()
+  check(copied === expected && copy.ariaLabel === 'Copied', id+' copy')
+  if (id === 'ts-auth-key') {
+    await waitFor(() => copy.ariaLabel === 'Copy secret')
+    check(copy.ariaLabel === 'Copy secret', id+' copied indicator expires')
+  }
+  denyCopy = true
+  copy.click()
+  await tick()
+  denyCopy = false
+  check(field.type === 'text' && field.selectionStart === 0 && field.selectionEnd === expected.length, id+' manual selection on denial')
+  toggle.click()
+  await tick()
+  check(field.type === 'password' && copy.disabled, id+' hide')
+}
+
 try {
   render(NodesPage, {state: {...props.state, cluster_member_count:1, cluster_inventory:[
     {origin:'https://peer.example.org', status:'online', inventory:'incompatible'}
@@ -51,7 +85,7 @@ try {
     check(await nextMessage() === props.tCode('cert_task_running'), id)
   }
 
-  render(ClusterPage, {state: {...props.state, settings:{tailscale:{derp_enabled:true,derp_port:28999,derp_stun_port:0}}}})
+  render(ClusterPage, {state: {...props.state, settings:{tailscale:{enabled:true,has_auth_key:true,auth_key:'s'.repeat(20),derp_enabled:true,derp_port:28999,derp_stun_port:0}}}})
   await tick()
   const duplicate = props.tCode('duplicate_node_name',{name:'Tokyo'})
   check(await nextMessage() === duplicate, 'cluster status error parameters')
@@ -63,6 +97,9 @@ try {
   await waitFor(() => byId('ts-stun-port'))
   check(byId('ts-stun-port')?.value === '0', 'STUN stays disabled')
 
+  await checkSecret('ts-auth-key', 's'.repeat(20))
+  check(byId('ts-auth-key').closest('[role=dialog]').querySelector('button.sg-btn-primary')?.disabled, 'viewing does not modify server key')
+
   let submitted = 0
   const modal = {open:true, onSubmit:async () => {submitted++; return false}}
   render(AddNodeModal, modal)
@@ -71,6 +108,7 @@ try {
   select.dispatchEvent(new Event('change', {bubbles:true}))
   await tick()
   const field = byId('cf-tunnel-token')
+  check(field.value === '' && field.type === 'password', 'empty tunnel token stays empty')
   const submit = field.form.querySelector('[type=submit]')
   for (const [value,valid] of [['',false],['x'.repeat(15),false],['x'.repeat(16),true],['x'.repeat(2048),true],['x'.repeat(2049),false],['x'.repeat(16)+' y',false]]) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value)
@@ -84,6 +122,9 @@ try {
   render(AddNodeModal, {...modal,key:'edit',node:{kind:'cloudflared',name:'Edge',tunnel_token:'x'.repeat(16)}})
   byId('cf-tunnel-token').form.querySelector('[type=submit]').click()
   check(submitted === prior + 1, 'save with original valid tunnel token')
+  await checkSecret('cf-tunnel-token', 'x'.repeat(16))
+  render(AddNodeModal, {...modal,key:'client',tailscale:{enabled:true},node:{kind:'tailscale',name:'Client',ts_auth_mode:'custom',ts_auth_key:'c'.repeat(20)}})
+  await checkSecret('ts-custom-auth-key', 'c'.repeat(20))
 } catch (error) {
   check(false,error.stack)
 } finally {

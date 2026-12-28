@@ -11,10 +11,11 @@ import (
 	"github.com/ClashGate/SingGate/internal/config"
 )
 
-// PublicTailscaleSettings is the safe view of Tailscale / DERP configuration returned in ClientState.
+// PublicTailscaleSettings includes the saved key only in authenticated panel responses.
 type PublicTailscaleSettings struct {
 	Enabled           bool     `json:"enabled"`
 	HasAuthKey        bool     `json:"has_auth_key"`
+	AuthKey           string   `json:"auth_key,omitempty"`
 	ControlURL        string   `json:"control_url,omitempty"`
 	Hostname          string   `json:"hostname,omitempty"`
 	AdvertiseExitNode bool     `json:"advertise_exit_node"`

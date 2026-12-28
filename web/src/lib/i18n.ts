@@ -147,6 +147,8 @@ export const EN_UI: Record<string, string> = {
   '未配置': 'Not configured',
   'singbox 控制面板': 'singbox dashboard',
   '复制地址': 'Copy address',
+  '显示密钥': 'Show secret',
+  '隐藏密钥': 'Hide secret',
   '复制密钥': 'Copy secret',
   '添加方式': 'Add method',
   '部署新服务器': 'Deploy new VPS',

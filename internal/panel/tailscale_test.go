@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -98,5 +99,60 @@ func TestDERPPortsAndRollback(t *testing.T) {
 		if status, res := save(pair[0], pair[1]); status != 400 || res["code"] != CodePortInUse {
 			t.Errorf("busy port accepted: %v", pair)
 		}
+	}
+}
+
+func TestPanelSavedCredentialFields(t *testing.T) {
+	s, p, pw, token := setupTestServer(t)
+	c, _ := loginTestUser(t, s, pw)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, client, tunnel := config.TokenHex(16), config.TokenHex(16), config.TokenHex(16)
+	st.Settings.Tailscale = config.TailscaleSettings{Enabled: true, AuthKey: server}
+	st.Inbounds = append(st.Inbounds,
+		config.Inbound{ID: "ts", Kind: config.ProtoTailscale, Name: "ts", TSAuthMode: "custom", TSAuthKey: client},
+		config.Inbound{ID: "cf", Kind: config.ProtoCloudflared, Name: "cf", TunnelToken: tunnel})
+	if err := config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string, signedIn bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		if signedIn {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+	w := read("/api/state", true)
+	var state struct {
+		Settings struct {
+			Tailscale struct {
+				Key string `json:"auth_key"`
+			}
+		}
+		Inbounds []InboundView
+	}
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &state) != nil ||
+		len(state.Inbounds) != 3 || state.Inbounds[1].TSAuthKey != client || state.Inbounds[2].TunnelToken != tunnel ||
+		state.Settings.Tailscale.Key != server {
+		t.Error("authenticated panel did not receive all saved fields in a non-cacheable response")
+	}
+	for _, path := range []string{"/api/state", "/api/session", "/sub/" + token + "/singbox.json", "/sub/" + token + "/clash.yaml"} {
+		w := read(path, false)
+		if path == "/api/state" && w.Code != 401 || path != "/api/state" && w.Code != 200 {
+			t.Errorf("unexpected status %d", w.Code)
+		}
+		for _, value := range []string{server, client, tunnel} {
+			if bytes.Contains(w.Body.Bytes(), []byte(value)) {
+				t.Error("panel credential exposed outside authenticated state")
+			}
+		}
+	}
+	unprivileged, _ := json.Marshal(s.buildClientState("").Settings.Tailscale)
+	if bytes.Contains(unprivileged, []byte(server)) {
+		t.Error("non-session state includes the server key")
 	}
 }
