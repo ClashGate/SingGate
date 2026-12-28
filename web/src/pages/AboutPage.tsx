@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.55',
+    zh: '节点页新增 Tailscale 类型，可将本机 Tailscale 出口节点一键加入客户端订阅（支持 singbox 与 Clash），可选复用本机 Auth Key、填写其他 Key 或留空授权登录。',
+    en: 'Added Tailscale node type on NodesPage to add this server’s local Tailscale exit node to client subscriptions (singbox and Clash), with options to reuse the server Auth Key, enter another key, or use interactive login.',
+  },
+  {
     v: '0.54',
     zh: '节点页中 ClashGate 集群成员下的节点改显示 singbox 标签；SingGate 成员仍显示 Clash 兼容标签。',
     en: 'ClashGate cluster member nodes on NodesPage now show the singbox badge; SingGate member nodes continue to show the Clash compatibility badge.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.48',
     zh: '切换证书时保留节点和订阅，自动同步集群地址。改进续期失败提示、互联节点清理和操作进度弹窗。',
     en: 'Certificate changes keep nodes and subscriptions and sync the new panel address. Improved renewal errors, relay cleanup and progress dialogs.',
-  },
-  {
-    v: '0.47',
-    zh: 'SSH 部署完成后自动加入集群，弹窗显示面板地址和初始密码。集群状态简化为在线与离线，MCP 新增集群、证书和待生效变更查询。',
-    en: 'SSH deployment now adds the panel to the cluster and shows its URL and initial password. Member counts show online and offline servers. MCP can inspect members, certificates and pending changes.',
   },
 ]
 

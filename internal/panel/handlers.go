@@ -112,6 +112,8 @@ type InboundView struct {
 	TunnelToken       string `json:"tunnel_token,omitempty"`
 	TunnelProtocol    string `json:"tunnel_protocol,omitempty"`
 	PostQuantum       bool   `json:"post_quantum,omitempty"`
+	TSAuthMode        string `json:"ts_auth_mode,omitempty"`
+	TSAuthKey         string `json:"ts_auth_key,omitempty"`
 	PublicKey         string `json:"public_key,omitempty"`
 	ClashCompatible   bool   `json:"clash_compatible"`
 	Listening         bool   `json:"listening"`
@@ -170,7 +172,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	liveUp := 0
 	for _, ln := range st.Live {
 		liveByID[ln.ID] = ln
-		if (ln.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (ln.Port > 0 && coreSt.ListeningPorts[ln.Port]) {
+		if ((ln.Kind == config.ProtoCloudflared || (ln.Kind == config.ProtoTailscale && st.Settings.Tailscale.Enabled)) && coreSt.Active == "active") || (ln.Port > 0 && coreSt.ListeningPorts[ln.Port]) {
 			liveUp++
 		}
 	}
@@ -181,7 +183,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 
 	for _, inb := range st.Inbounds {
 		isPending := pendingIDs[inb.ID]
-		isListening := !isPending && ((inb.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (inb.Port > 0 && coreSt.ListeningPorts[inb.Port]))
+		isListening := !isPending && (((inb.Kind == config.ProtoCloudflared || (inb.Kind == config.ProtoTailscale && st.Settings.Tailscale.Enabled)) && coreSt.Active == "active") || (inb.Port > 0 && coreSt.ListeningPorts[inb.Port]))
 		if isListening {
 			draftListening++
 		}
@@ -202,6 +204,11 @@ func (s *Server) buildClientState(csrf string) ClientState {
 				outboundJSON = config.BuildClientOutboundJSON(liveNode, st.Settings)
 				exportable = append(exportable, liveNode)
 			}
+		}
+
+		tsAuthKey := ""
+		if inb.TSAuthMode == "custom" {
+			tsAuthKey = inb.TSAuthKey
 		}
 
 		inboundViews = append(inboundViews, InboundView{
@@ -229,6 +236,8 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			TunnelToken:       inb.TunnelToken,
 			TunnelProtocol:    inb.TunnelProtocol,
 			PostQuantum:       inb.PostQuantum,
+			TSAuthMode:        inb.TSAuthMode,
+			TSAuthKey:         tsAuthKey,
 			PublicKey:         inb.PublicKey,
 			ClashCompatible:   config.InboundClashCompatible(inb),
 			Listening:         isListening,
@@ -254,7 +263,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			KindLabel:        protocolLabel(gone.Kind),
 			Port:             gone.Port,
 			ClashCompatible:  config.InboundClashCompatible(gone),
-			Listening:        (gone.Kind == config.ProtoCloudflared && coreSt.Active == "active") || (gone.Port > 0 && coreSt.ListeningPorts[gone.Port]),
+			Listening:        ((gone.Kind == config.ProtoCloudflared || (gone.Kind == config.ProtoTailscale && st.Settings.Tailscale.Enabled)) && coreSt.Active == "active") || (gone.Port > 0 && coreSt.ListeningPorts[gone.Port]),
 			PendingReload:    true,
 			PendingDelete:    true,
 			CanResetPassword: false,
@@ -559,6 +568,8 @@ type inboundInput struct {
 	TunnelToken       *string `json:"tunnel_token"`
 	TunnelProtocol    *string `json:"tunnel_protocol"`
 	PostQuantum       *bool   `json:"post_quantum"`
+	TSAuthMode        *string `json:"ts_auth_mode"`
+	TSAuthKey         *string `json:"ts_auth_key"`
 	ReqID             string  `json:"req_id"`
 }
 
@@ -587,6 +598,8 @@ func (b inboundInput) settings() config.AddInboundInput {
 	set(b.Network, &input.Network, &input.ChangeNetwork)
 	set(b.TunnelToken, &input.TunnelToken, &input.ChangeTunnelToken)
 	set(b.TunnelProtocol, &input.TunnelProtocol, &input.ChangeTunnelProto)
+	set(b.TSAuthMode, &input.TSAuthMode, &input.ChangeTSAuthMode)
+	set(b.TSAuthKey, &input.TSAuthKey, &input.ChangeTSAuthKey)
 	return input
 }
 

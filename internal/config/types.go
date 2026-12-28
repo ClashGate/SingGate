@@ -40,6 +40,7 @@ const (
 	ProtoWireGuard        ProtocolKind = "wireguard"
 	ProtoOpenVPN          ProtocolKind = "openvpn"
 	ProtoCloudflared      ProtocolKind = "cloudflared"
+	ProtoTailscale        ProtocolKind = "tailscale"
 )
 
 // TailscaleSettings configures the server-side sing-box Tailscale endpoint (Exit Node, SSH) and optional self-hosted DERP relay.
@@ -123,6 +124,8 @@ type Inbound struct {
 	TunnelToken       string       `json:"tunnel_token,omitempty"`
 	TunnelProtocol    string       `json:"tunnel_protocol,omitempty"`
 	PostQuantum       bool         `json:"post_quantum,omitempty"`
+	TSAuthMode        string       `json:"ts_auth_mode,omitempty"`
+	TSAuthKey         string       `json:"ts_auth_key,omitempty"`
 	SubnetIdx         int          `json:"subnet_idx,omitempty"`
 }
 

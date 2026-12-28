@@ -80,7 +80,7 @@ var errUnknownMCPTool = errors.New("unknown tool")
 func mcpKinds() []string {
 	kinds := make([]string, 0, len(config.ProtocolLabels))
 	for kind := range config.ProtocolLabels {
-		if kind != config.ProtoVMessWS && kind != config.ProtoCloudflared {
+		if kind != config.ProtoVMessWS && kind != config.ProtoCloudflared && kind != config.ProtoTailscale {
 			kinds = append(kinds, string(kind))
 		}
 	}

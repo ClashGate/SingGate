@@ -126,6 +126,8 @@ const (
 	CodeInvalidTunnelToken     = "invalid_tunnel_token"
 	CodeInvalidTunnelProtocol  = "invalid_tunnel_protocol"
 	CodeInvalidTailscale       = "invalid_tailscale"
+	CodeTailscaleNotEnabled    = "tailscale_not_enabled"
+	CodeTailscaleKeyMissing    = "tailscale_key_missing"
 	CodeCoreRestartFailed      = "core_restart_failed"
 )
 
@@ -159,6 +161,8 @@ var AllMessageCodes = []string{
 	CodeInvalidTunnelToken,
 	CodeInvalidTunnelProtocol,
 	CodeInvalidTailscale,
+	CodeTailscaleNotEnabled,
+	CodeTailscaleKeyMissing,
 	CodeInboundNotFound,
 	CodeInboundAdded,
 	CodeInboundEdited,

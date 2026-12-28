@@ -172,13 +172,13 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 			}
 			continue
 		}
-		if (spec.Kind == ProtoCloudflared && spec.Port != 0) ||
-			(spec.Kind != ProtoCloudflared && (spec.Port < 1 || spec.Port > 65535)) ||
+		if ((spec.Kind == ProtoCloudflared || spec.Kind == ProtoTailscale) && spec.Port != 0) ||
+			(spec.Kind != ProtoCloudflared && spec.Kind != ProtoTailscale && (spec.Port < 1 || spec.Port > 65535)) ||
 			len(next.Inbounds) >= 256 {
 			return plan, ErrBackup
 		}
 		portStr := ""
-		if spec.Kind != ProtoCloudflared {
+		if spec.Kind != ProtoCloudflared && spec.Kind != ProtoTailscale {
 			portStr = strconv.Itoa(spec.Port)
 		}
 		n, e := BuildInbound(AddInboundInput{Kind: string(spec.Kind), Name: spec.Name, Port: portStr}, next, available)

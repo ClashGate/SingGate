@@ -3,7 +3,7 @@ import { CircleHelp, SlidersHorizontal } from 'lucide-react'
 import { SgButton, SgInput, SgSelect } from './AdaptiveControls'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
-import type { InboundView, ProtocolKind } from '../lib/types'
+import type { InboundView, ProtocolKind, PublicTailscaleSettings } from '../lib/types'
 
 export interface AddNodePayload {
   [key: string]: string | boolean | undefined
@@ -28,12 +28,16 @@ export interface AddNodePayload {
   tunnel_token?: string
   tunnel_protocol?: string
   post_quantum?: boolean
+  ts_auth_mode?: 'reuse' | 'custom' | 'login'
+  ts_auth_key?: string
   req_id: string
 }
 
 interface AddNodeModalProps {
   open: boolean
   node?: InboundView
+  tailscale?: PublicTailscaleSettings
+  localNodeName?: string
   busy: boolean
   t: (k: string, params?: Record<string, string | number>) => string
   onClose: () => void
@@ -55,6 +59,8 @@ interface CredentialFields {
   tunnelToken: string
   tunnelProtocol: string
   postQuantum: boolean
+  tsAuthMode: 'reuse' | 'custom' | 'login'
+  tsAuthKey: string
 }
 
 function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; defaultName: string; description: string; legacy?: boolean }> {
@@ -76,12 +82,20 @@ function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label
     { kind: 'wireguard', label: 'WireGuard', defaultName: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 singbox 与 Clash') },
     { kind: 'openvpn', label: 'OpenVPN', defaultName: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 singbox）') },
     { kind: 'cloudflared', label: 'Cloudflared', defaultName: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 singbox）') },
+    { kind: 'tailscale', label: 'Tailscale', defaultName: 'Tailscale', description: t('将本机 Tailscale 出口节点添加到客户端订阅（支持 singbox 与 Clash）') },
   ]
 }
 
 const FINGERPRINTS = ['chrome', 'safari', 'firefox', 'ios']
 
-function credentialFields(node?: InboundView): CredentialFields {
+function defaultTSAuthMode(node?: InboundView, tailscale?: PublicTailscaleSettings): 'reuse' | 'custom' | 'login' {
+  if (node?.ts_auth_mode === 'reuse' || node?.ts_auth_mode === 'custom' || node?.ts_auth_mode === 'login') {
+    return node.ts_auth_mode
+  }
+  return tailscale?.has_auth_key ? 'reuse' : 'login'
+}
+
+function credentialFields(node?: InboundView, tailscale?: PublicTailscaleSettings): CredentialFields {
   const obfs = node?.obfs === 'salamander' || node?.obfs === 'gecko' ? node.obfs : 'off'
   return {
     username: node?.username ?? '',
@@ -98,6 +112,8 @@ function credentialFields(node?: InboundView): CredentialFields {
     tunnelToken: node?.tunnel_token ?? '',
     tunnelProtocol: node?.tunnel_protocol ?? 'auto',
     postQuantum: !!node?.post_quantum,
+    tsAuthMode: defaultTSAuthMode(node, tailscale),
+    tsAuthKey: node?.ts_auth_key ?? '',
   }
 }
 
@@ -150,6 +166,8 @@ function Field({
 export function AddNodeModal({
   open,
   node,
+  tailscale,
+  localNodeName,
   busy,
   t,
   onClose,
@@ -162,9 +180,16 @@ export function AddNodeModal({
   const [sni, setSni] = useState(node?.sni ?? '')
   const [wsHost, setWsHost] = useState(node?.ws_host ?? '')
   const [wsPath, setWsPath] = useState(node?.ws_path ?? '')
-  const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node))
+  const [credentials, setCredentials] = useState<CredentialFields>(() => credentialFields(node, tailscale))
   const [showTunnelGuide, setShowTunnelGuide] = useState(false)
   const reqIdRef = useRef('')
+
+  const isPortless = kind === 'cloudflared' || kind === 'tailscale'
+  const tsEnabled = !!tailscale?.enabled
+  const tsHasKey = !!tailscale?.has_auth_key
+  const tsExitNode = (tailscale?.hostname || localNodeName || 'singgate').trim().toLowerCase()
+  const tsCustomMissing = kind === 'tailscale' && tsEnabled && credentials.tsAuthMode === 'custom' && !credentials.tsAuthKey.trim()
+  const tsSubmitBlocked = kind === 'tailscale' && (!tsEnabled || tsCustomMissing)
 
   const choices = protocols(t)
   const current = choices.find((protocol) => protocol.kind === kind) ?? choices[0]
@@ -234,6 +259,10 @@ export function AddNodeModal({
       put('tunnel_protocol', credentials.tunnelProtocol || 'auto', true)
       payload.post_quantum = credentials.postQuantum
     }
+    if (kind === 'tailscale') {
+      payload.ts_auth_mode = credentials.tsAuthMode
+      put('ts_auth_key', credentials.tsAuthMode === 'custom' ? credentials.tsAuthKey.trim() : '', true)
+    }
     return payload
   }
 
@@ -242,13 +271,16 @@ export function AddNodeModal({
     if (kind === 'cloudflared' && !credentials.tunnelToken.trim()) {
       return
     }
+    if (tsSubmitBlocked) {
+      return
+    }
     if (!reqIdRef.current) {
       reqIdRef.current = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     }
     const ok = await onSubmit({
       kind,
       name: name.trim() || node?.name || current.defaultName,
-      port: kind === 'cloudflared' ? '' : port.trim(),
+      port: isPortless ? '' : port.trim(),
       tuic_cc: tuicCC,
       sni: sni.trim(),
       ws_host: wsHost.trim(),
@@ -286,7 +318,7 @@ export function AddNodeModal({
               </span>
             </div>
             <span className="text-xs tabular-nums" style={{ color: 'var(--sg-text-muted)' }}>
-              {node.kind === 'cloudflared' ? t('Cloudflare 隧道') : `${t('端口')} ${port.trim() || node.port}`}
+              {node.kind === 'tailscale' ? t('Tailscale 出口') : node.kind === 'cloudflared' ? t('Cloudflare 隧道') : `${t('端口')} ${port.trim() || node.port}`}
             </span>
           </div>
         ) : (
@@ -305,7 +337,7 @@ export function AddNodeModal({
           </div>
         )}
 
-        <div className={`grid grid-cols-1 ${kind === 'cloudflared' ? '' : 'sm:grid-cols-2'} gap-3`}>
+        <div className={`grid grid-cols-1 ${isPortless ? '' : 'sm:grid-cols-2'} gap-3`}>
           <Field
             id="node-name"
             label={t('节点名称')}
@@ -314,7 +346,7 @@ export function AddNodeModal({
             placeholder={t('默认 {name}', { name: current.defaultName })}
             mono={false}
           />
-          {kind !== 'cloudflared' && (
+          {!isPortless && (
             <Field
               id="node-port"
               label={t('监听端口')}
@@ -330,7 +362,7 @@ export function AddNodeModal({
             <SlidersHorizontal size={16} className="text-[var(--sg-accent-text)]" />
             <span>{t('连接与协议参数')}</span>
           </div>
-          {kind !== 'cloudflared' && node && (
+          {!isPortless && node && (
             <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
               {t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')}
             </p>
@@ -526,6 +558,132 @@ export function AddNodeModal({
             </div>
           )}
 
+          {kind === 'tailscale' && (
+            <div className="space-y-3">
+              {!tsEnabled ? (
+                <div
+                  className="rounded-xl border px-3.5 py-3 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'color-mix(in srgb, var(--sg-warn) 45%, transparent)',
+                    background: 'color-mix(in srgb, var(--sg-warn) 10%, transparent)',
+                    color: 'var(--sg-warn)',
+                  }}
+                >
+                  {t('本机尚未启用 Tailscale 组网，请先前往「集群」页面配置并启用 Tailscale。')}
+                </div>
+              ) : (
+                <>
+                  <div
+                    className="rounded-xl border px-3.5 py-2.5 text-xs space-y-1"
+                    style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface-muted)', color: 'var(--sg-text-secondary)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{t('出口节点（Exit Node）')}</span>
+                      <bdi dir="ltr" className="font-mono font-medium" style={{ color: 'var(--sg-text)' }}>{tsExitNode}</bdi>
+                    </div>
+                    {tailscale?.control_url && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{t('控制服务器')}</span>
+                        <bdi dir="ltr" className="font-mono truncate" style={{ color: 'var(--sg-text)' }}>{tailscale.control_url}</bdi>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium" style={{ color: 'var(--sg-text-secondary)' }}>
+                      {t('客户端 Auth Key 来源')}
+                    </div>
+                    <div className="space-y-2">
+                      <label
+                        className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs select-none ${tsHasKey ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
+                        style={{
+                          borderColor: credentials.tsAuthMode === 'reuse' ? 'var(--sg-accent)' : 'var(--sg-border)',
+                          background: credentials.tsAuthMode === 'reuse' ? 'color-mix(in srgb, var(--sg-accent) 8%, transparent)' : 'transparent',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="ts-auth-mode"
+                          value="reuse"
+                          disabled={!tsHasKey}
+                          checked={credentials.tsAuthMode === 'reuse'}
+                          onChange={() => setCredential('tsAuthMode', 'reuse')}
+                          className="mt-0.5 accent-[var(--sg-accent)]"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="font-medium" style={{ color: 'var(--sg-text)' }}>{t('复用本机 Auth Key')}</div>
+                          <div style={{ color: 'var(--sg-text-muted)' }}>
+                            {tsHasKey
+                              ? t('订阅生成时自动使用本机已保存的 Tailscale Auth Key，无需再次填写。')
+                              : t('本机未保存 Auth Key，请在「集群」页面补充或选择其他方式。')}
+                          </div>
+                        </div>
+                      </label>
+
+                      <label
+                        className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs cursor-pointer select-none"
+                        style={{
+                          borderColor: credentials.tsAuthMode === 'custom' ? 'var(--sg-accent)' : 'var(--sg-border)',
+                          background: credentials.tsAuthMode === 'custom' ? 'color-mix(in srgb, var(--sg-accent) 8%, transparent)' : 'transparent',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="ts-auth-mode"
+                          value="custom"
+                          checked={credentials.tsAuthMode === 'custom'}
+                          onChange={() => setCredential('tsAuthMode', 'custom')}
+                          className="mt-0.5 accent-[var(--sg-accent)]"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="font-medium" style={{ color: 'var(--sg-text)' }}>{t('填写其他 Auth Key')}</div>
+                          <div style={{ color: 'var(--sg-text-muted)' }}>{t('为客户端订阅单独指定一个 Tailscale Auth Key。')}</div>
+                        </div>
+                      </label>
+
+                      {credentials.tsAuthMode === 'custom' && (
+                        <div className="pl-6">
+                          <Field
+                            id="ts-custom-auth-key"
+                            label={t('客户端 Auth Key')}
+                            value={credentials.tsAuthKey}
+                            onChange={(value) => setCredential('tsAuthKey', value)}
+                            placeholder="tskey-auth-..."
+                          />
+                        </div>
+                      )}
+
+                      <label
+                        className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs cursor-pointer select-none"
+                        style={{
+                          borderColor: credentials.tsAuthMode === 'login' ? 'var(--sg-accent)' : 'var(--sg-border)',
+                          background: credentials.tsAuthMode === 'login' ? 'color-mix(in srgb, var(--sg-accent) 8%, transparent)' : 'transparent',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="ts-auth-mode"
+                          value="login"
+                          checked={credentials.tsAuthMode === 'login'}
+                          onChange={() => setCredential('tsAuthMode', 'login')}
+                          className="mt-0.5 accent-[var(--sg-accent)]"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="font-medium" style={{ color: 'var(--sg-text)' }}>{t('首次登录授权（留空）')}</div>
+                          <div style={{ color: 'var(--sg-text-muted)' }}>{t('不在订阅中写入 Key，客户端首次连接时在日志中打开链接完成登录。')}</div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                    {t('提示：请确保已在 Tailscale 后台（Machines → Edit route settings）勾选 Use as exit node，否则客户端无法通过此节点转发流量。')}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           {kind === 'shadowtls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
@@ -585,7 +743,7 @@ export function AddNodeModal({
             type="submit"
             tone="primary"
             size="md"
-            disabled={busy}
+            disabled={busy || tsSubmitBlocked}
             icon={busy ? <Spinner size={14} /> : undefined}
           >
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}

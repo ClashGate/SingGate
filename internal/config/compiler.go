@@ -313,6 +313,10 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 			}
 			compiledInbounds = append(compiledInbounds, entry)
 
+		case ProtoTailscale:
+			// Client-only endpoint referencing this server's Cluster Tailscale exit node.
+			continue
+
 		case ProtoMASQUE:
 			idx := vpnSubnetIdx(inb)
 			compiledEndpoints = append(compiledEndpoints, map[string]any{

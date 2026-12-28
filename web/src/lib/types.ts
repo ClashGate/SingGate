@@ -17,6 +17,7 @@ export type ProtocolKind =
   | 'wireguard'
   | 'openvpn'
   | 'cloudflared'
+  | 'tailscale'
 export type TabKey = 'home' | 'cluster' | 'advanced' | 'routing' | 'outbounds' | 'nodes' | 'certs' | 'settings' | 'about'
 export type ThemeMode = 'default' | 'dark' | 'liquid'
 export type LangCode = 'zh' | 'en'
@@ -137,6 +138,8 @@ export interface InboundView {
   tunnel_token?: string
   tunnel_protocol?: string
   post_quantum?: boolean
+  ts_auth_mode?: 'reuse' | 'custom' | 'login'
+  ts_auth_key?: string
   public_key?: string
   clash_compatible: boolean
   listening: boolean

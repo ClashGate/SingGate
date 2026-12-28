@@ -1506,6 +1506,8 @@ export function App() {
           key={editNode?.id ?? 'add'}
           open
           node={editNode ?? undefined}
+          tailscale={state.settings.tailscale}
+          localNodeName={state.settings.node_name}
           busy={busyKey === (editNode ? 'edit-inbound' : 'add-inbound')}
           t={t}
           onClose={() => { setAddModalOpen(false); setEditNode(null) }}

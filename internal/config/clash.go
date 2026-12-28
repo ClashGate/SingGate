@@ -26,7 +26,7 @@ func EvaluateClashCompat(inb Inbound) bool {
 		return inb.Obfs == "" || inb.Obfs == "salamander"
 	case ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoSnell, ProtoShadowTLS,
 		ProtoVMessHTTPUpgrade, ProtoVMessWS, ProtoShadowsocks, ProtoMixed,
-		ProtoHTTP, ProtoWireGuard:
+		ProtoHTTP, ProtoWireGuard, ProtoTailscale:
 		return true
 	default:
 		// sing-box-only protocols are unsupported by Clash / Mihomo.
@@ -73,6 +73,25 @@ func ImportedClashCompatible(imp ImportedNode) bool {
 func BuildClashProxy(inb Inbound, settings Settings) (map[string]any, bool) {
 	if !EvaluateClashCompat(inb) {
 		return nil, false
+	}
+	if inb.Kind == ProtoTailscale {
+		exitNode := ResolveTailscaleExitNode(settings)
+		if exitNode == "" {
+			return nil, false
+		}
+		p := map[string]any{
+			"name":      inb.Name,
+			"type":      "tailscale",
+			"exit-node": exitNode,
+			"udp":       true,
+		}
+		if cu := strings.TrimSpace(settings.Tailscale.ControlURL); cu != "" {
+			p["control-url"] = cu
+		}
+		if key := resolveTailscaleAuthKey(inb, settings); key != "" {
+			p["auth-key"] = key
+		}
+		return p, true
 	}
 	host := BaseDomain(settings)
 	if host == "" {

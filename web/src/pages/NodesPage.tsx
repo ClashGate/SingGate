@@ -223,7 +223,9 @@ export function NodesPage({
                       style={{ color: 'var(--sg-text-muted)' }}
                     >
                       <span>
-                        {item.kind === 'cloudflared' || item.port <= 0 ? (
+                        {item.kind === 'tailscale' ? (
+                          t('Tailscale 出口')
+                        ) : item.kind === 'cloudflared' || item.port <= 0 ? (
                           t('Cloudflare 隧道')
                         ) : (
                           <>

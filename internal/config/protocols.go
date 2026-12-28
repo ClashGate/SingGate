@@ -52,6 +52,7 @@ var (
 		ProtoWireGuard:        "WireGuard",
 		ProtoOpenVPN:          "OpenVPN",
 		ProtoCloudflared:      "Cloudflared",
+		ProtoTailscale:        "Tailscale",
 	}
 
 	ProtocolLabels = map[ProtocolKind]string{
@@ -72,6 +73,7 @@ var (
 		ProtoWireGuard:        "WireGuard",
 		ProtoOpenVPN:          "OpenVPN",
 		ProtoCloudflared:      "Cloudflared",
+		ProtoTailscale:        "Tailscale",
 	}
 
 	reservedNodeNames = map[string]bool{
@@ -240,7 +242,7 @@ func ProtosForKind(kind ProtocolKind) []string {
 		return []string{"tcp", "udp"}
 	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed, ProtoSSTP:
 		return []string{"tcp"}
-	case ProtoCloudflared:
+	case ProtoCloudflared, ProtoTailscale:
 		return nil
 	default:
 		return []string{"tcp"}
@@ -249,7 +251,7 @@ func ProtosForKind(kind ProtocolKind) []string {
 
 // FirewallSpecsForInbound returns firewall port/proto strings (e.g. "24443/udp" or "24445/tcp").
 func FirewallSpecsForInbound(inb Inbound) []string {
-	if inb.Port <= 0 || inb.Kind == ProtoCloudflared {
+	if inb.Port <= 0 || inb.Kind == ProtoCloudflared || inb.Kind == ProtoTailscale {
 		return nil
 	}
 	protos := ProtosForKind(inb.Kind)
@@ -365,6 +367,10 @@ type AddInboundInput struct {
 	TunnelProtocol      string
 	ChangeTunnelProto   bool
 	PostQuantum         *bool
+	TSAuthMode          string
+	ChangeTSAuthMode    bool
+	TSAuthKey           string
+	ChangeTSAuthKey     bool
 }
 
 // BuildInbound validates input, allocates a port if blank, and generates a new Inbound with secure defaults.
@@ -387,7 +393,7 @@ func UpdateInbound(in AddInboundInput, st State, index int, portCheck func(port 
 	if strings.TrimSpace(in.Name) == "" {
 		in.Name = current.Name
 	}
-	if current.Kind != ProtoCloudflared && strings.TrimSpace(in.Port) == "" {
+	if current.Kind != ProtoCloudflared && current.Kind != ProtoTailscale && strings.TrimSpace(in.Port) == "" {
 		in.Port = strconv.Itoa(current.Port)
 	}
 	st.Inbounds = slices.Delete(slices.Clone(st.Inbounds), index, index+1)
@@ -624,6 +630,18 @@ func applyCredentialInput(in AddInboundInput, inb Inbound) (Inbound, error) {
 	if in.PostQuantum != nil && inb.Kind == ProtoCloudflared {
 		inb.PostQuantum = *in.PostQuantum
 	}
+	if in.ChangeTSAuthMode && inb.Kind == ProtoTailscale {
+		mode := strings.ToLower(strings.TrimSpace(in.TSAuthMode))
+		switch mode {
+		case "", "reuse", "custom", "login":
+			inb.TSAuthMode = mode
+		default:
+			return Inbound{}, NewValidationError("invalid_tailscale", nil)
+		}
+	}
+	if in.ChangeTSAuthKey && inb.Kind == ProtoTailscale {
+		inb.TSAuthKey = strings.TrimSpace(in.TSAuthKey)
+	}
 	return inb, nil
 }
 
@@ -648,7 +666,7 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	}
 
 	var port int
-	if kind == ProtoCloudflared {
+	if kind == ProtoCloudflared || kind == ProtoTailscale {
 		port = 0
 	} else {
 		portStr := strings.TrimSpace(in.Port)
@@ -760,6 +778,32 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		}
 		if inb.TunnelProtocol == "" {
 			inb.TunnelProtocol = "auto"
+		}
+	case ProtoTailscale:
+		if !st.Settings.Tailscale.Enabled {
+			return Inbound{}, NewValidationError("tailscale_not_enabled", nil)
+		}
+		if inb.TSAuthMode == "" {
+			if strings.TrimSpace(st.Settings.Tailscale.AuthKey) != "" {
+				inb.TSAuthMode = "reuse"
+			} else {
+				inb.TSAuthMode = "login"
+			}
+		}
+		switch inb.TSAuthMode {
+		case "reuse":
+			if strings.TrimSpace(st.Settings.Tailscale.AuthKey) == "" {
+				return Inbound{}, NewValidationError("tailscale_key_missing", nil)
+			}
+			inb.TSAuthKey = ""
+		case "custom":
+			if !validTailscaleAuthKey(inb.TSAuthKey) {
+				return Inbound{}, NewValidationError("tailscale_key_missing", nil)
+			}
+		case "login":
+			inb.TSAuthKey = ""
+		default:
+			return Inbound{}, NewValidationError("invalid_tailscale", nil)
 		}
 	case ProtoOpenVPN:
 		if inb.Network != "tcp" {
@@ -1417,8 +1461,57 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 
 	case ProtoCloudflared:
 		return nil
+
+	case ProtoTailscale:
+		exitNode := ResolveTailscaleExitNode(settings)
+		if exitNode == "" {
+			return nil
+		}
+		ep := map[string]any{
+			"type":      "tailscale",
+			"tag":       inb.Name,
+			"exit_node": exitNode,
+		}
+		if cu := strings.TrimSpace(settings.Tailscale.ControlURL); cu != "" {
+			ep["control_url"] = cu
+		}
+		if key := resolveTailscaleAuthKey(inb, settings); key != "" {
+			ep["auth_key"] = key
+		}
+		return []map[string]any{ep}
 	}
 	return nil
+}
+
+// ResolveTailscaleExitNode returns the Tailscale hostname clients should use as exit node.
+func ResolveTailscaleExitNode(settings Settings) string {
+	if h := strings.TrimSpace(settings.Tailscale.Hostname); h != "" {
+		return h
+	}
+	return TailscaleHostnameFromNodeName(settings)
+}
+
+func resolveTailscaleAuthKey(inb Inbound, settings Settings) string {
+	switch inb.TSAuthMode {
+	case "reuse":
+		return strings.TrimSpace(settings.Tailscale.AuthKey)
+	case "custom":
+		return strings.TrimSpace(inb.TSAuthKey)
+	default:
+		return ""
+	}
+}
+
+func validTailscaleAuthKey(value string) bool {
+	if len(value) == 0 || len(value) > 256 || strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, char := range value {
+		if char <= 0x20 || char == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // BuildClientOutbound returns the primary sing-box 1.14 client outbound object for one inbound.
