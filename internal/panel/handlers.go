@@ -160,10 +160,6 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	traffic := s.traffic.Poll(st.Settings)
 	coreSt := s.ops.QueryCoreStatus(s.paths)
 	certInfo := config.InspectCert(s.paths, st.Settings)
-	if st.CustomActive() {
-		certInfo.RenewalDue = false
-		certInfo.RenewAt = 0
-	}
 	hostInfo := s.ops.GetHostInfo(st.Settings)
 
 	pendingItems := config.ComputePending(st)

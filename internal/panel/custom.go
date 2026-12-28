@@ -154,18 +154,29 @@ func (s *Server) saveCustom(revision string, document []byte) error {
 var errRestore = fmt.Errorf("restore failed")
 
 // Hold the read lock through the entire mutation, including a slow source
-// refresh. A transition also checks for asynchronous certificate work.
-func (s *Server) requireManaged(next authedHandler) http.HandlerFunc {
+// refresh. refuseCustom keeps routes such as panel apply closed while custom
+// editing is open. Certificate, routing, node, and outbound calls pass false.
+func (s *Server) withModeLock(refuseCustom bool, next authedHandler) http.HandlerFunc {
 	return s.requireAuth(true, func(w http.ResponseWriter, r *http.Request, tok string, sess config.Session) {
 		s.modeMu.RLock()
 		defer s.modeMu.RUnlock()
-		st, e := config.LoadState(s.paths)
-		if e != nil || st.CustomActive() {
-			s.writeJSON(w, r, http.StatusConflict, map[string]any{"ok": false, "code": CodeCustomLocked})
-			return
+		if refuseCustom {
+			st, e := config.LoadState(s.paths)
+			if e != nil || st.CustomActive() {
+				s.writeJSON(w, r, http.StatusConflict, map[string]any{"ok": false, "code": CodeCustomLocked})
+				return
+			}
 		}
 		next(w, r, tok, sess)
 	})
+}
+
+func (s *Server) requireManaged(next authedHandler) http.HandlerFunc {
+	return s.withModeLock(true, next)
+}
+
+func (s *Server) allowCustom(next authedHandler) http.HandlerFunc {
+	return s.withModeLock(false, next)
 }
 
 func (s *Server) readCustom() (customView, error) {
@@ -191,7 +202,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	switch req.Action {
 	case "read":
 		view, e := s.readCustom()
-		if e != nil {
+		if e != nil || !view.Active {
 			reject(CodeCustomInvalid)
 			return
 		}

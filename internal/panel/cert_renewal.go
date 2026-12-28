@@ -181,7 +181,7 @@ func (s *Server) runRenew(auto bool) {
 
 func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) string {
 	st, err := config.LoadState(p)
-	if err != nil || st.CustomActive() {
+	if err != nil || (auto && st.CustomActive()) {
 		return CodeRenewNotDue
 	}
 	settings := st.Settings
@@ -216,7 +216,7 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 	if hasProvider(p) {
 		mu.Lock()
 		cur, e := config.LoadState(p)
-		if e == nil && !cur.CustomActive() {
+		if e == nil && (!auto || !cur.CustomActive()) {
 			e = activateCertificateWith(p, ops, cur, true)
 		}
 		mu.Unlock()
@@ -248,7 +248,7 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 	mu.Lock()
 	defer mu.Unlock()
 	cur, err := config.LoadState(p)
-	if err != nil || cur.CustomActive() || config.RenewedDir(p, cur.Settings) != r.Identity || config.InspectCert(p, cur.Settings).NotAfter != c.NotAfter {
+	if err != nil || (auto && cur.CustomActive()) || config.RenewedDir(p, cur.Settings) != r.Identity || config.InspectCert(p, cur.Settings).NotAfter != c.NotAfter {
 		return fail(CodeRenewApply)
 	}
 	if err := config.EnsureCoreDir(filepath.Dir(r.Identity), 0o750); err != nil {

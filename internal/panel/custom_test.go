@@ -163,9 +163,9 @@ func TestCustomHTTP(t *testing.T) {
 	}
 	const endpoint = "/api/custom"
 	read := map[string]string{"action": "read"}
-	before := post(endpoint, read, 200)
-	if !bytes.Contains(before, []byte(st.Live[0].Password)) || bytes.Contains(before, []byte("[managed]")) {
-		t.Fatal("editor did not show the real configuration")
+	off := post(endpoint, read, 400)
+	if bytes.Contains(off, []byte(st.Live[0].Password)) {
+		t.Fatal("custom read while off returned the configuration")
 	}
 	post("/api/settings", map[string]bool{"custom_server_enabled": true}, 200)
 	post(endpoint, read, 401)
@@ -187,7 +187,7 @@ func TestCustomHTTP(t *testing.T) {
 		t.Fatal("fixture missing log level")
 	}
 	edit := map[string]string{"action": "apply", "revision": v.Revision, "document": edited}
-	for _, path := range []string{"/api/routing", "/api/client-routing", "/api/inbounds", "/api/outbounds", "/api/apply", "/api/discard", "/api/cert/domain", "/api/reset-sub"} {
+	for _, path := range []string{"/api/client-routing", "/api/apply", "/api/discard", "/api/reset-sub"} {
 		post(path, nil, 409)
 	}
 	if got, err := os.ReadFile(p.ConfigJSON); err != nil || !bytes.Equal(got, raw) {
@@ -208,6 +208,46 @@ func TestCustomHTTP(t *testing.T) {
 		t.Fatal("leaving custom mode changed config.json")
 	}
 	post("/api/routing", map[string]string{"final": "direct"}, 200)
+}
+
+func TestCustomLockDirection(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	const original = "{}\n"
+	if e := config.AtomicWrite(p.ConfigJSON, []byte(original), 0640); e != nil {
+		t.Fatal(e)
+	}
+	c, csrf := loginTestUser(t, s, pw)
+	post := func(path string, body any) (int, map[string]any) {
+		t.Helper()
+		return postJSON(t, s, c, csrf, path, body)
+	}
+	rejected := func(body any) {
+		t.Helper()
+		status, res := post("/api/custom", body)
+		if status < 400 || res["ok"] == true || res["code"] == CodeCustomLocked {
+			t.Fatalf("custom api while off: %d %v", status, res)
+		}
+	}
+	rejected(map[string]string{"action": "read"})
+	rejected(map[string]string{"action": "apply", "revision": "x", "document": "{}"})
+	if got, e := os.ReadFile(p.ConfigJSON); e != nil || string(got) != original {
+		t.Fatalf("rejected custom write changed config.json: %q %v", got, e)
+	}
+	status, res := post("/api/settings", map[string]bool{"custom_server_enabled": true})
+	if status != 200 || res["ok"] != true {
+		t.Fatalf("settings toggle: %d %v", status, res)
+	}
+	if got, e := os.ReadFile(p.ConfigJSON); e != nil || string(got) != original {
+		t.Fatalf("turning custom on rewrote config.json: %q %v", got, e)
+	}
+	status, res = post("/api/routing", map[string]string{"final": "direct"})
+	if status == 409 || res["code"] == CodeCustomLocked {
+		t.Fatalf("routing while custom is on: %d %v", status, res)
+	}
+	status, res = post("/api/cert/mode", map[string]string{"mode": "nope"})
+	if status == 409 || res["code"] == CodeCustomLocked {
+		t.Fatalf("certificate while custom is on: %d %v", status, res)
+	}
 }
 
 func TestCustomModeKeepsOneConfig(t *testing.T) {

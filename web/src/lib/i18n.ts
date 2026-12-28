@@ -95,7 +95,7 @@ export const EN_UI: Record<string, string> = {
   '自定义': 'Custom',
   '面板管理': 'Panel-managed',
   '可直接编辑': 'Direct edit',
-  '正在直接编辑这份配置，请在自定义服务端里修改。': 'This configuration is open for direct editing. Change it on the Custom server page.',
+  '请先在设置里打开自定义服务端。': 'Turn on Custom server in Settings first.',
   '当前：可直接编辑': 'Current: direct editing',
   '当前：面板管理': 'Current: panel-managed',
   '可以直接编辑这份配置。保存前只做 sing-box 校验，失败不会写入。': 'You can edit this configuration directly. Saving checks it with sing-box and does not write the file if the check fails.',

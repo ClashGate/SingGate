@@ -422,10 +422,6 @@ func (s *Server) runCertModeTask(mode config.CertMode, cfToken string) {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
 		return
 	}
-	if st.CustomActive() {
-		s.finishCertTask(false, CodeCustomLocked, nil, "")
-		return
-	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)
 	oldExpectedPorts := config.ExpectedCorePorts(st, ClusterInboundPort(s.paths))
 	rollback := func() {
@@ -739,10 +735,6 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.finishCertTask(false, CodeInternalError, nil, err.Error())
-		return
-	}
-	if st.CustomActive() {
-		s.finishCertTask(false, CodeCustomLocked, nil, "")
 		return
 	}
 	oldCfg, oldCfgErr := os.ReadFile(s.paths.ConfigJSON)

@@ -305,8 +305,8 @@ export function App() {
 
   const tabLockedMessage = useCallback(
     (tab: TabKey): string => {
-      if (state?.custom_active && (tab === 'routing' || tab === 'outbounds' || tab === 'nodes' || tab === 'certs')) {
-        return t('正在直接编辑这份配置，请在自定义服务端里修改。')
+      if (state?.custom_active === false && tab === 'advanced') {
+        return t('请先在设置里打开自定义服务端。')
       }
       return ''
     },
@@ -1415,8 +1415,8 @@ export function App() {
               {activeTab === 'advanced' && (
                 <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
               )}
-              {!state.custom_active && activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} onNotify={showToast} />}
-              {!state.custom_active && activeTab === 'outbounds' && (
+              {activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} onNotify={showToast} />}
+              {activeTab === 'outbounds' && (
                 <ExitsPage
                   key="outbounds"
                   t={t}
@@ -1428,7 +1428,7 @@ export function App() {
                   copiedKey={copiedKey}
                 />
               )}
-              {!state.custom_active && activeTab === 'nodes' && (
+              {activeTab === 'nodes' && (
                 <NodesPage
                   state={state}
                   busyKey={busyKey}
@@ -1443,7 +1443,7 @@ export function App() {
                 />
               )}
 
-              {!state.custom_active && activeTab === 'certs' && (
+              {activeTab === 'certs' && (
                 <CertsPage
                   state={state}
                   csrf={state.csrf}
@@ -1506,7 +1506,7 @@ export function App() {
           </div>
         </Modal>
       )}
-      {(addModalOpen || editNode) && !state.custom_active && (
+      {(addModalOpen || editNode) && (
         <AddNodeModal
           key={editNode?.id ?? 'add'}
           open
