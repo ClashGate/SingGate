@@ -188,7 +188,7 @@ func TestMCPApplyRejectsCustomMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.DefaultConfig = []byte("{}")
+	st.Settings.CustomServerEnabled = true
 	if err := config.SaveState(paths, st); err != nil {
 		t.Fatal(err)
 	}

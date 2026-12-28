@@ -122,14 +122,7 @@ func LoadState(p Paths) (State, error) {
 }
 
 // SaveState writes state.json atomically with 0600 permissions.
-// A leftover default_config snapshot is the old custom-mode marker. Drop it
-// here, as LoadState does, and leave direct editing open so a later apply
-// refuses to replace config.json.
 func SaveState(p Paths, st State) error {
-	if len(st.DefaultConfig) > 0 {
-		st.Settings.CustomServerEnabled = true
-		st.ManualConfig = true
-	}
 	st.DefaultConfig = nil
 	if st.SchemaVersion == 0 {
 		st.SchemaVersion = 1
