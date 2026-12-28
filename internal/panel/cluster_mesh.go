@@ -444,10 +444,16 @@ func (s *Server) syncPorts(st config.State, cc config.ClusterCompile, nodes []co
 	ids := map[string]bool{"": true}
 	var changes []string
 	for i, n := range nodes {
-		if !config.IsSupportedProtocol(n.Kind) || !config.NodeNameRe.MatchString(n.Name) || names[n.Name] || ids[n.ID] || n.Port < 1 || n.Port > 65535 {
+		// Cloudflared tunnels and Tailscale exits have no local listening port.
+		portless := n.Kind == config.ProtoCloudflared || n.Kind == config.ProtoTailscale
+		if !config.IsSupportedProtocol(n.Kind) || !config.NodeNameRe.MatchString(n.Name) || names[n.Name] || ids[n.ID] ||
+			(portless && n.Port != 0) || (!portless && (n.Port < 1 || n.Port > 65535)) {
 			return nil, errIncompatible
 		}
 		names[n.Name], ids[n.ID] = true, true
+		if portless {
+			continue
+		}
 		protos := config.ProtosForKind(n.Kind)
 		if used[n.Port] || !live[n.Port] && !s.ops.PortIsAvailable(n.Port, protos) {
 			p, err := config.PickPort(used, protos, s.ops.PortIsAvailable)

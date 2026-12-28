@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -43,7 +44,10 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 		if len(document) != 0 {
 			return config.ErrCustom
 		}
-		_, err := s.setCustomMode(false)
+		code, err := s.setCustomMode(false)
+		if err != nil && code == CodeCertTaskRunning {
+			return config.NewValidationError(code, nil)
+		}
 		return err
 	}
 	if document == nil {
@@ -51,6 +55,18 @@ func (s *Server) switchCustom(revision string, restore bool, document []byte) er
 		return err
 	}
 	return s.saveCustom(revision, document)
+}
+
+// A running certificate task or a busy update lock is reported as its own
+// panel code instead of a generic invalid custom configuration.
+func (s *Server) customBusyError(lockErr error) error {
+	if s.isCertTaskRunning() {
+		return config.NewValidationError(CodeCertTaskRunning, nil)
+	}
+	if errors.Is(lockErr, update.ErrBusy) {
+		return config.NewValidationError(CodeUpgradeRunning, nil)
+	}
+	return config.ErrCustom
 }
 
 // setCustomMode is the one switch shared by the settings toggle and the custom
@@ -97,14 +113,17 @@ func (s *Server) saveCustom(revision string, document []byte) error {
 	defer s.modeMu.Unlock()
 	unlock, e := update.AcquireLock(s.paths)
 	if e != nil {
-		return config.ErrCustom
+		return s.customBusyError(e)
 	}
 	defer unlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, e := config.LoadState(s.paths)
-	if e != nil || !st.CustomActive() || s.isCertTaskRunning() {
+	if e != nil || !st.CustomActive() {
 		return config.ErrCustom
+	}
+	if s.isCertTaskRunning() {
+		return config.NewValidationError(CodeCertTaskRunning, nil)
 	}
 	view, old, e := s.customView(st)
 	if e != nil || revision != view.Revision {
@@ -158,14 +177,17 @@ func (s *Server) resetCustom(revision string) error {
 	defer s.modeMu.Unlock()
 	unlock, e := update.AcquireLock(s.paths)
 	if e != nil {
-		return config.ErrCustom
+		return s.customBusyError(e)
 	}
 	defer unlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, e := config.LoadState(s.paths)
-	if e != nil || !st.CustomActive() || s.isCertTaskRunning() {
+	if e != nil || !st.CustomActive() {
 		return config.ErrCustom
+	}
+	if s.isCertTaskRunning() {
+		return config.NewValidationError(CodeCertTaskRunning, nil)
 	}
 	view, old, e := s.customView(st)
 	if e != nil || revision != view.Revision {
@@ -264,6 +286,14 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*config.MaxCustom))
 	d.DisallowUnknownFields()
 	reject := func(code string) { s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": code}) }
+	rejectError := func(e error) {
+		var ve *config.ValidationError
+		if errors.As(e, &ve) {
+			reject(ve.Code)
+			return
+		}
+		reject(CodeCustomInvalid)
+	}
 	if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF {
 		reject(CodeCustomInvalid)
 		return
@@ -283,7 +313,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		if e != nil {
-			reject(CodeCustomInvalid)
+			rejectError(e)
 			return
 		}
 		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
@@ -294,7 +324,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		if e != nil {
-			reject(CodeCustomInvalid)
+			rejectError(e)
 			return
 		}
 		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
@@ -306,7 +336,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		if e != nil {
-			reject(CodeCustomInvalid)
+			rejectError(e)
 			return
 		}
 		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)

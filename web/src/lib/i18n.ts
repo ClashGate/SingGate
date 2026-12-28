@@ -100,7 +100,7 @@ export const EN_UI: Record<string, string> = {
   '确认重置': 'Reset',
   '正在重置配置…': 'Resetting configuration…',
   '将用面板当前状态编译的默认配置替换这份文件，并重载内核。自定义服务端保持打开，现有连接会短暂中断。': 'Replace this file with the default configuration compiled from the current panel state, then reload the core. Custom mode stays on, and existing connections drop briefly.',
-  '请先应用或丢弃现有草稿。': 'Apply or discard pending drafts first.',
+  '面板还有未应用的草稿。保存不会应用它们；关闭自定义服务端后可在首页应用草稿，或点「重置为默认配置」按面板当前状态重写此文件。': 'Panel drafts are still unapplied. Saving does not apply them; turn custom server off to apply drafts on Home, or use Reset to the default configuration to rewrite this file from the current panel state.',
   '确认保存配置': 'Save configuration',
   '校验并保存配置': 'Validate and save configuration',
   '校验通过后才会写入这份配置，并重载内核，现有连接会短暂中断。': 'The file is written only after validation. The core then reloads and existing connections drop briefly.',

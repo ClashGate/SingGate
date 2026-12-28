@@ -155,6 +155,9 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 			return plan, ErrBackup
 		}
 		plan.State = st
+		// The restored file no longer matches panel-compiled state; keep CLI
+		// updates and runtime-API sync from treating it as panel-managed.
+		plan.State.ManualConfig = true
 		return plan, nil
 	}
 	d := b.Managed

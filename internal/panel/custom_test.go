@@ -250,6 +250,41 @@ func TestCustomLockDirection(t *testing.T) {
 	}
 }
 
+func TestCustomBusyReportsCertTask(t *testing.T) {
+	s, p, v, original := customFixture(t)
+	if e := s.switchCustom(v.Revision, false, nil); e != nil {
+		t.Fatal(e)
+	}
+	st, e := config.LoadState(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	view, _, e := s.customView(st)
+	if e != nil {
+		t.Fatal(e)
+	}
+	edit := []byte(strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1))
+	if string(edit) == view.Document {
+		t.Fatal("fixture missing log level")
+	}
+	s.certTaskMu.Lock()
+	s.certTask = certTaskState{running: true, action: "mode"}
+	s.certTaskMu.Unlock()
+	for name, run := range map[string]func() error{
+		"save":    func() error { return s.saveCustom(view.Revision, edit) },
+		"reset":   func() error { return s.resetCustom(view.Revision) },
+		"restore": func() error { return s.switchCustom(view.Revision, true, nil) },
+	} {
+		var ve *config.ValidationError
+		if err := run(); !errors.As(err, &ve) || ve.Code != CodeCertTaskRunning {
+			t.Errorf("%s during cert task = %v; want %s", name, err, CodeCertTaskRunning)
+		}
+	}
+	if got, e := os.ReadFile(p.ConfigJSON); e != nil || !bytes.Equal(got, original) {
+		t.Fatal("busy custom mutation changed config.json")
+	}
+}
+
 func TestCustomResetKeepsMode(t *testing.T) {
 	s, p, v, original := customFixture(t)
 	var reloads int

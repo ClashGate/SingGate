@@ -71,6 +71,35 @@ func TestBackupBounds(t *testing.T) {
 	}
 }
 
+func TestCustomBackupRestoreMarksManualConfig(t *testing.T) {
+	p := NewPaths(t.TempDir())
+	settings := Settings{CertMode: CertModeManual, CustomServerEnabled: true}
+	inb := Inbound{ID: "cf1", Kind: ProtoCloudflared, Name: "cf", TunnelToken: "tunnel-secret"}
+	st := State{Settings: settings, Live: []Inbound{inb}, Inbounds: []Inbound{inb}}
+	base, err := CompileRoutedServer(p, settings, st.Live, nil, Routing{Final: "direct"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = AtomicWrite(p.ConfigJSON, base, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	blob, err := ExportBackup(st, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := DecodeBackup(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := b.Plan(p, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.State.ManualConfig {
+		t.Fatal("restored custom configuration was left marked panel-managed")
+	}
+}
+
 func TestBackupIgnoresLegacyClientRouting(t *testing.T) {
 	legacy := ClientRouting{
 		Routing: Routing{

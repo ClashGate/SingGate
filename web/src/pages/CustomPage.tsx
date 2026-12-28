@@ -99,7 +99,9 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
         <h2 className="text-base font-bold tracking-tight">{t('自定义服务端')}</h2>
 
         {state.pending_count > 0 && (
-          <p role="alert" className="sg-callout is-warn text-xs font-medium">{t('请先应用或丢弃现有草稿。')}</p>
+          <p role="status" className="sg-callout is-warn text-xs font-medium">
+            {t('面板还有未应用的草稿。保存不会应用它们；关闭自定义服务端后可在首页应用草稿，或点「重置为默认配置」按面板当前状态重写此文件。')}
+          </p>
         )}
 
         {view ? (
@@ -136,7 +138,7 @@ export function CustomPage({ state, t, tCode, ingest, registerUnsavedGuard }: Pr
           <SgButton
             tone="primary"
             size="sm"
-            disabled={!editing || !view || busy || state.pending_count > 0 || !text.trim()}
+            disabled={!editing || !view || busy || !text.trim()}
             onClick={() => setConfirm('apply')}
           >
             {t('校验并保存配置')}

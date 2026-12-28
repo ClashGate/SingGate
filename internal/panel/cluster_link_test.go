@@ -421,3 +421,19 @@ func TestMoveAddress(t *testing.T) {
 		t.Fatal("already acknowledged")
 	}
 }
+
+func TestSyncPortsKeepsPortlessInbounds(t *testing.T) {
+	s, p, _, _ := setupTestServer(t)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := []config.Inbound{
+		{ID: "cf1", Kind: config.ProtoCloudflared, Name: "cf", Port: 0},
+		{ID: "ts1", Kind: config.ProtoTailscale, Name: "ts", Port: 0},
+	}
+	changes, err := s.syncPorts(st, config.ClusterCompile{}, nodes)
+	if err != nil || len(changes) != 0 || nodes[0].Port != 0 || nodes[1].Port != 0 {
+		t.Fatalf("portless sync: changes=%v ports=%d,%d err=%v", changes, nodes[0].Port, nodes[1].Port, err)
+	}
+}
