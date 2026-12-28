@@ -209,6 +209,8 @@ func InboundEqual(a, b Inbound) bool {
 		a.TunnelToken == b.TunnelToken &&
 		a.TunnelProtocol == b.TunnelProtocol &&
 		a.PostQuantum == b.PostQuantum &&
+		a.TSAuthMode == b.TSAuthMode &&
+		a.TSAuthKey == b.TSAuthKey &&
 		a.SubnetIdx == b.SubnetIdx &&
 		reflect.DeepEqual(a.PaddingScheme, b.PaddingScheme)
 }

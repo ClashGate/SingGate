@@ -170,6 +170,10 @@ func (s *Server) handleExits(w http.ResponseWriter, r *http.Request, _ string, s
 		}
 	}
 	if err := s.changeSource(action, id, src, autoName); err != nil {
+		if ve, ok := err.(*config.ValidationError); ok {
+			s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": ve.Code, "params": ve.Params})
+			return
+		}
 		reject()
 		return
 	}
@@ -182,6 +186,20 @@ func (s *Server) changeSource(action, id string, src config.Source, autoName boo
 	st, e := config.LoadState(s.paths)
 	if e != nil {
 		return e
+	}
+	used := map[string]bool{}
+	for _, existing := range st.Sources {
+		if action == "refresh" && existing.ID == id {
+			continue
+		}
+		for _, node := range existing.Nodes {
+			used[node.Tag] = true
+		}
+	}
+	for _, node := range src.Nodes {
+		if used[node.Tag] || config.ImportedTagInUse(st.ImportedNodes, node.Tag, true) {
+			return config.NewValidationError(CodeDuplicateNodeName, map[string]any{"name": node.Tag})
+		}
 	}
 	if action == "" {
 		if autoName {
@@ -202,8 +220,11 @@ func (s *Server) changeSource(action, id string, src config.Source, autoName boo
 			st.Sources[i] = src
 		}
 	}
-	if !config.ValidSources(st.Sources) || st.Routing.Validate(config.ServerTargetsForCluster(st.Sources, s.clusterCompileOptions())) != nil {
+	if !config.ValidSources(st.Sources) {
 		return config.ErrImport
+	}
+	if st.Routing.Validate(config.ServerTargetsForCluster(st.Sources, s.clusterCompileOptions())) != nil {
+		return config.NewValidationError(CodeOutboundRoutingConflict, nil)
 	}
 	return config.SaveState(s.paths, st)
 }

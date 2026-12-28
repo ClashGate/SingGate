@@ -389,7 +389,7 @@ export function NodesPage({
                         </span>
                       ) : (
                         <span className="text-xs" style={{ color: 'var(--sg-warn)' }}>
-                          {member.status === 'unreachable' ? t('离线') : t('暂无法获取节点')}
+                          {member.inventory === 'incompatible' ? t('清单不兼容') : member.status === 'unreachable' ? t('离线') : t('暂无法获取节点')}
                         </span>
                       )}
                     </div>
@@ -400,7 +400,11 @@ export function NodesPage({
                         {removeButton(member.origin, node.node_name)}
                       </div>
                     ))}
-                    {!healthy && localOnly.length > 0 ? null : !healthy ? (
+                    {member.inventory === 'incompatible' ? (
+                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
+                        {t('无法采用该成员的节点清单，请检查对方的节点名称是否重复、协议和配置是否兼容，再刷新节点。')}
+                      </div>
+                    ) : !healthy && localOnly.length > 0 ? null : !healthy ? (
                       <div className="px-4 py-3 text-xs" style={{ color: 'var(--sg-text-muted)' }}>
                         {member.inventory === 'denied'
                           ? t('对方未授权读取节点清单')

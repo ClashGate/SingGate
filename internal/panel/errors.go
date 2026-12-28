@@ -58,6 +58,13 @@ const (
 	CodeSourceFetchFailed  = "source_fetch_failed"
 	CodeInternalError      = "internal_error"
 
+	CodeImportClientInvalid     = "import_client_invalid"
+	CodeBackupVersionMismatch   = "backup_version_mismatch"
+	CodeBackupNodeConflict      = "backup_node_conflict"
+	CodeOutboundRoutingConflict = "outbound_routing_conflict"
+	CodeBackupInvalid           = "backup_invalid"
+	CodeBackupPendingDrafts     = "backup_pending_drafts"
+
 	// Certificate management codes (v0.02)
 	CodeCertTaskRunning       = "cert_task_running"
 	CodeRenewed               = "cert_renewed"
@@ -188,6 +195,10 @@ var AllMessageCodes = []string{
 	CodeRuleFetchFailed,
 	CodeInvalidRouting,
 	CodeInvalidImport,
+	CodeImportClientInvalid, CodeBackupVersionMismatch, CodeBackupNodeConflict,
+	CodeOutboundRoutingConflict,
+	CodeBackupInvalid,
+	CodeBackupPendingDrafts,
 	CodeSourceFetchFailed,
 	CodeInternalError,
 	CodeCertTaskRunning,

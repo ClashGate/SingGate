@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -126,4 +127,61 @@ func TestMCPCredentialResponse(t *testing.T) {
 	if first == second || strings.Contains(request("/api/state", ""), second) {
 		t.Fatal("reset must issue a fresh credential only once")
 	}
+}
+
+func TestBackupRestoreExplainsRejections(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	c, csrf := loginTestUser(t, s, pw)
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := config.ExportBackup(st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(code string, body []byte) {
+		req := httptest.NewRequest("POST", "/api/backup/restore", bytes.NewReader(body))
+		req.AddCookie(c)
+		req.Header.Set("X-CSRF-Token", csrf)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, req)
+		var res struct{ Code string }
+		if json.Unmarshal(w.Body.Bytes(), &res) != nil || w.Code != 400 || res.Code != code {
+			t.Errorf("got %d %s, want %s", w.Code, res.Code, code)
+		}
+	}
+	b, err := config.DecodeBackup(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack := func() []byte {
+		var buf bytes.Buffer
+		z := gzip.NewWriter(&buf)
+		if err := json.NewEncoder(z).Encode(b); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	current := b.Version
+	b.Version = "0.00"
+	request("backup_version_mismatch", pack())
+	b.Version = current
+	b.Managed.Nodes[0].Port++
+	request("backup_node_conflict", pack())
+	b.Managed.Nodes[0].Port--
+	b.Managed.Nodes[0].Kind = config.ProtoAnyTLS
+	request("backup_node_conflict", pack())
+	b.Managed.Nodes[0].Name = "new-node"
+	b.Managed.Nodes[0].Port = 65536
+	request("backup_node_conflict", pack())
+	st.Inbounds[0].Name = "draft"
+	if err := config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	request("backup_invalid", []byte("invalid"))
+	request("backup_pending_drafts", data)
 }

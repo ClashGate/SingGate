@@ -264,6 +264,14 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 		t.Fatal("missing B live nodes")
 	}
 	request := map[string]any{"action": "import-node", "origin": originB, "node_name": (*bInv.Nodes)[0].Name}
+	a.beginCertTask("renew")
+	for _, action := range []string{"import-node", "unimport-node"} {
+		result := callA(map[string]any{"action": action, "origin": originB, "node_name": request["node_name"]}, 400)
+		if result["code"] != CodeCertTaskRunning {
+			t.Errorf("%s during cert task: %v", action, result["code"])
+		}
+	}
+	a.finishCertTask(true, CodeRenewed, nil, "")
 	missing := callA(map[string]any{"action": "import-node", "origin": originB, "node_name": "missing"}, 400)
 	if missing["code"] != CodePeerFailed || missing["params"] != nil {
 		t.Fatalf("missing node: %v", missing)
@@ -283,16 +291,27 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if ambiguous["code"] != CodeDuplicateNodeName || names["name"] != other.Name {
 		t.Fatalf("ambiguous inventory: %v", ambiguous)
 	}
+	remote.Live[len(remote.Live)-1].ID = remote.Live[0].ID
+	if err := config.SaveState(b.paths, remote); err != nil {
+		t.Fatal(err)
+	}
+	repeated := callA(request, 400)
+	repeatedNames, _ := repeated["params"].(map[string]any)
+	if repeated["code"] != CodeDuplicateNodeName || repeatedNames["name"] != other.Name {
+		t.Errorf("duplicate row: %v", repeated["code"])
+	}
 	remote.Live = remote.Live[:len(remote.Live)-1]
 	if err := config.SaveState(b.paths, remote); err != nil {
 		t.Fatal(err)
 	}
 	validate := a.ops.ValidateConfig
-	a.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "duplicate tag", errPeer }
+	a.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "duplicate tag: private diagnostic", errPeer }
 	rejected := callA(request, 400)
 	a.ops.ValidateConfig = validate
-	if rejected["code"] != CodePeerFailed || rejected["params"] != nil {
-		t.Fatalf("validation failure: %v", rejected)
+	rawRejected, _ := json.Marshal(rejected)
+	rejectedParams, _ := rejected["params"].(map[string]any)
+	if rejected["code"] != "import_client_invalid" || rejectedParams["name"] != other.Name || bytes.Contains(rawRejected, []byte("private diagnostic")) {
+		t.Errorf("client rejection did not return a safe error: %v", rejected["code"])
 	}
 	// Equal remote and local display names are valid. Only the generated tag clashes.
 	local, err := config.LoadState(a.paths)

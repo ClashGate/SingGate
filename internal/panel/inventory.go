@@ -140,7 +140,8 @@ func (s *Server) localInventory(token string) (peerMessage, error) {
 			Outbounds:       config.BuildClientOutbounds(node, st.Settings),
 			ClashCompatible: config.InboundClashCompatible(node),
 		}
-		if status.Active == "active" && status.ListeningPorts[node.Port] {
+		if status.Active == "active" && (status.ListeningPorts[node.Port] ||
+			node.Kind == config.ProtoCloudflared || node.Kind == config.ProtoTailscale && st.Settings.Tailscale.Enabled) {
 			summary.Status = "listening"
 		} else if status.Active == "inactive" || status.Active == "failed" || status.Active == "active" && len(status.ListeningPorts) > 0 {
 			summary.Status = "not-listening"
@@ -528,17 +529,17 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 		if !n.valid() {
 			return errIncompatible
 		}
-		if n.Key != "" {
-			if _, ok := byKey[n.Key]; ok || len(n.Key) > 256 {
-				return errIncompatible
-			}
-			byKey[n.Key] = n
-		}
 		if _, exists := byName[n.Name]; exists {
 			if add != "" && n.Name == add {
 				return config.NewValidationError(CodeDuplicateNodeName, map[string]any{"name": add})
 			}
 			return errIncompatible
+		}
+		if n.Key != "" {
+			if _, ok := byKey[n.Key]; ok || len(n.Key) > 256 {
+				return errIncompatible
+			}
+			byKey[n.Key] = n
 		}
 		byName[n.Name] = n
 	}
@@ -548,11 +549,14 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 	defer s.stateMu.Unlock()
 	unlock, err := update.AcquireLock(s.paths)
 	if err != nil {
+		if s.isCertTaskRunning() {
+			return config.NewValidationError(CodeCertTaskRunning, nil)
+		}
 		return err
 	}
 	defer unlock()
 	if s.isCertTaskRunning() {
-		return errPeer
+		return config.NewValidationError(CodeCertTaskRunning, nil)
 	}
 	s.cluster.Lock()
 	defer s.cluster.Unlock()
@@ -620,12 +624,6 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 				used[name] = true
 			}
 		}
-		for _, entry := range kept {
-			used[entry.Tag] = true
-			if len(entry.Outbounds) > 1 {
-				used[entry.Tag+"-1"] = true
-			}
-		}
 		// Client-only endpoints do not occupy a server outbound tag.
 		serverOutbound := !st.CustomActive()
 		for _, outbound := range n.Outbounds {
@@ -635,12 +633,47 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 			}
 		}
 		if serverOutbound {
-			for _, name := range config.ServerTargets(st.LiveSources) {
-				used[name] = true
+			for _, sources := range [][]config.Source{st.LiveSources, st.Sources} {
+				for _, name := range config.ServerTargets(sources) {
+					used[name] = true
+				}
+			}
+			for _, policy := range []config.Routing{st.LiveRouting, st.Routing} {
+				for _, group := range policy.Groups {
+					used[group.Name] = true
+				}
 			}
 		}
-		if used[tag] || (len(n.Outbounds) > 1 && used[tag+"-1"]) {
+		conflicts := func(tag string) bool {
+			return used[tag] || len(n.Outbounds) > 1 && used[tag+"-1"]
+		}
+		duplicate := func() error {
 			return config.NewValidationError(CodeDuplicateNodeName, map[string]any{"name": n.Name})
+		}
+		if conflicts(tag) {
+			return duplicate()
+		}
+		// Different origins can share a host or its truncated prefix.
+		// Disambiguate only the new subscription tag, never the display name.
+		otherPeer := false
+		for _, entry := range kept {
+			if entry.Tag == tag || len(entry.Outbounds) > 1 && entry.Tag+"-1" == tag ||
+				len(n.Outbounds) > 1 && entry.Tag == tag+"-1" {
+				if entry.Origin == target.Origin {
+					return duplicate()
+				}
+				otherPeer = true
+			}
+			used[entry.Tag] = true
+			if len(entry.Outbounds) > 1 {
+				used[entry.Tag+"-1"] = true
+			}
+		}
+		if otherPeer {
+			tag += "-" + digestKey(target.Origin + "\n" + add)[:10]
+		}
+		if conflicts(tag) {
+			return duplicate()
 		}
 		imp := config.ImportedNode{
 			Origin:    target.Origin,
@@ -747,6 +780,9 @@ func (s *Server) importMemberNode(ctx context.Context, origin, name string) erro
 	if name == "" {
 		return errPeer
 	}
+	if s.isCertTaskRunning() {
+		return config.NewValidationError(CodeCertTaskRunning, nil)
+	}
 	s.cluster.Lock()
 	peers, err := s.peersLocked()
 	s.cluster.Unlock()
@@ -779,7 +815,7 @@ func (s *Server) saveImports(st config.State, change importChange) error {
 		}
 		defer os.Remove(tmp)
 		if _, err = s.ops.ValidateConfig(s.paths, tmp); err != nil {
-			return errIncompatible
+			return errors.Join(errIncompatible, config.NewValidationError(CodeImportClientInvalid, nil))
 		}
 	}
 	store, storeErr := s.readPeerStoreLocked()
@@ -816,11 +852,14 @@ func (s *Server) unimportMemberNode(origin, nodeName string) error {
 	defer s.stateMu.Unlock()
 	unlock, err := update.AcquireLock(s.paths)
 	if err != nil {
+		if s.isCertTaskRunning() {
+			return config.NewValidationError(CodeCertTaskRunning, nil)
+		}
 		return err
 	}
 	defer unlock()
 	if s.isCertTaskRunning() {
-		return errPeer
+		return config.NewValidationError(CodeCertTaskRunning, nil)
 	}
 	s.cluster.Lock()
 	defer s.cluster.Unlock()

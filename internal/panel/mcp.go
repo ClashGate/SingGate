@@ -17,6 +17,11 @@ import (
 // POST /api/mcp/reset-token: rotate the MCP Bearer token for signed-in admins.
 func (s *Server) handleMCPResetToken(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	s.stateMu.Lock()
+	if s.isCertTaskRunning() {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()
@@ -279,7 +284,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 			return nil, errors.New("subscription unavailable")
 		}
 		return map[string]string{
-			"sub_url": config.SubscriptionURL(st.Settings, auth.SubToken),
+			"sub_url":       config.SubscriptionURL(st.Settings, auth.SubToken),
 			"clash_sub_url": config.ClashSubscriptionURL(st.Settings, auth.SubToken),
 		}, nil
 
@@ -377,9 +382,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 
 	case "apply_config":
 		s.modeMu.RLock()
-		s.stateMu.Lock()
-		err := s.applyDraft()
-		s.stateMu.Unlock()
+		err := s.applyManagedDraft()
 		s.modeMu.RUnlock()
 		if err != nil {
 			return nil, err

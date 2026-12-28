@@ -724,6 +724,22 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	if existingNames[name] {
 		return Inbound{}, NewValidationError("duplicate_node_name", map[string]any{"name": name})
 	}
+	if kind != ProtoCloudflared && (creating || name != inb.Name) {
+		tags := []string{name}
+		if kind == ProtoShadowTLS {
+			tags = append(tags, name+"-st")
+		}
+		for _, tag := range tags {
+			if ImportedTagInUse(st.ImportedNodes, tag, false) {
+				return Inbound{}, NewValidationError("duplicate_node_name", map[string]any{"name": tag})
+			}
+			for _, other := range st.Inbounds {
+				if other.Kind != ProtoCloudflared && (other.Name == tag || other.Kind == ProtoShadowTLS && other.Name+"-st" == tag) {
+					return Inbound{}, NewValidationError("duplicate_node_name", map[string]any{"name": tag})
+				}
+			}
+		}
+	}
 
 	var err error
 	inb, err = applyCredentialInput(in, inb)

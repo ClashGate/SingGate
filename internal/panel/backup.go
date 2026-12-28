@@ -35,13 +35,26 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request, _ st
 func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	raw, err := io.ReadAll(io.LimitReader(r.Body, config.MaxArchive+1))
 	if err != nil || len(raw) == 0 || len(raw) > config.MaxArchive {
-		s.respondMutation(w, r, false, CodeBadRequest, nil, "", sess.CSRF)
+		s.respondMutation(w, r, false, CodeBackupInvalid, nil, "", sess.CSRF)
 		return
 	}
 	b, err := config.DecodeBackup(raw)
-	if err != nil {
-		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
+	if err == config.ErrBackupVersion {
+		s.respondMutation(w, r, false, CodeBackupVersionMismatch, nil, "", sess.CSRF)
 		return
+	}
+	if err != nil {
+		s.respondMutation(w, r, false, CodeBackupInvalid, nil, "", sess.CSRF)
+		return
+	}
+	rejectPlan := func(st config.State, err error) {
+		code := CodeBadRequest
+		if err == config.ErrBackupNode {
+			code = CodeBackupNodeConflict
+		} else if len(config.ComputePending(st)) != 0 {
+			code = CodeBackupPendingDrafts
+		}
+		s.respondMutation(w, r, false, code, nil, "", sess.CSRF)
 	}
 
 	s.stateMu.Lock()
@@ -54,7 +67,7 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 	}
 	planPre, err := b.Plan(s.paths, stPre, s.ops.PortIsAvailable, clusterPre)
 	if err != nil {
-		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
+		rejectPlan(stPre, err)
 		return
 	}
 	if err := s.prepareExternalRules(r.Context(), planPre.State.LiveRouting); err != nil {
@@ -63,6 +76,13 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 	}
 
 	s.modeMu.Lock()
+	unlock, code := s.lockConfigUpdate()
+	if code != "" {
+		s.modeMu.Unlock()
+		s.respondMutation(w, r, false, code, nil, "", sess.CSRF)
+		return
+	}
+	defer unlock()
 	s.stateMu.Lock()
 	if s.isCertTaskRunning() {
 		s.stateMu.Unlock()
@@ -82,7 +102,7 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, _ s
 	if err != nil {
 		s.stateMu.Unlock()
 		s.modeMu.Unlock()
-		s.respondMutation(w, r, false, CodeBadRequest, nil, err.Error(), sess.CSRF)
+		rejectPlan(st, err)
 		return
 	}
 	tmpPath := s.paths.ConfigJSON + ".restore"

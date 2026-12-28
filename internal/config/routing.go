@@ -73,6 +73,19 @@ func importedServerEligible(imp ImportedNode) bool {
 	return true
 }
 
+// ImportedTagInUse includes ShadowTLS detours, which are never routing targets.
+func ImportedTagInUse(imports []ImportedNode, tag string, server bool) bool {
+	for _, imp := range imports {
+		if server && !importedServerEligible(imp) {
+			continue
+		}
+		if imp.Tag == tag || len(imp.Outbounds) > 1 && imp.Tag+"-1" == tag {
+			return true
+		}
+	}
+	return false
+}
+
 func ServerTargetsForCluster(sources []Source, cc ClusterCompile) []string {
 	targets := ServerTargets(sources, cc.Exits...)
 	seen := make(map[string]bool, len(targets))

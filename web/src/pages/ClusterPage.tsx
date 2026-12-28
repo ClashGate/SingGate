@@ -95,6 +95,7 @@ export function ClusterPage({
   const [nodeNameInput, setNodeNameInput] = useState(savedNodeName)
   const [nameBusy, setNameBusy] = useState(false)
   const tsCfg = state.settings.tailscale
+  const savedStunPort = tsCfg?.derp_port ? String(tsCfg.derp_stun_port ?? 3478) : '3478'
   const [tsOpen, setTsOpen] = useState(false)
   const [tsBusy, setTsBusy] = useState(false)
   const [tsEnabled, setTsEnabled] = useState(false)
@@ -119,7 +120,7 @@ export function ClusterPage({
     setTsSSH(!!tsCfg?.ssh_server)
     setTsDERPEnabled(!!tsCfg?.derp_enabled)
     setTsDERPPort(tsCfg?.derp_port ? String(tsCfg.derp_port) : '')
-    setTsDERPSTUN(tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 3478) : '3478')
+    setTsDERPSTUN(savedStunPort)
     setShowTsKeyGuide(false)
     setTsOpen(true)
   }
@@ -141,7 +142,7 @@ export function ClusterPage({
     tsSSH !== !!tsCfg?.ssh_server ||
     tsDERPEnabled !== !!tsCfg?.derp_enabled ||
     tsDERPPort.trim() !== (tsCfg?.derp_port ? String(tsCfg.derp_port) : '') ||
-    tsDERPSTUN.trim() !== (tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 3478) : '3478')
+    tsDERPSTUN.trim() !== savedStunPort
 
   async function saveTailscale() {
     if (tsBusy || !tsDirty) return
@@ -202,18 +203,24 @@ export function ClusterPage({
     setNameTouched(false)
   }, [savedNodeName])
 
+  function clusterFailure(error: unknown) {
+    return error instanceof ApiError && error.code
+      ? tCode(error.code, error.params)
+      : t('操作失败，请检查双方 HTTPS、版本和面板地址。')
+  }
+
   useEffect(() => {
     let current = true
     postApi('/api/cluster', { action: 'status' }, csrf).then(result => {
       if (current) {
         setView(result.cluster)
-        if (!result.ok) onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+        if (!result.ok) onNotify(result.code ? tCode(result.code, result.params) : t('操作失败'), false)
       }
-    }).catch(() => {
-      if (current) onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+    }).catch(error => {
+      if (current) onNotify(clusterFailure(error), false)
     })
     return () => { current = false }
-  }, [csrf, onNotify, t])
+  }, [csrf, onNotify, t, tCode])
 
   // Reuse the panel poll for background status changes without probing peers here.
   useEffect(() => {
@@ -255,14 +262,7 @@ export function ClusterPage({
         node_name: extra?.node_name,
       }, csrf, action === 'add' || action === 'mesh-sync' ? 125000 : 65000)
       if (!response.ok || !response.cluster) {
-        const msg = response.code === 'invalid_credentials'
-          ? t('对方面板密码错误')
-          : response.code === 'mesh_already'
-            ? t('该面板已加入集群。')
-            : response.code === 'mesh_version'
-              ? t('请将对方升级到 SingGate 0.21 或 ClashGate test 1.68 及以上。')
-              : t('操作失败，请检查双方 HTTPS、版本和面板地址。')
-        onNotify(msg, false)
+        onNotify(response.code ? tCode(response.code, response.params) : t('操作失败'), false)
         return
       }
       const cluster = response.cluster
@@ -301,8 +301,8 @@ export function ClusterPage({
           true,
         )
       }
-    } catch {
-      onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+    } catch (error) {
+      onNotify(clusterFailure(error), false)
     } finally {
       actionLock.current = false
       setTask(undefined)
@@ -462,15 +462,15 @@ export function ClusterPage({
       }, csrf, 15000)
       if (!res.ok) {
         setDeployDialog(undefined)
-        onNotify(res.running ? t('已有部署任务正在进行，本次请求未启动') : t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+        onNotify(res.code ? tCode(res.code, res.params) : res.running ? t('已有部署任务正在进行，本次请求未启动') : t('操作失败'), false)
         return
       }
       tracking.current = true
       setDeployDialog('task')
       setDeployStatus({ running: true, host: sshHost.trim() })
-    } catch {
+    } catch (error) {
       setDeployDialog(undefined)
-      onNotify(t('操作失败，请检查双方 HTTPS、版本和面板地址。'), false)
+      onNotify(clusterFailure(error), false)
     } finally {
       submitting.current = false
       setDeployCheck(n => n + 1)

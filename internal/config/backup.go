@@ -18,6 +18,8 @@ const (
 )
 
 var ErrBackup = errors.New("incompatible backup")
+var ErrBackupVersion = errors.New("backup version mismatch")
+var ErrBackupNode = errors.New("backup node protocol or port conflict")
 
 // These are portable settings only. Never serialize State, Settings, Source,
 // Inbound, a raw server document or the private custom-mode baseline.
@@ -92,8 +94,11 @@ func DecodeBackup(data []byte) (Backup, error) {
 		return b, ErrBackup
 	}
 	doc, e := customObject(raw)
-	if e != nil || !decodeSection(doc, &b) || b.Format != backupFormat || b.Version != version.Version || (b.Custom == nil) == (b.Managed == nil) {
+	if e != nil || !decodeSection(doc, &b) || b.Format != backupFormat || b.Version == "" || (b.Custom == nil) == (b.Managed == nil) {
 		return Backup{}, ErrBackup
+	}
+	if b.Version != version.Version {
+		return Backup{}, ErrBackupVersion
 	}
 	return b, nil
 }
@@ -162,19 +167,24 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 	}
 	seen := map[string]bool{}
 	for _, spec := range d.Nodes {
-		if seen[spec.Name] || !NodeNameRe.MatchString(spec.Name) || !IsSupportedProtocol(spec.Kind) {
+		if seen[spec.Name] || !NodeNameRe.MatchString(spec.Name) {
 			return plan, ErrBackup
+		}
+		if !IsSupportedProtocol(spec.Kind) {
+			return plan, ErrBackupNode
 		}
 		seen[spec.Name] = true
 		if n, ok := existing[spec.Name]; ok {
 			if n.Kind != spec.Kind || n.Port != spec.Port {
-				return plan, ErrBackup
+				return plan, ErrBackupNode
 			}
 			continue
 		}
 		if ((spec.Kind == ProtoCloudflared || spec.Kind == ProtoTailscale) && spec.Port != 0) ||
-			(spec.Kind != ProtoCloudflared && spec.Kind != ProtoTailscale && (spec.Port < 1 || spec.Port > 65535)) ||
-			len(next.Inbounds) >= 256 {
+			(spec.Kind != ProtoCloudflared && spec.Kind != ProtoTailscale && (spec.Port < 1 || spec.Port > 65535)) {
+			return plan, ErrBackupNode
+		}
+		if len(next.Inbounds) >= 256 {
 			return plan, ErrBackup
 		}
 		portStr := ""
@@ -183,6 +193,10 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 		}
 		n, e := BuildInbound(AddInboundInput{Kind: string(spec.Kind), Name: spec.Name, Port: portStr}, next, available)
 		if e != nil {
+			var ve *ValidationError
+			if errors.As(e, &ve) && (ve.Code == "port_in_use" || ve.Code == "invalid_port" || ve.Code == "invalid_protocol") {
+				return plan, ErrBackupNode
+			}
 			return plan, ErrBackup
 		}
 		next.Inbounds = append(next.Inbounds, n)

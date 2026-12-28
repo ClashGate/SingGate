@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SingGate panel regressions</title>
+<!-- Run npm --prefix web run dev and open /scripts/panel-regression.html. -->
+<pre id="results"></pre><main></main>
+<script type="module">
+import { createElement as h } from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { AddNodeModal } from '../src/components/AddNodeModal'
+import { ClusterPage } from '../src/pages/ClusterPage'
+import { SettingsPage } from '../src/pages/SettingsPage'
+import { NodesPage } from '../src/pages/NodesPage'
+import { translate, translateCode } from '../src/lib/i18n'
+
+const root = createRoot(document.querySelector('main'))
+const results = document.querySelector('#results')
+const messages = []
+async function waitFor(condition) {
+  const deadline = performance.now() + 3000
+  while (!condition() && performance.now() < deadline) await tick()
+}
+async function nextMessage() {
+  await waitFor(() => messages.length > 0)
+  return messages.shift()
+}
+const props = {
+  t: (key, params) => translate('en', key, params),
+  tCode: (code, params) => translateCode('en', code, params),
+  onNotify: msg => messages.push(msg),
+  state: { settings: {}, panel_url: 'https://panel.example.org', inbounds: [] }
+}
+const render = (component, other) => flushSync(() => root.render(h(component, {...props, ...other})))
+const check = (ok, label) => { results.textContent += (ok ? 'PASS ' : 'FAIL ') + label + '\n' }
+const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+const byId = id => document.getElementById(id)
+window.fetch = async url => Response.json(url === '/api/cluster/deploy-task' ? {} :
+  url === '/api/cluster' ? {ok:false,code:'duplicate_node_name',params:{name:'Tokyo'}} :
+  {ok:false,code:'cert_task_running'})
+
+try {
+  render(NodesPage, {state: {...props.state, cluster_member_count:1, cluster_inventory:[
+    {origin:'https://peer.example.org', status:'online', inventory:'incompatible'}
+  ]}})
+  check(/incompatible/i.test(byId('nodes-panel').innerText) && !/unreachable/i.test(byId('nodes-panel').innerText), 'incompatible inventory')
+
+  render(SettingsPage)
+  for (const id of ['settings-custom-card','settings-mcp-card','settings-remote-control-card']) {
+    byId(id).querySelector('[role=switch]').click()
+    await tick()
+    check(await nextMessage() === props.tCode('cert_task_running'), id)
+  }
+
+  render(ClusterPage, {state: {...props.state, settings:{tailscale:{derp_enabled:true,derp_port:28999,derp_stun_port:0}}}})
+  await tick()
+  const duplicate = props.tCode('duplicate_node_name',{name:'Tokyo'})
+  check(await nextMessage() === duplicate, 'cluster status error parameters')
+  document.querySelector('[data-cg-card=cluster-members] button').click()
+  await tick()
+  check(await nextMessage() === duplicate, 'cluster action error parameters')
+  await waitFor(() => byId('cluster-tailscale-card').querySelector('button:enabled'))
+  byId('cluster-tailscale-card').querySelector('button').click()
+  await waitFor(() => byId('ts-stun-port'))
+  check(byId('ts-stun-port')?.value === '0', 'STUN stays disabled')
+
+  let submitted = 0
+  const modal = {open:true, onSubmit:async () => {submitted++; return false}}
+  render(AddNodeModal, modal)
+  const select = byId('node-kind')
+  select.value = 'cloudflared'
+  select.dispatchEvent(new Event('change', {bubbles:true}))
+  await tick()
+  const field = byId('cf-tunnel-token')
+  const submit = field.form.querySelector('[type=submit]')
+  for (const [value,valid] of [['',false],['x'.repeat(15),false],['x'.repeat(16),true],['x'.repeat(2048),true],['x'.repeat(2049),false],['x'.repeat(16)+' y',false]]) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value)
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    await tick()
+    const before = submitted
+    field.form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))
+    check(submit.disabled === !valid && submitted-before === Number(valid), 'new tunnel token length '+value.length)
+  }
+  const prior = submitted
+  render(AddNodeModal, {...modal,key:'edit',node:{kind:'cloudflared',name:'Edge',tunnel_token:'x'.repeat(16)}})
+  byId('cf-tunnel-token').form.querySelector('[type=submit]').click()
+  check(submitted === prior + 1, 'save with original valid tunnel token')
+} catch (error) {
+  check(false,error.stack)
+} finally {
+  root.unmount()
+  document.title = results.textContent.includes('FAIL') ? 'FAIL' : 'PASS'
+}
+</script>

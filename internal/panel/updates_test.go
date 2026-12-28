@@ -250,3 +250,29 @@ func TestSwitchChannelRequiresExplicitTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsRespectCertificateTask(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	c, csrf := loginTestUser(t, s, pw)
+	s.beginCertTask("renew")
+	before, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"mcp_enabled", "remote_control_enabled", "custom_server_enabled"} {
+		status, res := postJSON(t, s, c, csrf, "/api/settings", map[string]bool{field: true})
+		if status != 400 || res["code"] != CodeCertTaskRunning {
+			t.Errorf("%s: %d %v", field, status, res["code"])
+		}
+	}
+	for _, path := range []string{"/api/mcp/reset-token", "/api/remote-control/reset-token"} {
+		status, res := postJSON(t, s, c, csrf, path, nil)
+		if status != 400 || res["code"] != CodeCertTaskRunning {
+			t.Errorf("%s: %d %v", path, status, res["code"])
+		}
+	}
+	after, err := config.LoadState(p)
+	if err != nil || before.Settings.MCPToken != after.Settings.MCPToken || before.Settings.RemoteControlToken != after.Settings.RemoteControlToken || after.Settings.CustomServerEnabled {
+		t.Error("settings changed during a certificate task")
+	}
+}

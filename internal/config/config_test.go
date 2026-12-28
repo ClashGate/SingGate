@@ -458,3 +458,31 @@ func TestProportionalRenewal(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalTagsCannotHidePublishedNodes(t *testing.T) {
+	for _, tc := range []struct{ kind, name, existing string }{
+		{"shadowtls", "edge", "edge-st"}, {"anytls", "edge-st", "edge"},
+	} {
+		st := State{Inbounds: []Inbound{{Kind: ProtoShadowTLS, Name: tc.existing, Port: 21800}}}
+		_, err := BuildInbound(AddInboundInput{Kind: tc.kind, Name: tc.name, Port: "21801"}, st, nil)
+		if ve, ok := err.(*ValidationError); !ok || ve.Code != "duplicate_node_name" || ve.Params["name"] != "edge-st" {
+			t.Errorf("conflicting detour accepted: %v", err)
+		}
+	}
+	st := State{ImportedNodes: []ImportedNode{{Tag: "edge", Outbounds: []map[string]any{{"type": "shadowsocks"}, {"type": "shadowtls"}}}}}
+	_, err := BuildInbound(AddInboundInput{Kind: "anytls", Name: "edge-1", Port: "21801"}, st, nil)
+	if ve, ok := err.(*ValidationError); !ok || ve.Code != "duplicate_node_name" || ve.Params["name"] != "edge-1" {
+		t.Errorf("import detour accepted: %v", err)
+	}
+}
+
+func TestAutoNameSurvivesPortEdit(t *testing.T) {
+	n, err := BuildInbound(AddInboundInput{Kind: "anytls", Port: "21771"}, State{}, nil)
+	if err != nil || n.Name != "AnyTLS-21771" {
+		t.Fatalf("initial name %q: %v", n.Name, err)
+	}
+	edited, err := UpdateInbound(AddInboundInput{Port: "21772"}, State{Inbounds: []Inbound{n}, Live: []Inbound{n}}, 0, nil)
+	if err != nil || edited.Name != n.Name || edited.Port != 21772 {
+		t.Fatalf("edited name %q: %v", edited.Name, err)
+	}
+}

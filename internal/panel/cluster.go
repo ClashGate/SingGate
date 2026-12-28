@@ -750,8 +750,13 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 	}
 	if err != nil {
 		var validation *config.ValidationError
-		if req.Action == "import-node" && errors.As(err, &validation) && validation.Code == CodeDuplicateNodeName {
-			s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": validation.Code, "params": validation.Params})
+		if (req.Action == "import-node" || req.Action == "unimport-node") && errors.As(err, &validation) &&
+			(validation.Code == CodeDuplicateNodeName || validation.Code == CodeCertTaskRunning || validation.Code == CodeImportClientInvalid) {
+			params := validation.Params
+			if validation.Code == CodeImportClientInvalid {
+				params = map[string]any{"name": req.NodeName}
+			}
+			s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": validation.Code, "params": params})
 			return
 		}
 		code := CodePeerFailed

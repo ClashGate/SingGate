@@ -22,7 +22,7 @@ type PublicTailscaleSettings struct {
 	SSHServer         bool     `json:"ssh_server"`
 	DERPEnabled       bool     `json:"derp_enabled"`
 	DERPPort          int      `json:"derp_port,omitempty"`
-	DERPSTUNPort      int      `json:"derp_stun_port,omitempty"`
+	DERPSTUNPort      int      `json:"derp_stun_port"`
 }
 
 func publicTailscale(ts config.TailscaleSettings) PublicTailscaleSettings {
@@ -61,8 +61,12 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 		return
 	}
 
-	s.modeMu.RLock()
-	defer s.modeMu.RUnlock()
+	unlock, code := s.lockConfigUpdate()
+	if code != "" {
+		s.respondMutation(w, r, false, code, nil, "", sess.CSRF)
+		return
+	}
+	defer unlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	if s.isCertTaskRunning() {
@@ -131,6 +135,9 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 		portState := st
 		portState.Settings.Tailscale.DERPEnabled = false
 		used := config.UsedPorts(portState)
+		if port := ClusterInboundPort(s.paths); port > 0 {
+			used[port] = true
+		}
 		if next.DERPPort == 0 {
 			if oldTS.DERPPort > 0 && !used[oldTS.DERPPort] {
 				next.DERPPort = oldTS.DERPPort
@@ -147,7 +154,8 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 			s.respondMutation(w, r, false, CodeInvalidPort, nil, "", sess.CSRF)
 			return
 		}
-		if used[next.DERPPort] {
+		if used[next.DERPPort] || ((!oldTS.DERPEnabled || next.DERPPort != oldTS.DERPPort) &&
+			!s.ops.PortIsAvailable(next.DERPPort, []string{"tcp"})) {
 			s.respondMutation(w, r, false, CodePortInUse, map[string]any{"port": next.DERPPort}, "", sess.CSRF)
 			return
 		}
@@ -157,7 +165,8 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 			s.respondMutation(w, r, false, CodeInvalidPort, nil, "", sess.CSRF)
 			return
 		}
-		if next.DERPSTUNPort > 0 && used[next.DERPSTUNPort] {
+		if next.DERPSTUNPort > 0 && (used[next.DERPSTUNPort] ||
+			(!oldTS.DERPEnabled || next.DERPSTUNPort != oldTS.DERPSTUNPort) && !s.ops.PortIsAvailable(next.DERPSTUNPort, []string{"udp"})) {
 			s.respondMutation(w, r, false, CodePortInUse, map[string]any{"port": next.DERPSTUNPort}, "", sess.CSRF)
 			return
 		}
@@ -228,5 +237,6 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 		return
 	}
 
+	s.refreshClientCopies(st)
 	s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
 }

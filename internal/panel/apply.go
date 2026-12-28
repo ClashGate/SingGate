@@ -6,7 +6,35 @@ import (
 	"os"
 
 	"github.com/ClashGate/SingGate/internal/config"
+	"github.com/ClashGate/SingGate/internal/update"
 )
+
+// Callers already hold modeMu. Reentering its read lock can deadlock
+// against a queued custom-mode switch or backup restore.
+func (s *Server) lockConfigUpdate() (func(), string) {
+	unlock, err := update.AcquireLock(s.paths)
+	if err == nil {
+		return unlock, ""
+	}
+	if s.isCertTaskRunning() {
+		return nil, CodeCertTaskRunning
+	}
+	if errors.Is(err, update.ErrBusy) {
+		return nil, CodeUpgradeRunning
+	}
+	return nil, CodeInternalError
+}
+
+func (s *Server) applyManagedDraft() error {
+	unlock, code := s.lockConfigUpdate()
+	if code != "" {
+		return &applyError{code: code}
+	}
+	defer unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	return s.applyDraft()
+}
 
 // Caller holds stateMu. The caller still owns the managed-mode read lock.
 func (s *Server) applyDraft() error {
@@ -178,7 +206,7 @@ func (s *Server) restoreCommittedConfig(oldState config.State, clusterPort int, 
 	} else if err := os.Remove(s.paths.ConfigJSON); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	out, err := s.ops.ReloadCore(s.paths, expectedCorePorts(oldState, clusterPort))
+	out, err := s.ops.ReloadCore(s.paths, config.ExpectedCorePorts(oldState, clusterPort))
 	if err != nil {
 		if out != "" {
 			return fmt.Errorf("%s: %w", maskSecrets(out, oldState.Settings), err)

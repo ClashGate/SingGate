@@ -234,6 +234,11 @@ func (s *Server) handleSingBoxAPIGateway(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleRemoteControlResetToken(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	s.stateMu.Lock()
+	if s.isCertTaskRunning() {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()

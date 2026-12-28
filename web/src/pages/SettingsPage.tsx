@@ -2,7 +2,7 @@ import { Panel } from '../components/GlassPanel'
 import { copyText as copyToClipboard } from '../lib/clipboard'
 import { useRef, useState } from 'react'
 import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, GitBranch, KeyRound, Palette, Radio, RotateCw } from 'lucide-react'
-import { postApi } from '../lib/api'
+import { ApiError, postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
 import { Modal, TaskDialog } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
@@ -17,7 +17,7 @@ interface SettingsPageProps {
   busyKey: string
   upgrading: boolean
   t: (k: string, params?: Record<string, string | number>) => string
-  tCode: (code: string) => string
+  tCode: (code: string, params?: Record<string, string | number>) => string
   onOpenPasswordModal: () => void
   onChangeTheme: (next: ThemeMode) => void
   onSwitchChannel: (channel: 'stable' | 'test') => void
@@ -102,6 +102,10 @@ export function SettingsPage({
   const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  function notifyFailure(error: unknown) {
+    onNotify(error instanceof ApiError ? tCode(error.code, error.params) : t('请求失败，请刷新页面后重试'), false)
+  }
+
   async function changeMCP(action: 'enable' | 'disable' | 'reset') {
     if (mcpBusy) return
     setMcpBusy(true)
@@ -111,14 +115,14 @@ export function SettingsPage({
         : await postApi('/api/settings', { mcp_enabled: action === 'enable' }, state.csrf)
       if (res.state) onStateChange(res.state)
       if (!res.ok) {
-        onNotify(t('操作失败'), false)
+        onNotify(res.code ? tCode(res.code, res.params) : t('操作失败'), false)
         return
       }
       setConfirmReset(false)
       setMcpToken(action === 'disable' ? '' : (res.mcp_token ?? ''))
       if (!res.mcp_token) onNotify(t('操作成功'), true)
-    } catch {
-      onNotify(t('操作失败'), false)
+    } catch (error) {
+      notifyFailure(error)
     } finally {
       setMcpBusy(false)
     }
@@ -133,14 +137,14 @@ export function SettingsPage({
         : await postApi('/api/settings', { remote_control_enabled: action === 'enable' }, state.csrf)
       if (res.state) onStateChange(res.state)
       if (!res.ok) {
-        onNotify(t('操作失败'), false)
+        onNotify(res.code ? tCode(res.code, res.params) : t('操作失败'), false)
         return
       }
       setConfirmRCReset(false)
       setRcToken(action === 'disable' ? '' : (res.remote_control_token ?? ''))
       if (!res.remote_control_token) onNotify(t('操作成功'), true)
-    } catch {
-      onNotify(t('操作失败'), false)
+    } catch (error) {
+      notifyFailure(error)
     } finally {
       setRcBusy(false)
     }
@@ -151,9 +155,9 @@ export function SettingsPage({
     try {
       const res = await postApi('/api/settings', { custom_server_enabled: next }, state.csrf)
       if (res.state) onStateChange(res.state)
-      onNotify(res.ok ? t('操作成功') : t('操作失败'), res.ok)
-    } catch {
-      onNotify(t('操作失败'), false)
+      onNotify(res.ok ? t('操作成功') : res.code ? tCode(res.code, res.params) : t('操作失败'), res.ok)
+    } catch (error) {
+      notifyFailure(error)
     } finally {
       setCustomBusy(false)
     }
@@ -194,15 +198,15 @@ export function SettingsPage({
         onStateChange(data.state)
         onNotify(t('备份已恢复并生效'), true)
       } else if (data?.code && data.code !== 'bad_request') {
-        onNotify(tCode(data.code), false)
+        onNotify(tCode(data.code, data.params), false)
       } else {
-        onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
+        onNotify(t('恢复失败，请核对配置模式、节点名称和端口，确认分流引用的出站在本机可用。'), false)
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         onNotify(t('请求超时，请稍后刷新查看状态'), false)
       } else {
-        onNotify(t('备份恢复失败，请检查文件格式与待应用草稿'), false)
+        onNotify(t('请求失败，请刷新页面后重试'), false)
       }
     } finally {
       window.clearTimeout(timer)

@@ -56,6 +56,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		return
 	}
 	s.stateMu.Lock()
+	if (body.MCPEnabled != nil || body.RemoteControlEnabled != nil || body.CustomServerEnabled != nil) && s.isCertTaskRunning() {
+		s.stateMu.Unlock()
+		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
+		return
+	}
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		s.stateMu.Unlock()

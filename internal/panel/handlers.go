@@ -825,17 +825,7 @@ func (s *Server) handleResetInbound(w http.ResponseWriter, r *http.Request, _ st
 }
 
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	s.modeMu.RLock()
-	s.stateMu.Lock()
-	if s.isCertTaskRunning() {
-		s.stateMu.Unlock()
-		s.modeMu.RUnlock()
-		s.respondMutation(w, r, false, CodeCertTaskRunning, nil, "", sess.CSRF)
-		return
-	}
-	err := s.applyDraft()
-	s.stateMu.Unlock()
-	s.modeMu.RUnlock()
+	err := s.applyManagedDraft()
 	if err != nil {
 		code, detail, ok := applyErrorInfo(err)
 		if !ok {

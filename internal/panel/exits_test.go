@@ -331,3 +331,34 @@ func TestSourceViewsExposeShareLinks(t *testing.T) {
 		t.Fatalf("source view did not expose exportable node data: %+v", views)
 	}
 }
+
+func TestOutboundConflictReasons(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	c, csrf := loginTestUser(t, s, pw)
+	raw := `{"type":"http","tag":"office","server":"example.org","server_port":8080}`
+	s.fetchSource = func(context.Context, string) (string, error) { return raw, nil }
+	if status, res := postJSON(t, s, c, csrf, "/api/outbounds", map[string]string{"url": "https://provider.example.org/list"}); status != 200 {
+		t.Fatal(res["code"])
+	}
+	if status, res := postJSON(t, s, c, csrf, "/api/outbounds", map[string]string{"raw": raw}); status != 400 || res["code"] != CodeDuplicateNodeName {
+		t.Errorf("duplicate tag: %v", res["code"])
+	}
+	if status, res := postJSON(t, s, c, csrf, "/api/routing", config.Routing{Final: "office"}); status != 200 {
+		t.Fatal(res["code"])
+	}
+	st, err := config.LoadState(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = strings.Replace(raw, "office", "branch", 1)
+	for _, action := range []string{"delete", "refresh"} {
+		status, res := postJSON(t, s, c, csrf, "/api/outbounds/"+st.Sources[0].ID+"/"+action, nil)
+		if status != 400 || res["code"] != "outbound_routing_conflict" {
+			t.Errorf("%s did not explain routing conflict: %v", action, res["code"])
+		}
+	}
+	after, err := config.LoadState(p)
+	if err != nil || len(after.Sources) != 1 || after.Sources[0].Nodes[0].Tag != "office" {
+		t.Fatal("rejection changed the draft")
+	}
+}

@@ -186,7 +186,10 @@ export function AddNodeModal({
   const tsEnabled = !!tailscale?.enabled
   const tsHasKey = !!tailscale?.has_auth_key
   const tsCustomMissing = kind === 'tailscale' && tsEnabled && credentials.tsAuthMode === 'custom' && !credentials.tsAuthKey.trim()
-  const tunnelTokenMissing = kind === 'cloudflared' && !credentials.tunnelToken.trim()
+  const tunnelTokenInvalid = kind === 'cloudflared' && (
+    credentials.tunnelToken.length < 16 || new TextEncoder().encode(credentials.tunnelToken).length > 2048 ||
+    /[\s\x00-\x1f\x7f]/.test(credentials.tunnelToken)
+  )
   const tsSubmitBlocked = kind === 'tailscale' && (!tsEnabled || tsCustomMissing)
 
   const choices = protocols(t)
@@ -264,7 +267,7 @@ export function AddNodeModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (tunnelTokenMissing || tsSubmitBlocked) {
+    if (tunnelTokenInvalid || tsSubmitBlocked) {
       return
     }
     if (!reqIdRef.current) {
@@ -503,6 +506,8 @@ export function AddNodeModal({
                 <div className="flex items-stretch gap-2">
                   <SgInput
                     id="cf-tunnel-token"
+                    aria-invalid={tunnelTokenInvalid && !!credentials.tunnelToken}
+                    aria-describedby="cf-tunnel-token-help"
                     required
                     dir="ltr"
                     type="text"
@@ -527,6 +532,9 @@ export function AddNodeModal({
                     {t('如何获取')}
                   </SgButton>
                 </div>
+                <p id="cf-tunnel-token-help" className="mt-1.5 text-xs text-[var(--sg-text-secondary)]">
+                  {t('Token 长度须为 16–2048 个字符，不能包含空白。')}
+                </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <SgSelect
@@ -694,7 +702,7 @@ export function AddNodeModal({
             type="submit"
             tone="primary"
             size="md"
-            disabled={busy || tunnelTokenMissing || tsSubmitBlocked}
+            disabled={busy || tunnelTokenInvalid || tsSubmitBlocked}
             icon={busy ? <Spinner size={14} /> : undefined}
           >
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}
