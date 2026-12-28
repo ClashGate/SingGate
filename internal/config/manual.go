@@ -48,6 +48,73 @@ func readPEM(name string) ([]byte, error) {
 	return b, nil
 }
 
+// ResolveManualDir finds a certificate chain and private key inside a single server directory.
+func ResolveManualDir(p Paths, dir string) (ManualSource, error) {
+	dir = strings.TrimSpace(dir)
+	if !filepath.IsAbs(dir) || strings.Contains(dir, "..") {
+		return ManualSource{}, errors.New("manual_path")
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return ManualSource{}, errors.New("manual_read")
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return ManualSource{}, errors.New("manual_path")
+	}
+	rootDir := p.Root
+	if resolvedRoot, err := filepath.EvalSymlinks(p.Root); err == nil {
+		rootDir = resolvedRoot
+	}
+	for _, blocked := range []string{rootDir, "/proc", "/sys", "/dev", "/tmp", "/var/tmp"} {
+		if rel, e := filepath.Rel(blocked, resolved); e == nil && filepath.IsLocal(rel) {
+			return ManualSource{}, errors.New("manual_path")
+		}
+	}
+	var certPath, keyPath string
+	for _, name := range []string{"fullchain.pem", "fullchain.cer", "fullchain.crt", "cert.pem", "certificate.pem", "server.crt"} {
+		cand := filepath.Join(resolved, name)
+		if fi, e := os.Stat(cand); e == nil && fi.Mode().IsRegular() {
+			certPath = cand
+			break
+		}
+	}
+	for _, name := range []string{"privkey.pem", "privkey.key", "key.pem", "private.key", "server.key"} {
+		cand := filepath.Join(resolved, name)
+		if fi, e := os.Stat(cand); e == nil && fi.Mode().IsRegular() {
+			keyPath = cand
+			break
+		}
+	}
+	if certPath == "" || keyPath == "" {
+		entries, _ := os.ReadDir(resolved)
+		for _, ent := range entries {
+			if ent.IsDir() {
+				continue
+			}
+			ext := strings.ToLower(filepath.Ext(ent.Name()))
+			if ext != ".pem" && ext != ".crt" && ext != ".cer" && ext != ".key" {
+				continue
+			}
+			cand := filepath.Join(resolved, ent.Name())
+			b, e := readPEM(cand)
+			if e != nil {
+				continue
+			}
+			if certPath == "" && bytes.Contains(b, []byte("-----BEGIN CERTIFICATE-----")) && !strings.Contains(strings.ToLower(ent.Name()), "key") {
+				certPath = cand
+			}
+			if keyPath == "" && bytes.Contains(b, []byte("PRIVATE KEY-----")) {
+				keyPath = cand
+			}
+		}
+	}
+	if certPath == "" || keyPath == "" {
+		return ManualSource{}, errors.New("manual_read")
+	}
+	return ManualSource{Cert: certPath, Key: keyPath}, nil
+}
+
 // Never change permissions or ownership of the source. Resolve symlinks anew on
 // each check because certificate clients commonly rotate their targets.
 func ReadManual(p Paths, src ManualSource, staged bool) (*ManualPair, error) {

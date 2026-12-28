@@ -81,14 +81,14 @@ export function CertsPage({
   const [showCfToken, setShowCfToken] = useState(false)
   const [busy, setBusy] = useState(false)
   const [newDomain, setNewDomain] = useState('')
-  const [external, setExternal] = useState(settings.cert_mode !== 'manual' || !!settings.manual_source?.cert)
-  const [sourceCert, setSourceCert] = useState(settings.manual_source?.cert || '')
-  const [sourceKey, setSourceKey] = useState(settings.manual_source?.key || '')
-  const [chainFile, setChainFile] = useState<File>()
-  const [keyFile, setKeyFile] = useState<File>()
+  const dirOf = (p?: string) => {
+    const s = String(p || '').trim()
+    const i = s.lastIndexOf('/')
+    return i > 0 ? s.slice(0, i) : ''
+  }
+  const [sourceDir, setSourceDir] = useState(dirOf(settings.manual_source?.cert))
   const [manualPreview, setManualPreview] = useState<(ManualChoices & { fingerprint: string })>()
   const [manualError, setManualError] = useState('')
-  const [fileSelection, setFileSelection] = useState(0)
   const [reading, setReading] = useState(false)
   const resetPreview = () => {
     setManualPreview(undefined)
@@ -113,12 +113,10 @@ export function CertsPage({
     setNewDomain('')
     setManualPreview(undefined)
     setPreferredMode(settings.cert_mode)
-    setExternal(settings.cert_mode !== 'manual' || !!settings.manual_source?.cert)
-    setSourceCert(settings.manual_source?.cert || '')
-    setSourceKey(settings.manual_source?.key || '')
+    setSourceDir(dirOf(settings.manual_source?.cert))
     setCfToken('')
     setCfTokenDirty(false)
-  }, [settings.cert_mode, settings.domain, settings.has_cf_token, settings.manual_source?.cert, settings.manual_source?.key])
+  }, [settings.cert_mode, settings.domain, settings.has_cf_token, settings.manual_source?.cert])
 
   const startPolling = (action: string, elapsed = 0) => {
     setCheckNeeded(false)
@@ -160,9 +158,6 @@ export function CertsPage({
     if (snap.state) onStateUpdated(snap.state)
     if (snap.ok && snap.state?.settings.cert_mode === 'manual') {
       resetPreview()
-      setFileSelection(v => v + 1)
-      setChainFile(undefined)
-      setKeyFile(undefined)
     }
     const msg = snap.code ? tCode(snap.code, snap.params) : snap.ok ? t('操作成功') : t('操作失败')
     if (snap.action === 'renew' && !snap.ok) {
@@ -253,18 +248,12 @@ export function CertsPage({
   const usesCFToken = selectedMode === 'dns' || selectedMode === 'cf-origin'
 
   const manual = selectedMode === 'manual'
-  const ready = external ? !!sourceCert.trim() && !!sourceKey.trim() : !!chainFile && !!keyFile
-  const manualPayload = async () => external
-    ? { source: { cert: sourceCert.trim(), key: sourceKey.trim() } }
-    : { chain: await chainFile?.text(), key: await keyFile?.text() }
+  const ready = !!sourceDir.trim()
+  const manualPayload = async () => ({ dir: sourceDir.trim() })
   const inspectManual = async () => {
     setReading(true)
     resetPreview()
     try {
-      if (!external && [chainFile, keyFile].some(f => (f?.size || 0) > 512 * 1024)) {
-        setManualError(t('证书和私钥文件各不能超过 512 KB。'))
-        return
-      }
       const res = await postApi('/api/cert/manual', await manualPayload(), csrf, 15000)
       if (!res.ok || !res.choices || !res.fingerprint) {
         setManualError(tCode(res.code || 'cert_manual_invalid'))
@@ -558,12 +547,6 @@ export function CertsPage({
           </div>
         )}
 
-        {!isMissing && settings.cert_mode === 'manual' && !settings.manual_source?.cert && (
-          <div className={`sg-callout ${isExpiring ? 'is-warn' : ''}`}>
-            {t('手动上传的证书不会自动续期，请在到期前上传新文件。')}
-          </div>
-        )}
-
         {checkNeeded && (
           <div role="alert" className="sg-callout is-warn flex items-center justify-between gap-3 flex-wrap">
             <span className="flex-1">{t('无法确认任务结果。请检查网络和 HTTPS 地址，恢复连接后查询进度，无需重复申请。')}</span>
@@ -703,7 +686,7 @@ export function CertsPage({
               label={t('证书方式')}
               value={selectedMode}
               disabled={busy || taskRunning || reading}
-              onValueChange={(value) => { resetPreview(); setChainFile(undefined); setKeyFile(undefined); setPreferredMode(value as CertMode) }}
+              onValueChange={(value) => { resetPreview(); setPreferredMode(value as CertMode) }}
               className="min-w-0 flex-1"
               options={MODES.map((mode) => ({
                 value: mode,
@@ -734,32 +717,10 @@ export function CertsPage({
 
           {manual ? (
             <fieldset disabled={busy || taskRunning || reading} className="min-w-0 space-y-3 text-xs">
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {[true, false].map(value => (
-                  <label key={String(value)} className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="manual-source" checked={external === value}
-                      onChange={() => { setExternal(value); resetPreview(); setChainFile(undefined); setKeyFile(undefined) }} />
-                    {value ? t('使用服务器已有证书') : t('上传证书文件')}
-                  </label>
-                ))}
-              </div>
-              {external ? <>
-                <label className="block space-y-1">{t('证书链绝对路径')}
-                  <SgInput dir="ltr" value={sourceCert} onChange={e => { resetPreview(); setSourceCert(e.target.value) }}
-                    placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" className="w-full" spellCheck={false} />
-                </label>
-                <label className="block space-y-1">{t('私钥绝对路径')}
-                  <SgInput dir="ltr" value={sourceKey} onChange={e => { resetPreview(); setSourceKey(e.target.value) }}
-                    placeholder="/etc/letsencrypt/live/example.com/privkey.pem" className="w-full" spellCheck={false} />
-                </label>
-              </> : <>
-                <label className="block">{t('证书链文件')}
-                  <input type="file" key={fileSelection} className="sg-file-input block w-full mt-1.5" accept=".pem,.crt,.cer" onChange={e => { resetPreview(); setChainFile(e.target.files?.[0]) }} />
-                </label>
-                <label className="block">{t('私钥文件')}
-                  <input type="file" key={fileSelection} className="sg-file-input block w-full mt-1.5" accept=".pem,.key" onChange={e => { resetPreview(); setKeyFile(e.target.files?.[0]) }} />
-                </label>
-              </>}
+              <label className="block space-y-1">{t('证书目录')}
+                <SgInput dir="ltr" value={sourceDir} onChange={e => { resetPreview(); setSourceDir(e.target.value) }}
+                  placeholder="/etc/letsencrypt/live/example.com" className="w-full" spellCheck={false} />
+              </label>
               {manualPreview && <div className="space-y-2">
                 <div className="font-semibold">{t('面板访问地址')}</div>
                 {!!manualPreview.hosts?.length && <div className="flex flex-wrap gap-2">
@@ -952,7 +913,7 @@ export function CertsPage({
 
           {guideMode === 'manual' && (
             <ol className="sg-cert-steps">
-              <li>{t('使用已有证书时填写服务器绝对路径，或上传 PEM 格式的证书链与私钥。')}</li>
+              <li>{t('填写服务器上的证书目录路径，自动识别证书链和私钥。')}</li>
               <li>{t('自动识别证书地址，多个地址时可自行选择。')}</li>
             </ol>
           )}

@@ -13,6 +13,7 @@ import (
 // Re-read on confirmation so an external rotation cannot silently change the selection.
 func (s *Server) handleManual(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
 	var body struct {
+		Dir         string              `json:"dir"`
 		Source      config.ManualSource `json:"source"`
 		Chain       string              `json:"chain"`
 		Key         string              `json:"key"`
@@ -34,7 +35,14 @@ func (s *Server) handleManual(w http.ResponseWriter, r *http.Request, _ string, 
 		return
 	}
 	var pair *config.ManualPair
-	if body.Source.External() {
+	if body.Dir != "" {
+		src, e := config.ResolveManualDir(s.paths, body.Dir)
+		if e != nil {
+			fail(e.Error())
+			return
+		}
+		pair, err = config.ReadManual(s.paths, src, false)
+	} else if body.Source.External() {
 		pair, err = config.ReadManual(s.paths, body.Source, false)
 	} else {
 		pair, err = config.ParseManual([]byte(body.Chain), []byte(body.Key))

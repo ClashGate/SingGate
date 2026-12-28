@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.50',
+    zh: '手动证书简化为填写证书目录并自动识别文件，移除上传入口和误导性的到期上传提示。',
+    en: 'Simplified manual certificates to a single directory path with automatic file detection; removed the upload option and misleading upload-renewal notice.',
+  },
+  {
     v: '0.49',
     zh: '全面修复证书切换、自定义配置掩码与远程规则集、备份恢复、Tailscale/SSH/IPv6 与并发锁问题；优化弹窗、主题、按钮样式与中英文提示文案。',
     en: 'Comprehensive fixes for certificate switching, custom config masking and remote rule sets, backup restore, Tailscale/SSH/IPv6, and locking; refined dialogs, themes, buttons, and zh/en copy.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.42',
     zh: '新增 7 种 singbox 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 singbox 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
     en: 'Added 7 singbox 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed singbox per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
-  },
-  {
-    v: '0.41',
-    zh: '同步发布测试通道 v0.41 预发布版本（基于 v0.40 源码）。',
-    en: 'Published v0.41 test prerelease metadata build based on v0.40 source.',
   },
 ]
 
