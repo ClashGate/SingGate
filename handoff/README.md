@@ -4,9 +4,9 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-27 (`v0.56`)
+## 0. Current status · 2026-12-28 (`v0.57`)
 
-- **Branches:** Both `test` (`v0.56-test.1` prerelease) and `main` (`v0.56` Latest) are promoted together from this release.
+- **Branches:** Both `test` (`v0.57-test.1` prerelease) and `main` (`v0.57` Latest) are promoted together from this release.
 - **Core policy:** Both `main` and `test` track the newest published `sing-box` release (including preview prereleases). Channel switching in Settings only switches the SingGate panel channel; there is no dual-kernel split or downgrade config reset.
 - **What shipped in `v0.49`:**
   - **Audit & security fixes:** `ForceACME` in `ClusterCompile`, `DiscoverValidCertFiles` for pinning vs. `DiscoverCertFiles` for status, `NormalizeHost` IPv6/scheme fix, DERP `config_path` under `p.Root/tailscale/derp.key`, `EnsureCoreDir` preferring `CoreGroup`, Tailscale/apply/backup/inventory lock guards (`modeMu.RLock` + `isCertTaskRunning()`), manual cert symlink containment and PEM preamble loop, custom-config secret masking and read-only `default_http_client`/non-inline `rule_set` preservation, privileged ports `1..65535` and `cloudflared` (`port: 0`) backup support, `httpupgrade` `transport.host` and `parseVMessLink` fixes, TUIC `cc` / VMess `ws_host` preservation, `RefreshOpenVPNCertsForHost`, WireGuard/IKEv2/VMess address rewriting, `sudo -n` + `--domain` for IPv6 SSH deploys, and IPv6 Cloudflare MASQUE endpoint selection.
@@ -80,6 +80,7 @@ Both `test` and `main` share the same version-bump model:
 
 | Version | Highlights |
 | --- | --- |
+| `0.57` | Fixed the three Tailscale Auth Key mode buttons in `AddNodeModal` to stay equal-width on a single row (`grid-cols-3`, `whitespace-nowrap`) and restored each option's original hint underneath. |
 | `0.56` | Compacted AddNodeModal Tailscale UI (dropped description, exit node card, and verbose radio cards so it fits without scrolling); suppressed intermediate upgrade toasts so the top-right toast only appears once the update succeeds. |
 | `0.55` | Added `Tailscale` (`tailscale`) portless inbound option in `AddNodeModal` to expose this server's local Tailscale exit node to `singbox.json` & `clash.yaml` clients, with `reuse`/`custom`/`login` Auth Key modes and unconfigured warning. |
 | `0.54` | ClashGate member nodes on `NodesPage` now display the `singbox` badge instead of `Clash`; SingGate member nodes keep the `Clash` compatibility badge. |

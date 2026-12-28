@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.57',
+    zh: '添加 Tailscale 节点弹窗的 3 个 Auth Key 来源按钮固定单行等宽排布，并在下方恢复当前选项对应的说明提示。',
+    en: 'The three Tailscale Auth Key mode buttons in AddNodeModal now stay equal-width on a single row, with the selected option’s hint restored underneath.',
+  },
+  {
     v: '0.56',
     zh: '精简添加 Tailscale 节点弹窗（移除冗余说明与出口节点卡片，改为单行紧凑选项避免滚动条）；面板更新期间仅显示进度弹窗，右上角提示仅在更新成功后弹出。',
     en: 'Compacted the Add Tailscale node dialog (removed redundant descriptions and exit node card, switched to a single-row selector to avoid scrolling); suppressed intermediate upgrade toasts so the top-right toast only appears once the update succeeds.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.50',
     zh: '手动证书简化为填写证书目录并自动识别文件，移除上传入口和误导性的到期上传提示。',
     en: 'Simplified manual certificates to a single directory path with automatic file detection; removed the upload option and misleading upload-renewal notice.',
-  },
-  {
-    v: '0.49',
-    zh: '全面修复证书切换、自定义配置掩码与远程规则集、备份恢复、Tailscale/SSH/IPv6 与并发锁问题；优化弹窗、主题、按钮样式与中英文提示文案。',
-    en: 'Comprehensive fixes for certificate switching, custom config masking and remote rule sets, backup restore, Tailscale/SSH/IPv6, and locking; refined dialogs, themes, buttons, and zh/en copy.',
   },
 ]
 

@@ -576,7 +576,7 @@ export function AddNodeModal({
                     <div className="text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
                       {t('客户端 Auth Key 来源')}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       {(
                         [
                           { value: 'reuse', label: t('复用本机 Key'), disabled: !tsHasKey },
@@ -588,7 +588,7 @@ export function AddNodeModal({
                         return (
                           <label
                             key={opt.value}
-                            className={`flex items-center justify-center gap-1.5 h-9 rounded-xl border px-2.5 text-xs font-medium select-none transition-colors ${opt.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                            className={`min-w-0 flex items-center justify-center h-9 rounded-xl border px-2 text-xs font-medium whitespace-nowrap select-none transition-colors ${opt.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                             style={{
                               borderColor: active ? 'var(--sg-accent)' : 'var(--sg-border)',
                               background: active ? 'color-mix(in srgb, var(--sg-accent) 10%, transparent)' : 'transparent',
@@ -609,6 +609,15 @@ export function AddNodeModal({
                         )
                       })}
                     </div>
+                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                      {credentials.tsAuthMode === 'reuse'
+                        ? tsHasKey
+                          ? t('订阅生成时自动使用本机已保存的 Tailscale Auth Key，无需再次填写。')
+                          : t('本机未保存 Auth Key，请在「集群」页面补充或选择其他方式。')
+                        : credentials.tsAuthMode === 'custom'
+                          ? t('为客户端订阅单独指定一个 Tailscale Auth Key。')
+                          : t('不在订阅中写入 Key，客户端首次连接时在日志中打开链接完成登录。')}
+                    </p>
                   </div>
 
                   {credentials.tsAuthMode === 'custom' && (
