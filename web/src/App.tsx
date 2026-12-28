@@ -523,7 +523,9 @@ export function App() {
         if (res.state) ingestState(res.state)
         const msg = res.code ? tCode(res.code, res.params) : res.ok ? t('操作成功') : t('操作失败')
         const complete = res.ok && res.code !== 'inventory_partial'
-        showToast(complete ? success ?? msg : msg, complete, res.detail || '')
+        if (!complete || success !== '') {
+          showToast(complete ? success ?? msg : msg, complete, res.detail || '')
+        }
         return res.ok
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -584,7 +586,6 @@ export function App() {
           if (!restartShown) {
             restartShown = true
             setUpgradeMessage(t('面板正在重启，请稍候……'))
-            showToast(t('面板正在重启，请稍候……'), true)
           }
           continue
         }
@@ -624,7 +625,7 @@ export function App() {
   )
 
   const startUpgrade = useCallback(async (channel?: 'stable' | 'test') => {
-    const ok = await runMutation('/api/upgrade', channel ? { channel } : {}, '/api/upgrade')
+    const ok = await runMutation('/api/upgrade', channel ? { channel } : {}, '/api/upgrade', '')
     if (ok) void trackUpgrade()
   }, [runMutation, trackUpgrade])
 
@@ -1507,7 +1508,6 @@ export function App() {
           open
           node={editNode ?? undefined}
           tailscale={state.settings.tailscale}
-          localNodeName={state.settings.node_name}
           busy={busyKey === (editNode ? 'edit-inbound' : 'add-inbound')}
           t={t}
           onClose={() => { setAddModalOpen(false); setEditNode(null) }}

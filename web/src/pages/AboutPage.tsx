@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.56',
+    zh: '精简添加 Tailscale 节点弹窗（移除冗余说明与出口节点卡片，改为单行紧凑选项避免滚动条）；面板更新期间仅显示进度弹窗，右上角提示仅在更新成功后弹出。',
+    en: 'Compacted the Add Tailscale node dialog (removed redundant descriptions and exit node card, switched to a single-row selector to avoid scrolling); suppressed intermediate upgrade toasts so the top-right toast only appears once the update succeeds.',
+  },
+  {
     v: '0.55',
     zh: '节点页新增 Tailscale 类型，可将本机 Tailscale 出口节点一键加入客户端订阅（支持 singbox 与 Clash），可选复用本机 Auth Key、填写其他 Key 或留空授权登录。',
     en: 'Added Tailscale node type on NodesPage to add this server’s local Tailscale exit node to client subscriptions (singbox and Clash), with options to reuse the server Auth Key, enter another key, or use interactive login.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.49',
     zh: '全面修复证书切换、自定义配置掩码与远程规则集、备份恢复、Tailscale/SSH/IPv6 与并发锁问题；优化弹窗、主题、按钮样式与中英文提示文案。',
     en: 'Comprehensive fixes for certificate switching, custom config masking and remote rule sets, backup restore, Tailscale/SSH/IPv6, and locking; refined dialogs, themes, buttons, and zh/en copy.',
-  },
-  {
-    v: '0.48',
-    zh: '切换证书时保留节点和订阅，自动同步集群地址。改进续期失败提示、互联节点清理和操作进度弹窗。',
-    en: 'Certificate changes keep nodes and subscriptions and sync the new panel address. Improved renewal errors, relay cleanup and progress dialogs.',
   },
 ]
 
