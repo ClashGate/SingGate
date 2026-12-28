@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.64',
+    zh: '預設與自訂共用同一份設定，切換只決定能不能直接編輯。自訂模式開著時，MCP 不能套用面板草稿蓋掉這份設定。',
+    en: 'Default and custom mode share one config file, and switching only toggles direct editing. While custom editing is on, MCP cannot apply a panel draft over that file.',
+  },
+  {
     v: '0.63',
     zh: '同主機不同埠的集群節點可再一併匯入；證書任務、不相容清單、備份與設定失敗會指出原因。Cloudflare Tunnel Token 與 Tailscale Auth Key 預設隱藏，點眼睛可查看並複製。',
     en: 'Cluster nodes on the same host and different ports can be imported together again, and certificate, inventory, backup, and settings failures now name the reason. Cloudflare Tunnel Token and Tailscale Auth Key stay hidden until revealed and can be copied.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.57',
     zh: '添加 Tailscale 节点弹窗的 3 个 Auth Key 来源按钮固定单行等宽排布，并在下方恢复当前选项对应的说明提示。',
     en: 'The three Tailscale Auth Key mode buttons in AddNodeModal now stay equal-width on a single row, with the selected option’s hint restored underneath.',
-  },
-  {
-    v: '0.56',
-    zh: '精简添加 Tailscale 节点弹窗（移除冗余说明与出口节点卡片，改为单行紧凑选项避免滚动条）；面板更新期间仅显示进度弹窗，右上角提示仅在更新成功后弹出。',
-    en: 'Compacted the Add Tailscale node dialog (removed redundant descriptions and exit node card, switched to a single-row selector to avoid scrolling); suppressed intermediate upgrade toasts so the top-right toast only appears once the update succeeds.',
   },
 ]
 
