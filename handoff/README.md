@@ -33,7 +33,7 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 14. **Secrets & docs:** Development docs/comments/commits are English; UI source strings are Chinese with EN parity checked by `web/scripts/check-i18n.mjs`. Public repo: never commit live VPS addresses, tokens, or passwords. Do not access owner VPSs without explicit authorization.
 15. **Testing pace:** Skip unnecessary full test runs on urgent/doc-only turns; never touch production Let's Encrypt in tests. A bug fix ships with the program change and one test that covers that change. Do not run the section 3 suite for every fix, and do not re-run tests that already passed when only version files change. Full checks are optional and off by default; 項目管理 runs them only when a check is actually needed. 程式開發 writes the code and that one test. Do not open a second review, and do not use the coding turn as a full test pass.
 16. **Custom mode:** Default and custom share one `config.json` (`e18b142`). The settings switch and the custom page enter/leave are the same switch: they only enable or disable direct editing. They do not copy the file, restore a template, or reload the core. The editor shows the real file. A save writes that same file only after `sing-box` validation; a failed check leaves the file unchanged and a successful save reloads the core. While editing is on, nodes, routing, outbounds, certificates, and panel apply stay locked. Turning editing off keeps the saved file. `default_config` is not a second template; `LoadState` drops an old snapshot and does not write it back. The next panel apply in default mode may regenerate `config.json` from panel state, clears `manual_config`, and the UI must warn first that this replaces direct edits.
-17. **Releases:** 項目管理 cuts a version. Do not hand it to 程式開發, and do not treat it as another local test round. Pushing `test` does not build. A stable cut publishes two packages of that same commit, one per channel: `vX.YY` on `main` (stable, Latest) and `vX.YY-test.1` on `test` (prerelease). The test channel ignores stable tags, so a main-only release is invisible there. Bug-fix commits stay on `test` until the next version cut; they do not each get a package.
+17. **Releases:** 項目管理 cuts a version. Do not hand it to 程式開發, and do not treat it as another local test round. Pushing a branch does not build. A test-channel version publishes only `vX.YY-test.1` and does not move `main`. `main` gets `vX.YY` only when the owner explicitly says to follow. That stable cut also publishes `vX.YY-test.1` of the same commit, because the test channel ignores stable tags. Example: `main` `v0.64` requires `v0.64-test.1`; a later test-only `v0.65-test.1` does not publish `v0.65` on `main`. Bug-fix commits stay on `test` until the next version cut and do not each get a package.
 
 ## 2. Architecture, layout & invariants
 
@@ -65,15 +65,20 @@ Both `test` and `main` share the same version-bump model:
    - `web/src/pages/AboutPage.tsx` (top changelog entry)
    - `handoff/README.md`
 2. **No build on push.** `.github/workflows/release.yml` runs only on `workflow_dispatch`. A push to `test` or `main` does not package anything.
-3. **Stable cut:** 項目管理 updates the version files, pushes `test`, fast-forwards `main`, then dispatches the same commit twice. Do not re-run tests that already passed.
+3. **Test-only version:** Update the version files, push `test`, and dispatch once. Do not fast-forward `main` and do not publish `vX.YY`.
+   ```bash
+   gh workflow run release.yml --repo ClashGate/SingGate --ref test \
+     -f tag=vX.YY-test.1 -f commit="$(git rev-parse HEAD)" -f build_only=false
+   ```
+4. **Stable cut, only when the owner explicitly says so:** Fast-forward `main` and dispatch both packages of that same commit. Do not re-run tests that already passed.
    ```bash
    gh workflow run release.yml --repo ClashGate/SingGate --ref main \
      -f tag=vX.YY -f commit="$(git rev-parse HEAD)" -f build_only=false
    gh workflow run release.yml --repo ClashGate/SingGate --ref test \
      -f tag=vX.YY-test.1 -f commit="$(git rev-parse HEAD)" -f build_only=false
    ```
-   `vX.YY` is Latest. `vX.YY-test.1` is the prerelease the test channel can see. v0.64 missed the second dispatch; `v0.64-test.1` was added after.
-4. **Verification commands (optional, not the default):** A bug fix keeps one test for that change. Use the list below only when a full check is actually required:
+   `vX.YY` is Latest. `vX.YY-test.1` is what the test channel can see. `main` `v0.64` needed `v0.64-test.1`; that test package was dispatched after the stable one.
+5. **Verification commands (optional, not the default):** A bug fix keeps one test for that change. Use the list below only when a full check is actually required:
    ```bash
    npm --prefix web run check-i18n && npm --prefix web run build
    go vet ./...
