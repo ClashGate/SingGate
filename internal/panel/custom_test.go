@@ -250,6 +250,77 @@ func TestCustomLockDirection(t *testing.T) {
 	}
 }
 
+func TestCustomResetKeepsMode(t *testing.T) {
+	s, p, v, original := customFixture(t)
+	var reloads int
+	reload := s.ops.ReloadCore
+	s.ops.ReloadCore = func(paths config.Paths, ports []int) (string, error) {
+		reloads++
+		return reload(paths, ports)
+	}
+	if s.resetCustom(v.Revision) == nil {
+		t.Fatal("reset accepted while custom mode is off")
+	}
+	if reloads != 0 {
+		t.Fatal("rejected reset reloaded the core")
+	}
+	got, e := os.ReadFile(p.ConfigJSON)
+	if e != nil || !bytes.Equal(got, original) {
+		t.Fatal("rejected reset changed config.json")
+	}
+	if e = s.switchCustom(v.Revision, false, nil); e != nil {
+		t.Fatal(e)
+	}
+	if reloads != 0 {
+		t.Fatal("opening custom mode reloaded the core")
+	}
+	st, e := config.LoadState(p)
+	if e != nil || !st.CustomActive() {
+		t.Fatal("custom mode did not open")
+	}
+	view, _, e := s.customView(st)
+	if e != nil {
+		t.Fatal(e)
+	}
+	edited := strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1)
+	if edited == view.Document {
+		t.Fatal("fixture missing log level")
+	}
+	if e = s.switchCustom(view.Revision, false, []byte(edited)); e != nil {
+		t.Fatal(e)
+	}
+	if reloads != 1 {
+		t.Fatal("save did not reload the core")
+	}
+	st, e = config.LoadState(p)
+	if e != nil || !st.CustomActive() || !st.ManualConfig {
+		t.Fatal("save did not keep the hand edit in custom mode")
+	}
+	view, _, e = s.customView(st)
+	if e != nil {
+		t.Fatal(e)
+	}
+	reloads = 0
+	if e = s.resetCustom(view.Revision); e != nil {
+		t.Fatal(e)
+	}
+	if reloads != 1 {
+		t.Fatalf("reset reloaded the core %d times", reloads)
+	}
+	st, e = config.LoadState(p)
+	if e != nil || !st.CustomActive() || st.ManualConfig {
+		t.Fatal("reset closed custom mode")
+	}
+	compiled, e := config.CompileRoutedServer(p, st.Settings, st.Inbounds, st.Sources, st.Routing, s.clusterCompileOptions())
+	if e != nil {
+		t.Fatal(e)
+	}
+	got, e = os.ReadFile(p.ConfigJSON)
+	if e != nil || !bytes.Equal(got, compiled) || bytes.Contains(got, []byte(`"level": "debug"`)) {
+		t.Fatalf("reset did not write the panel config: %s", got)
+	}
+}
+
 func TestCustomModeKeepsOneConfig(t *testing.T) {
 	s, p, v, original := customFixture(t)
 	var reloads int

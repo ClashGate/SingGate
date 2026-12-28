@@ -151,6 +151,75 @@ func (s *Server) saveCustom(revision string, document []byte) error {
 	return nil
 }
 
+// resetCustom replaces config.json with the config compiled from the current
+// panel state. It reloads the core and leaves custom mode open.
+func (s *Server) resetCustom(revision string) error {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	unlock, e := update.AcquireLock(s.paths)
+	if e != nil {
+		return config.ErrCustom
+	}
+	defer unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	st, e := config.LoadState(s.paths)
+	if e != nil || !st.CustomActive() || s.isCertTaskRunning() {
+		return config.ErrCustom
+	}
+	view, old, e := s.customView(st)
+	if e != nil || revision != view.Revision {
+		return config.ErrCustom
+	}
+	cc := s.clusterCompileOptions()
+	compiled, e := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cc)
+	if e != nil || len(compiled) == 0 {
+		return config.ErrCustom
+	}
+	tmp := s.paths.ConfigJSON + ".custom-new"
+	if e = config.AtomicWrite(tmp, compiled, 0600); e != nil {
+		return config.ErrCustom
+	}
+	defer os.Remove(tmp)
+	if _, e = s.ops.ValidateConfig(s.paths, tmp); e != nil {
+		return config.ErrCustom
+	}
+	if e = config.AtomicWrite(s.paths.ConfigJSON, compiled, 0640); e != nil {
+		return config.ErrCustom
+	}
+	clusterPort := 0
+	if cc.Inbound != nil && cc.Inbound.Port > 0 {
+		clusterPort = cc.Inbound.Port
+	}
+	ports := config.ExpectedCorePorts(st, clusterPort)
+	if _, e = s.ops.ReloadCore(s.paths, ports); e != nil {
+		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
+			return errRestore
+		}
+		if _, e = s.ops.RestartCore(); e != nil {
+			return errRestore
+		}
+		return config.ErrCustom
+	}
+	st.Live = config.CloneInbounds(st.Inbounds)
+	st.LiveSources = cloneSources(st.Sources)
+	st.LiveRouting = st.Routing.Clone()
+	st.ManualConfig = false
+	st.DefaultConfig = nil
+	if e = config.SaveState(s.paths, st); e != nil {
+		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
+			return errRestore
+		}
+		if _, e2 := s.ops.ReloadCore(s.paths, ports); e2 != nil {
+			if _, e2 = s.ops.RestartCore(); e2 != nil {
+				return errRestore
+			}
+		}
+		return config.ErrCustom
+	}
+	return nil
+}
+
 var errRestore = fmt.Errorf("restore failed")
 
 // Hold the read lock through the entire mutation, including a slow source
@@ -209,6 +278,17 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
 	case "apply":
 		e := s.switchCustom(req.Revision, false, []byte(req.Document))
+		if e == errRestore {
+			reject(CodeCustomRestore)
+			return
+		}
+		if e != nil {
+			reject(CodeCustomInvalid)
+			return
+		}
+		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
+	case "reset":
+		e := s.resetCustom(req.Revision)
 		if e == errRestore {
 			reject(CodeCustomRestore)
 			return
