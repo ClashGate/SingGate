@@ -186,6 +186,7 @@ export function AddNodeModal({
   const tsEnabled = !!tailscale?.enabled
   const tsHasKey = !!tailscale?.has_auth_key
   const tsCustomMissing = kind === 'tailscale' && tsEnabled && credentials.tsAuthMode === 'custom' && !credentials.tsAuthKey.trim()
+  const tunnelTokenMissing = kind === 'cloudflared' && !credentials.tunnelToken.trim()
   const tsSubmitBlocked = kind === 'tailscale' && (!tsEnabled || tsCustomMissing)
 
   const choices = protocols(t)
@@ -263,10 +264,7 @@ export function AddNodeModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (kind === 'cloudflared' && !credentials.tunnelToken.trim()) {
-      return
-    }
-    if (tsSubmitBlocked) {
+    if (tunnelTokenMissing || tsSubmitBlocked) {
       return
     }
     if (!reqIdRef.current) {
@@ -500,11 +498,12 @@ export function AddNodeModal({
             <div className="space-y-3">
               <div>
                 <label htmlFor="cf-tunnel-token" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--sg-text-secondary)' }}>
-                  {t('Cloudflare Tunnel Token')}
+                  {t('Cloudflare Tunnel Token（必填）')}
                 </label>
                 <div className="flex items-stretch gap-2">
                   <SgInput
                     id="cf-tunnel-token"
+                    required
                     dir="ltr"
                     type="text"
                     value={credentials.tunnelToken}
@@ -695,7 +694,7 @@ export function AddNodeModal({
             type="submit"
             tone="primary"
             size="md"
-            disabled={busy || tsSubmitBlocked}
+            disabled={busy || tunnelTokenMissing || tsSubmitBlocked}
             icon={busy ? <Spinner size={14} /> : undefined}
           >
             {node ? (busy ? t('保存中…') : t('保存节点草稿')) : (busy ? t('正在添加…') : t('添加入站节点'))}

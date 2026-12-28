@@ -611,7 +611,7 @@ export const EN_UI: Record<string, string> = {
   'Cloudflare 隧道': 'Cloudflare Tunnel',
   '服务端公钥': 'Server public key',
   '传输协议': 'Transport',
-  'Cloudflare Tunnel Token': 'Cloudflare Tunnel Token',
+  'Cloudflare Tunnel Token（必填）': 'Cloudflare Tunnel Token (required)',
   '粘贴 Cloudflare Zero Trust 隧道 Token': 'Paste Cloudflare Zero Trust Tunnel token',
   '如何获取': 'How to get',
   '获取 Cloudflare Tunnel Token 步骤': 'How to get a Cloudflare Tunnel token',
