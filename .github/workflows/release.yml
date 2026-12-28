@@ -2,8 +2,6 @@ name: Release SingGate
 run-name: ${{ inputs.build_only && 'Build' || 'Release' }} SingGate ${{ inputs.tag || 'test prerelease' }} at ${{ inputs.commit || github.sha }}
 
 on:
-  push:
-    branches: [test]
   workflow_dispatch:
     inputs:
       tag:
