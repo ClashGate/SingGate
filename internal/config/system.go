@@ -263,6 +263,41 @@ func RestartCore() (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// EnsureCoreReadCapability adds CAP_DAC_READ_SEARCH to singgate-core.service on existing installs
+// so sing-box can read external TLS certificates directly without running as root.
+func EnsureCoreReadCapability() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	const unitPath = "/etc/systemd/system/" + CoreService + ".service"
+	raw, err := os.ReadFile(unitPath)
+	if err != nil {
+		return
+	}
+	text := string(raw)
+	if strings.Contains(text, "CAP_DAC_READ_SEARCH") {
+		return
+	}
+	updated := strings.ReplaceAll(text,
+		"CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE",
+		"CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH",
+	)
+	updated = strings.ReplaceAll(updated,
+		"AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE",
+		"AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH",
+	)
+	if updated == text {
+		return
+	}
+	if err := AtomicWrite(unitPath, []byte(updated), 0o644); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
+	_ = exec.CommandContext(ctx, "systemctl", "restart", CoreService).Run()
+}
+
 func waitForCorePorts(p Paths, expected []int, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for {

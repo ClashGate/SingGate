@@ -752,7 +752,7 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	oldExpectedPorts := config.ExpectedCorePorts(st, clusterPort)
 
 	rollback := func() {
-		if useCertsNew || pair != nil {
+		if useCertsNew || (pair != nil && !pair.Source.External()) {
 			_ = oldManualCrt.Restore(s.paths.ManualCertPath())
 			_ = oldManualKey.Restore(s.paths.ManualKeyPath())
 		}
@@ -763,7 +763,14 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	}
 
 	if pair != nil {
-		if !pair.Covers(target) || pair.Install(s.paths) != nil {
+		if !pair.Covers(target) {
+			rollback()
+			s.finishCertTask(false, CodeCertManualInvalid, nil, "")
+			return
+		}
+		if pair.Source.External() {
+			config.EnsureCoreReadCapability()
+		} else if pair.Install(s.paths) != nil {
 			rollback()
 			s.finishCertTask(false, CodeCertManualInvalid, nil, "")
 			return
@@ -790,6 +797,11 @@ func (s *Server) applyAddress(mode config.CertMode, target, cfToken string, useC
 	// Step 1: Obtain / verify the new certificate FIRST before touching state.json or panel.json.
 	candSettings := st.Settings
 	candSettings.CertMode = mode
+	if pair != nil {
+		candSettings.ManualSource = pair.Source
+	} else {
+		candSettings.ManualSource = config.ManualSource{}
+	}
 	validationPort, available := st.Settings.SelectValidationPort(mode, s.portAvailableOrCoreOwned)
 	if !available {
 		rollback()

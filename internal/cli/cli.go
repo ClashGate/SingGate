@@ -147,6 +147,7 @@ func cmdServe(paths config.Paths, distFS fs.FS, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	config.EnsureCoreReadCapability()
 	srv := panel.NewServer(paths, distFS, true, nil)
 	return srv.ListenAndServe(ctx, addr)
 }

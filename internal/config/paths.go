@@ -90,3 +90,12 @@ func (p Paths) ManualCertPath() string {
 func (p Paths) ManualKeyPath() string {
 	return filepath.Join(p.CertsDir, "privkey.pem")
 }
+
+// EffectiveManualPaths returns the configured external/custom cert & key paths,
+// falling back to legacy /etc/singgate/certs/fullchain.pem & privkey.pem.
+func (p Paths) EffectiveManualPaths(s Settings) (string, string) {
+	if s.ManualSource.Cert != "" && s.ManualSource.Key != "" {
+		return s.ManualSource.Cert, s.ManualSource.Key
+	}
+	return p.ManualCertPath(), p.ManualKeyPath()
+}

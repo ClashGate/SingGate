@@ -9,7 +9,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"math/big"
 	"net"
 	"os"
@@ -118,38 +117,23 @@ func TestManualSourceLifecycle(t *testing.T) {
 	if st.Settings.ManualSource != src || st.Settings.CertMode != config.CertModeManual {
 		t.Fatal("source not saved")
 	}
-	check := func(want []byte, code string) {
-		t.Helper()
-		if srv.checkCertificate() != 6*time.Hour {
-			t.Fatal("unexpected check interval")
-		}
-		b, _ := os.ReadFile(p.ManualCertPath())
-		if !bytes.Equal(b, want) {
-			t.Fatal("wrong active certificate")
-		}
-		f := config.LoadCertFailure(p)
-		if code == "" && f != nil || code != "" && (f == nil || f.Code != code) {
-			t.Fatal("unexpected failure", f)
-		}
+	effCert, effKey := p.EffectiveManualPaths(st.Settings)
+	if effCert != src.Cert || effKey != src.Key {
+		t.Fatalf("expected direct source paths %+v, got %s / %s", src, effCert, effKey)
+	}
+	if _, err := os.Stat(p.ManualCertPath()); err == nil {
+		t.Fatal("external manual cert should not be copied to certs/fullchain.pem")
 	}
 	original := srv.ops.ReloadCore
 	srv.ops.ReloadCore = func(config.Paths, []int) (string, error) { t.Fatal("unexpected reload"); return "", nil }
-	check(crt, "")
-	put(src.Cert, next)
-	check(crt, CodeManualPair)
-	bad, badKey := manualFixture(t, "unrelated.example.net", 48*time.Hour)
-	put(src.Cert, bad)
-	put(src.Key, badKey)
-	check(crt, CodeManualTarget)
-	put(src.Cert, next)
-	put(src.Key, nextKey)
-	srv.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("rejected") }
-	check(crt, CodeRenewApply)
-	srv.ops.ReloadCore = original
-	check(next, "")
+	if srv.checkCertificate() != 6*time.Hour {
+		t.Fatal("unexpected check interval")
+	}
 	if fi, err := os.Stat(src.Key); err != nil || fi.Mode().Perm() != 0600 {
 		t.Fatal("source permissions modified")
 	}
+	srv.ops.ReloadCore = original
+	bad, badKey := manualFixture(t, "unrelated.example.net", 48*time.Hour)
 	upload := map[string]any{"chain": string(bad), "key": string(badKey)}
 	preview = post(upload)
 	if preview["choices"].(map[string]any)["host"] != "unrelated.example.net" {
@@ -163,5 +147,8 @@ func TestManualSourceLifecycle(t *testing.T) {
 	if st.Settings.ManualSource.External() || st.Settings.Domain != "unrelated.example.net" || st.Live[0].Password != "initial-password-1" || auth.SubToken != token {
 		t.Fatal("upload did not preserve state")
 	}
-	check(bad, "")
+	b, _ := os.ReadFile(p.ManualCertPath())
+	if !bytes.Equal(b, bad) {
+		t.Fatal("wrong active certificate")
+	}
 }

@@ -303,9 +303,17 @@ export interface ManualChoices {
   wildcards: string[] | null
 }
 
+export interface ManualCandidate {
+  source: { cert: string; key: string }
+  labels: string[]
+}
+
 export interface ApiResult {
   choices?: ManualChoices
   fingerprint?: string
+  need_pick?: boolean
+  candidates?: ManualCandidate[]
+  source?: { cert: string; key: string }
   mcp_token?: string
   remote_control_token?: string
   cluster?: ClusterView

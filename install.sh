@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.58 one-click installer
+# SingGate v0.59 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.58"
+SG_VERSION="0.59"
 # Release packaging pins this to the archive tag. Source installs follow stable.
 SG_PACKAGED_TAG=""
 SG_RELEASE_TAG="${SG_RELEASE_TAG:-$SG_PACKAGED_TAG}"
@@ -563,8 +563,8 @@ Type=simple
 User=sing-box
 Group=sing-box
 WorkingDirectory=/etc/singgate
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_READ_SEARCH
 NoNewPrivileges=true
 ExecStartPre=/etc/singgate/sing-box check -c /etc/singgate/config.json
 ExecStart=/etc/singgate/sing-box run -c /etc/singgate/config.json

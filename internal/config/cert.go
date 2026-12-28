@@ -89,8 +89,7 @@ func DiscoverValidCertFiles(p Paths, settings Settings) (string, string, error) 
 
 func discoverCertFiles(p Paths, settings Settings, requireValid bool) (string, string, error) {
 	if settings.CertMode == CertModeManual {
-		certPath := p.ManualCertPath()
-		keyPath := p.ManualKeyPath()
+		certPath, keyPath := p.EffectiveManualPaths(settings)
 		if _, err := os.Stat(certPath); err != nil {
 			return "", "", err
 		}

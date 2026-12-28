@@ -48,71 +48,137 @@ func readPEM(name string) ([]byte, error) {
 	return b, nil
 }
 
-// ResolveManualDir finds a certificate chain and private key inside a single server directory.
-func ResolveManualDir(p Paths, dir string) (ManualSource, error) {
+// ManualCandidate represents one valid certificate/key pair discovered in a directory.
+type ManualCandidate struct {
+	Source ManualSource `json:"source"`
+	Labels []string     `json:"labels"`
+}
+
+func blockedManualDir(p Paths, resolved string, includeTmp bool) bool {
+	blocked := []string{p.ACMEDir, filepath.Join(p.Root, "renewed"), "/proc", "/sys", "/dev"}
+	if includeTmp {
+		blocked = append(blocked, "/tmp", "/var/tmp")
+	}
+	for _, b := range blocked {
+		if b == "" {
+			continue
+		}
+		if rb, err := filepath.EvalSymlinks(b); err == nil {
+			b = rb
+		}
+		if rel, e := filepath.Rel(b, resolved); e == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// DiscoverManualPairs finds all valid, unexpired certificate/key pairs inside dir.
+// When a directory holds multiple pairs (e.g. Caddy / nginx), callers can let the user pick by domain/IP.
+func DiscoverManualPairs(p Paths, dir string) ([]ManualCandidate, error) {
 	dir = strings.TrimSpace(dir)
 	if !filepath.IsAbs(dir) || strings.Contains(dir, "..") {
-		return ManualSource{}, errors.New("manual_path")
+		return nil, errors.New("manual_path")
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return ManualSource{}, errors.New("manual_read")
+		return nil, errors.New("manual_read")
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || !info.IsDir() {
-		return ManualSource{}, errors.New("manual_path")
+		return nil, errors.New("manual_path")
 	}
-	rootDir := p.Root
-	if resolvedRoot, err := filepath.EvalSymlinks(p.Root); err == nil {
-		rootDir = resolvedRoot
+	if blockedManualDir(p, resolved, true) {
+		return nil, errors.New("manual_path")
 	}
-	for _, blocked := range []string{rootDir, "/proc", "/sys", "/dev", "/tmp", "/var/tmp"} {
-		if rel, e := filepath.Rel(blocked, resolved); e == nil && filepath.IsLocal(rel) {
-			return ManualSource{}, errors.New("manual_path")
+
+	entries, err := os.ReadDir(resolved)
+	if err != nil {
+		return nil, errors.New("manual_read")
+	}
+	var certFiles, keyFiles []string
+	var fileBytes = map[string][]byte{}
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(ent.Name()))
+		if ext != ".pem" && ext != ".crt" && ext != ".cer" && ext != ".key" {
+			continue
+		}
+		cand := filepath.Join(resolved, ent.Name())
+		b, e := readPEM(cand)
+		if e != nil {
+			continue
+		}
+		if bytes.Contains(b, []byte("-----BEGIN CERTIFICATE-----")) && !strings.Contains(strings.ToLower(ent.Name()), "key") {
+			certFiles = append(certFiles, cand)
+			fileBytes[cand] = b
+		}
+		if bytes.Contains(b, []byte("PRIVATE KEY-----")) {
+			keyFiles = append(keyFiles, cand)
+			fileBytes[cand] = b
 		}
 	}
-	var certPath, keyPath string
-	for _, name := range []string{"fullchain.pem", "fullchain.cer", "fullchain.crt", "cert.pem", "certificate.pem", "server.crt"} {
-		cand := filepath.Join(resolved, name)
-		if fi, e := os.Stat(cand); e == nil && fi.Mode().IsRegular() {
-			certPath = cand
-			break
-		}
+	if len(certFiles) == 0 || len(keyFiles) == 0 {
+		return nil, errors.New("manual_read")
 	}
-	for _, name := range []string{"privkey.pem", "privkey.key", "key.pem", "private.key", "server.key"} {
-		cand := filepath.Join(resolved, name)
-		if fi, e := os.Stat(cand); e == nil && fi.Mode().IsRegular() {
-			keyPath = cand
-			break
-		}
-	}
-	if certPath == "" || keyPath == "" {
-		entries, _ := os.ReadDir(resolved)
-		for _, ent := range entries {
-			if ent.IsDir() {
-				continue
-			}
-			ext := strings.ToLower(filepath.Ext(ent.Name()))
-			if ext != ".pem" && ext != ".crt" && ext != ".cer" && ext != ".key" {
-				continue
-			}
-			cand := filepath.Join(resolved, ent.Name())
-			b, e := readPEM(cand)
+
+	var out []ManualCandidate
+	seenLabels := map[string]bool{}
+	var lastErr error
+	for _, cf := range certFiles {
+		for _, kf := range keyFiles {
+			pair, e := ParseManual(fileBytes[cf], fileBytes[kf])
 			if e != nil {
+				lastErr = e
 				continue
 			}
-			if certPath == "" && bytes.Contains(b, []byte("-----BEGIN CERTIFICATE-----")) && !strings.Contains(strings.ToLower(ent.Name()), "key") {
-				certPath = cand
+			var labels []string
+			for _, d := range pair.Leaf.DNSNames {
+				d = strings.ToLower(strings.TrimSpace(d))
+				if d != "" && !slices.Contains(labels, d) {
+					labels = append(labels, d)
+				}
 			}
-			if keyPath == "" && bytes.Contains(b, []byte("PRIVATE KEY-----")) {
-				keyPath = cand
+			for _, ip := range pair.Leaf.IPAddresses {
+				s := ip.String()
+				if s != "" && !slices.Contains(labels, s) {
+					labels = append(labels, s)
+				}
 			}
+			if len(labels) == 0 {
+				lastErr = errors.New("manual_target")
+				continue
+			}
+			dedupKey := strings.Join(labels, "\x00")
+			if seenLabels[dedupKey] {
+				break
+			}
+			seenLabels[dedupKey] = true
+			out = append(out, ManualCandidate{
+				Source: ManualSource{Cert: cf, Key: kf},
+				Labels: labels,
+			})
+			break
 		}
 	}
-	if certPath == "" || keyPath == "" {
-		return ManualSource{}, errors.New("manual_read")
+	if len(out) == 0 {
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, errors.New("manual_read")
 	}
-	return ManualSource{Cert: certPath, Key: keyPath}, nil
+	return out, nil
+}
+
+// ResolveManualDir finds a certificate chain and private key inside a single server directory.
+func ResolveManualDir(p Paths, dir string) (ManualSource, error) {
+	cands, err := DiscoverManualPairs(p, dir)
+	if err != nil {
+		return ManualSource{}, err
+	}
+	return cands[0].Source, nil
 }
 
 // Never change permissions or ownership of the source. Resolve symlinks anew on
@@ -128,14 +194,8 @@ func ReadManual(p Paths, src ManualSource, staged bool) (*ManualPair, error) {
 			if err != nil {
 				return nil, errors.New("manual_read")
 			}
-			rootDir := p.Root
-			if resolvedRoot, err := filepath.EvalSymlinks(p.Root); err == nil {
-				rootDir = resolvedRoot
-			}
-			for _, dir := range []string{rootDir, "/proc", "/sys", "/dev"} {
-				if rel, e := filepath.Rel(dir, resolved); e == nil && filepath.IsLocal(rel) {
-					return nil, errors.New("manual_path")
-				}
+			if blockedManualDir(p, resolved, false) {
+				return nil, errors.New("manual_path")
 			}
 			if i == 0 {
 				crt = resolved

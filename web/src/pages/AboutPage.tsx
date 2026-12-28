@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.59',
+    zh: 'sing-box 内核增加 CAP_DAC_READ_SEARCH 只读权限，手动证书直接读取源路径不再拷贝或后台同步；放宽目录限制（允许 /etc/singgate/certs/ 等）；多证书目录新增仅展示域名/IP 的选择弹窗，并修正提示文案。',
+    en: 'Granted sing-box CAP_DAC_READ_SEARCH so manual certificates are read directly from their source paths without copying or background sync; relaxed directory checks; added a domain/IP-only picker modal for multi-certificate directories and clarified manual cert error messages.',
+  },
+  {
     v: '0.58',
     zh: '修复添加 Tailscale 节点弹窗中第三个按钮（留空授权登录）被表单样式强制占满整行的问题，确保 3 个按钮单行等宽对齐。',
     en: 'Fixed a CSS rule in .sg-node-form that forced the third Tailscale Auth Key button to span the full row; all three buttons now sit equal-width on one row.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.52',
     zh: 'Tailscale 默认主机名改为自动读取本机名称；「本机名称」卡片移至集群页左侧顶部，并限制为英文、数字与连字符（不支持中文）。',
     en: 'Tailscale default hostname now follows the local node name; moved the Node Name card to the top of the left column on Cluster and restricted local names to ASCII letters, digits, and hyphens.',
-  },
-  {
-    v: '0.51',
-    zh: '修复启用 Tailscale 时因 /etc/singgate/Taildrop 无写权限导致 singbox 重载失败回滚的问题；无改动时禁用「保存并应用」并在失败时透出具体报错。',
-    en: 'Fixed Tailscale startup failure caused by missing write permissions on /etc/singgate/Taildrop; disabled Save & Apply when unchanged and surfaced backend error details on failure.',
   },
 ]
 

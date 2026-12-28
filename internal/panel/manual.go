@@ -35,15 +35,23 @@ func (s *Server) handleManual(w http.ResponseWriter, r *http.Request, _ string, 
 		return
 	}
 	var pair *config.ManualPair
-	if body.Dir != "" {
-		src, e := config.ResolveManualDir(s.paths, body.Dir)
+	if body.Source.External() {
+		pair, err = config.ReadManual(s.paths, body.Source, false)
+	} else if body.Dir != "" {
+		cands, e := config.DiscoverManualPairs(s.paths, body.Dir)
 		if e != nil {
 			fail(e.Error())
 			return
 		}
-		pair, err = config.ReadManual(s.paths, src, false)
-	} else if body.Source.External() {
-		pair, err = config.ReadManual(s.paths, body.Source, false)
+		if len(cands) > 1 && body.Fingerprint == "" {
+			s.writeJSON(w, r, 200, map[string]any{
+				"ok":         true,
+				"need_pick":  true,
+				"candidates": cands,
+			})
+			return
+		}
+		pair, err = config.ReadManual(s.paths, cands[0].Source, false)
 	} else {
 		pair, err = config.ParseManual([]byte(body.Chain), []byte(body.Key))
 	}
@@ -59,7 +67,12 @@ func (s *Server) handleManual(w http.ResponseWriter, r *http.Request, _ string, 
 			fail(e.Error())
 			return
 		}
-		s.writeJSON(w, r, 200, map[string]any{"ok": true, "choices": choices, "fingerprint": digest})
+		s.writeJSON(w, r, 200, map[string]any{
+			"ok":          true,
+			"choices":     choices,
+			"fingerprint": digest,
+			"source":      pair.Source,
+		})
 		return
 	}
 	if digest != body.Fingerprint {

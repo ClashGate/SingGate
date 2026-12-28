@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { ApiError, fetchCertTask, postApi } from '../lib/api'
-import type { CertMode, CertTaskStatus, ClientState, ManualChoices } from '../lib/types'
+import type { CertMode, CertTaskStatus, ClientState, ManualCandidate, ManualChoices } from '../lib/types'
 import type { ConfirmState } from '../components/ConfirmDialog'
 import { SgButton, SgInput, SgLinkButton, SgSelect } from '../components/AdaptiveControls'
 import { Modal, TaskDialog } from '../components/Modal'
@@ -88,10 +88,14 @@ export function CertsPage({
   }
   const [sourceDir, setSourceDir] = useState(dirOf(settings.manual_source?.cert))
   const [manualPreview, setManualPreview] = useState<(ManualChoices & { fingerprint: string })>()
+  const [manualSource, setManualSource] = useState<{ cert: string; key: string }>()
+  const [manualCandidates, setManualCandidates] = useState<ManualCandidate[]>()
   const [manualError, setManualError] = useState('')
   const [reading, setReading] = useState(false)
   const resetPreview = () => {
     setManualPreview(undefined)
+    setManualSource(undefined)
+    setManualCandidates(undefined)
     setManualError('')
     setNewDomain('')
   }
@@ -250,16 +254,26 @@ export function CertsPage({
   const manual = selectedMode === 'manual'
   const ready = !!sourceDir.trim()
   const manualPayload = async () => ({ dir: sourceDir.trim() })
-  const inspectManual = async () => {
+  const inspectManual = async (pickedSource?: { cert: string; key: string }) => {
     setReading(true)
     resetPreview()
     try {
-      const res = await postApi('/api/cert/manual', await manualPayload(), csrf, 15000)
-      if (!res.ok || !res.choices || !res.fingerprint) {
+      const payload = pickedSource ? { source: pickedSource } : await manualPayload()
+      const res = await postApi('/api/cert/manual', payload, csrf, 15000)
+      if (!res.ok) {
+        setManualError(tCode(res.code || 'cert_manual_invalid'))
+        return
+      }
+      if (res.need_pick && res.candidates && res.candidates.length > 0) {
+        setManualCandidates(res.candidates)
+        return
+      }
+      if (!res.choices || !res.fingerprint) {
         setManualError(tCode(res.code || 'cert_manual_invalid'))
         return
       }
       setManualPreview({ ...res.choices, fingerprint: res.fingerprint })
+      setManualSource(res.source ?? pickedSource)
       setNewDomain(res.choices.host)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onUnauthorized()
@@ -344,7 +358,7 @@ export function CertsPage({
         return
       }
       const res = manual
-        ? await postApi('/api/cert/manual', { ...await manualPayload(), domain: resolvedHost, fingerprint: manualPreview?.fingerprint }, csrf, 15000)
+        ? await postApi('/api/cert/manual', { ...(manualSource ? { source: manualSource } : await manualPayload()), domain: resolvedHost, fingerprint: manualPreview?.fingerprint }, csrf, 15000)
         : changingHost
         ? await postApi(
             '/api/cert/domain',
@@ -839,7 +853,7 @@ export function CertsPage({
               size="md"
               className="w-full"
               disabled={manual && !manualPreview ? !ready || reading || busy || checkNeeded : !canSubmit}
-              onClick={manual && !manualPreview ? inspectManual : handleSubmit}
+              onClick={manual && !manualPreview ? () => void inspectManual() : handleSubmit}
               icon={busy || reading || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             >
               {reading ? t('正在识别证书…') : busy || taskRunning ? t('处理中…') : manual && !manualPreview ? t('识别证书') : t('校验切换信息')}
@@ -1004,6 +1018,32 @@ export function CertsPage({
           <div className="flex justify-end pt-1">
             <SgButton tone="secondary" size="sm" onClick={() => setGuideOpen(false)}>
               {t('关闭')}
+            </SgButton>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={!!manualCandidates && manualCandidates.length > 0}
+        title={t('选择证书')}
+        closeLabel={t('关闭')}
+        maxWidth="max-w-md"
+        onClose={() => setManualCandidates(undefined)}
+      >
+        <div className="space-y-2.5">
+          {(manualCandidates ?? []).map((cand, idx) => (
+            <button
+              key={`${cand.source.cert}:${cand.source.key}:${idx}`}
+              type="button"
+              className="w-full text-left rounded-xl border px-3.5 py-2.5 text-sm font-mono transition-colors hover:border-[var(--sg-accent)]"
+              style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface)', color: 'var(--sg-text)' }}
+              onClick={() => void inspectManual(cand.source)}
+            >
+              {cand.labels.join(' · ')}
+            </button>
+          ))}
+          <div className="flex justify-end pt-1">
+            <SgButton tone="secondary" size="sm" onClick={() => setManualCandidates(undefined)}>
+              {t('取消')}
             </SgButton>
           </div>
         </div>

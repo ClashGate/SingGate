@@ -752,8 +752,9 @@ func buildServerTLS(p Paths, settings Settings, kind ProtocolKind) map[string]an
 		tlsObj["alpn"] = []string{"h3"}
 	}
 	if settings.CertMode == CertModeManual {
-		tlsObj["certificate_path"] = p.ManualCertPath()
-		tlsObj["key_path"] = p.ManualKeyPath()
+		certPath, keyPath := p.EffectiveManualPaths(settings)
+		tlsObj["certificate_path"] = certPath
+		tlsObj["key_path"] = keyPath
 	} else {
 		tlsObj["certificate_provider"] = ACMETag
 	}
