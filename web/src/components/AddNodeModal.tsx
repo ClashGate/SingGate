@@ -172,7 +172,7 @@ export function AddNodeModal({
   onSubmit,
 }: AddNodeModalProps) {
   const [kind, setKind] = useState<ProtocolKind>(node?.kind ?? 'hysteria2')
-  const [name, setName] = useState(node?.name ?? 'Hysteria2')
+  const [name, setName] = useState(node?.name ?? '')
   const [port, setPort] = useState(node && node.port > 0 ? String(node.port) : '')
   const [tuicCC, setTuicCC] = useState(node?.congestion_control ?? 'bbr')
   const [sni, setSni] = useState(node?.sni ?? '')
@@ -199,8 +199,6 @@ export function AddNodeModal({
   }
 
   const selectKind = (next: ProtocolKind) => {
-    const nextProtocol = choices.find((protocol) => protocol.kind === next) ?? choices[0]
-    if (!name.trim() || name.trim() === current.defaultName) setName(nextProtocol.defaultName)
     setKind(next)
   }
 
@@ -276,7 +274,7 @@ export function AddNodeModal({
     }
     const ok = await onSubmit({
       kind,
-      name: name.trim() || node?.name || current.defaultName,
+      name: name.trim() || node?.name || '',
       port: isPortless ? '' : port.trim(),
       tuic_cc: tuicCC,
       sni: sni.trim(),
@@ -342,7 +340,7 @@ export function AddNodeModal({
             label={t('节点名称')}
             value={name}
             onChange={setName}
-            placeholder={t('默认 {name}', { name: current.defaultName })}
+            placeholder={node ? node.name : isPortless ? t('留空自动命名') : t('留空自动命名（{name}-端口）', { name: current.defaultName })}
             mono={false}
           />
           {!isPortless && (

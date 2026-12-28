@@ -704,10 +704,13 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 	name := strings.TrimSpace(in.Name)
 	defName := DefaultNodeNames[kind]
 	if name == "" {
-		if !existingNames[defName] {
-			name = defName
-		} else if port > 0 {
+		if port > 0 {
 			name = fmt.Sprintf("%s-%d", defName, port)
+			if existingNames[name] {
+				name = fmt.Sprintf("%s-%d-%s", defName, port, TokenHex(2))
+			}
+		} else if !existingNames[defName] {
+			name = defName
 		} else {
 			name = fmt.Sprintf("%s-%s", defName, TokenHex(2))
 		}
