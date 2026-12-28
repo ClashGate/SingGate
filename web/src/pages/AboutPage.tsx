@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.65',
+    zh: '離開自訂模式不再被未套用的草稿擋住。離開只關掉編輯，草稿還在，不改寫設定檔。',
+    en: 'Leaving custom mode no longer requires an empty draft. It only turns editing off, keeps the draft, and does not rewrite the config file.',
+  },
+  {
     v: '0.64',
     zh: '預設與自訂共用同一份設定，切換只決定能不能直接編輯。自訂模式開著時，MCP 不能套用面板草稿蓋掉這份設定。',
     en: 'Default and custom mode share one config file, and switching only toggles direct editing. While custom editing is on, MCP cannot apply a panel draft over that file.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.58',
     zh: '修复添加 Tailscale 节点弹窗中第三个按钮（留空授权登录）被表单样式强制占满整行的问题，确保 3 个按钮单行等宽对齐。',
     en: 'Fixed a CSS rule in .sg-node-form that forced the third Tailscale Auth Key button to span the full row; all three buttons now sit equal-width on one row.',
-  },
-  {
-    v: '0.57',
-    zh: '添加 Tailscale 节点弹窗的 3 个 Auth Key 来源按钮固定单行等宽排布，并在下方恢复当前选项对应的说明提示。',
-    en: 'The three Tailscale Auth Key mode buttons in AddNodeModal now stay equal-width on a single row, with the selected option’s hint restored underneath.',
   },
 ]
 
