@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.60',
+    zh: '手动证书重构为弹窗流程：移除卡片内联预览与按钮，点击「识别证书」直接弹窗展示并选择证书域名；拦截相同证书与目录的重复切换；更换域名时二次弹窗并以独立行展示面板新地址，避免换行。',
+    en: 'Streamlined manual certificate switching into modals: removed inline preview UI from the card, clicking Read Certificate now opens the domain modal directly, blocks switching to the exact same active certificate source, and shows a dedicated non-wrapping domain-change confirmation modal when the domain changes.',
+  },
+  {
     v: '0.59',
     zh: 'sing-box 内核增加 CAP_DAC_READ_SEARCH 只读权限，手动证书直接读取源路径不再拷贝或后台同步；放宽目录限制（允许 /etc/singgate/certs/ 等）；多证书目录新增仅展示域名/IP 的选择弹窗，并修正提示文案。',
     en: 'Granted sing-box CAP_DAC_READ_SEARCH so manual certificates are read directly from their source paths without copying or background sync; relaxed directory checks; added a domain/IP-only picker modal for multi-certificate directories and clarified manual cert error messages.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.53',
     zh: 'SingGate 之间 AnyTLS 互联出站（|Cluster）优先使用对方「本机名称」命名，不再默认使用域名；重名成员自动追加序号去重。',
     en: 'SingGate-to-SingGate AnyTLS relay outbounds (|Cluster) now prefer each peer’s local node name over its domain, with automatic numeric suffixes if two peers share a name.',
-  },
-  {
-    v: '0.52',
-    zh: 'Tailscale 默认主机名改为自动读取本机名称；「本机名称」卡片移至集群页左侧顶部，并限制为英文、数字与连字符（不支持中文）。',
-    en: 'Tailscale default hostname now follows the local node name; moved the Node Name card to the top of the left column on Cluster and restricted local names to ASCII letters, digits, and hyphens.',
   },
 ]
 

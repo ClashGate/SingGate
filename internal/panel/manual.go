@@ -67,11 +67,15 @@ func (s *Server) handleManual(w http.ResponseWriter, r *http.Request, _ string, 
 			fail(e.Error())
 			return
 		}
+		sameSource := st.Settings.CertMode == config.CertModeManual &&
+			pair.Source == st.Settings.ManualSource &&
+			pair.Source.External()
 		s.writeJSON(w, r, 200, map[string]any{
 			"ok":          true,
 			"choices":     choices,
 			"fingerprint": digest,
 			"source":      pair.Source,
+			"same_source": sameSource,
 		})
 		return
 	}

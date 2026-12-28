@@ -89,13 +89,17 @@ export function CertsPage({
   const [sourceDir, setSourceDir] = useState(dirOf(settings.manual_source?.cert))
   const [manualPreview, setManualPreview] = useState<(ManualChoices & { fingerprint: string })>()
   const [manualSource, setManualSource] = useState<{ cert: string; key: string }>()
+  const [manualSameSource, setManualSameSource] = useState(false)
   const [manualCandidates, setManualCandidates] = useState<ManualCandidate[]>()
+  const [manualDomainConfirm, setManualDomainConfirm] = useState(false)
   const [manualError, setManualError] = useState('')
   const [reading, setReading] = useState(false)
   const resetPreview = () => {
     setManualPreview(undefined)
     setManualSource(undefined)
+    setManualSameSource(false)
     setManualCandidates(undefined)
+    setManualDomainConfirm(false)
     setManualError('')
     setNewDomain('')
   }
@@ -274,7 +278,8 @@ export function CertsPage({
       }
       setManualPreview({ ...res.choices, fingerprint: res.fingerprint })
       setManualSource(res.source ?? pickedSource)
-      setNewDomain(res.choices.host)
+      setManualSameSource(!!res.same_source)
+      setNewDomain(res.choices.host || res.choices.hosts?.[0] || '')
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onUnauthorized()
       else setManualError(t('读取失败，请检查文件和网络连接。'))
@@ -307,7 +312,8 @@ export function CertsPage({
     cfTokenDirty && cfToken.trim() !== ''
   const requiresToken = usesCFToken && !settings.has_cf_token && !cfToken.trim()
   const hasEffectiveChange = changingHost || isTokenOnlyUpdate || selectedMode !== settings.cert_mode || selectedMode === 'manual'
-  const canSubmit = (!manual || (!!manualPreview && !!parsedInput && !parsedInput.includes('*'))) && !checkNeeded && !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
+  const manualUnchanged = manual && manualSameSource && !changingHost
+  const canSubmit = (!manual || (!!manualPreview && !!parsedInput && !parsedInput.includes('*') && !manualUnchanged)) && !checkNeeded && !taskRunning && !busy && !inputInvalid && !hostIncompatible && !missingRequiredHost &&
     !requiresToken && hasEffectiveChange && !(changingHost && pendingBlocksChange)
 
   const hostFieldError = inputInvalid
@@ -427,15 +433,20 @@ export function CertsPage({
     return 'https://' + (name.includes(':') ? '[' + name + ']' : name) + ':' + settings.panel_port
   }
 
+  const confirmManualSelection = () => {
+    if (!canSubmit) return
+    if (changingHost) {
+      setManualDomainConfirm(true)
+      return
+    }
+    setManualPreview(undefined)
+    void executeSubmit()
+  }
+
   const handleSubmit = () => {
     if (!canSubmit) return
     if (manual) {
-      onOpenConfirm({
-        open: true, title: t('确认切换信息'),
-        message: t('将使用手动证书，面板地址为 {host}。节点和订阅令牌保持不变。', { host: panelURL(resolvedHost) }) +
-          (changingHost ? ' ' + t('换址后请在客户端更新订阅地址。') : ''),
-        confirmText: t('确认并校验更新'), tone: 'default', onConfirm: () => void executeSubmit(),
-      })
+      confirmManualSelection()
       return
     }
     const cfSummary = usesCFToken
@@ -735,24 +746,6 @@ export function CertsPage({
                 <SgInput dir="ltr" value={sourceDir} onChange={e => { resetPreview(); setSourceDir(e.target.value) }}
                   placeholder="/etc/letsencrypt/live/example.com" className="w-full" spellCheck={false} />
               </label>
-              {manualPreview && <div className="space-y-2">
-                <div className="font-semibold">{t('面板访问地址')}</div>
-                {!!manualPreview.hosts?.length && <div className="flex flex-wrap gap-2">
-                  {manualPreview.hosts.map(host => <SgButton key={host} size="sm" className="h-auto min-h-8 py-1.5 whitespace-normal text-left" tone={host === newDomain ? 'primary' : 'secondary'} onClick={() => setNewDomain(host)}><span dir="ltr" className="break-all whitespace-normal">{panelURL(host)}</span></SgButton>)}
-                </div>}
-                {!!manualPreview.wildcards?.length && <>
-                  <p>{t('泛域名证书需要具体的访问地址。')} {manualPreview.wildcards.join(', ')}</p>
-                  <SgInput dir="ltr" value={newDomain} placeholder="panel.example.com" className="w-full" onChange={e => setNewDomain(e.target.value)} aria-invalid={rawDomain.includes('*') || inputInvalid} />
-                  {rawDomain.includes('*') && (
-                    <p role="alert" className="text-xs" style={{ color: 'var(--sg-danger)' }}>
-                      {t('请输入具体的子域名，不能包含 *。')}
-                    </p>
-                  )}
-                  {resolvedHost && !parsedInput.includes('*') && !manualPreview.hosts?.includes(resolvedHost) && (
-                    <p className="break-all font-semibold" dir="ltr">{panelURL(resolvedHost)}</p>
-                  )}
-                </>}
-              </div>}
               {manualError && <div role="alert" className="sg-callout is-danger">{manualError}</div>}
             </fieldset>
           ) : (
@@ -828,7 +821,7 @@ export function CertsPage({
             </div>
           )}
 
-          {changingHost && (
+          {!manual && changingHost && (
             <div className="sg-callout is-warn" role="status">
               {pendingBlocksChange
                 ? t('请先应用或丢弃草稿，再更换服务器地址。')
@@ -836,7 +829,7 @@ export function CertsPage({
             </div>
           )}
 
-          {clusterNotice && !pendingBlocksChange && (
+          {!manual && clusterNotice && !pendingBlocksChange && (
             <p className="text-xs leading-relaxed">{clusterNotice}</p>
           )}
           {taskRunning && !taskAction.endsWith('renew') && !showProgress && (
@@ -852,11 +845,11 @@ export function CertsPage({
               tone="primary"
               size="md"
               className="w-full"
-              disabled={manual && !manualPreview ? !ready || reading || busy || checkNeeded : !canSubmit}
-              onClick={manual && !manualPreview ? () => void inspectManual() : handleSubmit}
+              disabled={manual ? !ready || reading || busy || checkNeeded : !canSubmit}
+              onClick={manual ? () => void inspectManual() : handleSubmit}
               icon={busy || reading || taskRunning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             >
-              {reading ? t('正在识别证书…') : busy || taskRunning ? t('处理中…') : manual && !manualPreview ? t('识别证书') : t('校验切换信息')}
+              {reading ? t('正在识别证书…') : busy || taskRunning ? t('处理中…') : manual ? t('识别证书') : t('校验切换信息')}
             </SgButton>
           </div>
         </Panel>
@@ -1044,6 +1037,117 @@ export function CertsPage({
           <div className="flex justify-end pt-1">
             <SgButton tone="secondary" size="sm" onClick={() => setManualCandidates(undefined)}>
               {t('取消')}
+            </SgButton>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={manual && !!manualPreview && !manualDomainConfirm}
+        title={t('证书域名')}
+        closeLabel={t('关闭')}
+        maxWidth="max-w-md"
+        onClose={() => { setManualPreview(undefined); setManualSameSource(false) }}
+      >
+        <div className="space-y-3.5">
+          {!!manualPreview?.hosts?.length && (
+            <div className="space-y-2">
+              {manualPreview.hosts.map((host) => {
+                const active = host === newDomain
+                const canPick = manualPreview.hosts!.length > 1 || !!manualPreview.wildcards?.length
+                return (
+                  <button
+                    key={host}
+                    type="button"
+                    disabled={!canPick}
+                    onClick={() => setNewDomain(host)}
+                    className={`w-full text-left rounded-xl border px-3.5 py-2.5 text-sm font-mono transition-colors ${canPick ? 'cursor-pointer hover:border-[var(--sg-accent)]' : 'cursor-default'}`}
+                    style={{
+                      borderColor: active ? 'var(--sg-accent)' : 'var(--sg-border)',
+                      background: active ? 'color-mix(in srgb, var(--sg-accent) 10%, transparent)' : 'var(--sg-surface)',
+                      color: 'var(--sg-text)',
+                    }}
+                  >
+                    <bdi dir="ltr">{host}</bdi>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {!!manualPreview?.wildcards?.length && (
+            <div className="space-y-2">
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>
+                {t('泛域名证书需要具体的访问地址。')} <span className="font-mono">{manualPreview.wildcards.join(', ')}</span>
+              </p>
+              <SgInput
+                dir="ltr"
+                value={newDomain}
+                placeholder="panel.example.com"
+                className="w-full"
+                onChange={(e) => setNewDomain(e.target.value)}
+                aria-invalid={rawDomain.includes('*') || inputInvalid}
+              />
+              {rawDomain.includes('*') && (
+                <p role="alert" className="text-xs" style={{ color: 'var(--sg-danger)' }}>
+                  {t('请输入具体的子域名，不能包含 *。')}
+                </p>
+              )}
+            </div>
+          )}
+          {manualUnchanged && (
+            <div className="sg-callout is-warn" role="status">
+              {t('当前已在使用该证书，无需切换。')}
+            </div>
+          )}
+          {changingHost && pendingBlocksChange && (
+            <div className="sg-callout is-warn" role="status">
+              {t('请先应用或丢弃草稿，再更换服务器地址。')}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <SgButton tone="secondary" size="sm" onClick={() => { setManualPreview(undefined); setManualSameSource(false) }}>
+              {t('取消')}
+            </SgButton>
+            <SgButton tone="primary" size="sm" disabled={!canSubmit} onClick={confirmManualSelection}>
+              {t('确定')}
+            </SgButton>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={manual && manualDomainConfirm}
+        title={t('确认更换域名？')}
+        closeLabel={t('关闭')}
+        maxWidth="max-w-md"
+        onClose={() => setManualDomainConfirm(false)}
+      >
+        <div className="space-y-3.5">
+          <div className="space-y-1.5 text-sm" style={{ color: 'var(--sg-text-secondary)' }}>
+            <p>{t('面板的新地址为：')}</p>
+            <div
+              dir="ltr"
+              className="rounded-xl border px-3 py-2 font-mono text-xs whitespace-nowrap overflow-x-auto"
+              style={{ borderColor: 'var(--sg-border)', background: 'var(--sg-surface-muted)', color: 'var(--sg-text)' }}
+            >
+              {panelURL(resolvedHost)}
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+            {t('节点、密码和订阅令牌保持不变。换址后请在客户端更新订阅地址。')}
+          </p>
+          <div className="flex justify-end gap-2 pt-1">
+            <SgButton tone="secondary" size="sm" onClick={() => setManualDomainConfirm(false)}>
+              {t('取消')}
+            </SgButton>
+            <SgButton
+              tone="primary"
+              size="sm"
+              onClick={() => {
+                setManualDomainConfirm(false)
+                setManualPreview(undefined)
+                void executeSubmit()
+              }}
+            >
+              {t('确定')}
             </SgButton>
           </div>
         </div>

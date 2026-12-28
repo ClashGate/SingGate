@@ -314,6 +314,7 @@ export interface ApiResult {
   need_pick?: boolean
   candidates?: ManualCandidate[]
   source?: { cert: string; key: string }
+  same_source?: boolean
   mcp_token?: string
   remote_control_token?: string
   cluster?: ClusterView
