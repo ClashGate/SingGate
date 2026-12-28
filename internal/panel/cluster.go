@@ -749,6 +749,11 @@ func (s *Server) handleCluster(w http.ResponseWriter, r *http.Request, _ string,
 		view, err = s.clusterStatus()
 	}
 	if err != nil {
+		var validation *config.ValidationError
+		if req.Action == "import-node" && errors.As(err, &validation) && validation.Code == CodeDuplicateNodeName {
+			s.writeJSON(w, r, 400, map[string]any{"ok": false, "code": validation.Code, "params": validation.Params})
+			return
+		}
 		code := CodePeerFailed
 		if errors.Is(err, errMeshPassword) {
 			code = CodeInvalidCredentials

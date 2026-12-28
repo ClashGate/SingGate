@@ -525,7 +525,7 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 	byName := make(map[string]nodeSummary, len(nodes))
 	byKey := make(map[string]nodeSummary, len(nodes))
 	for _, n := range nodes {
-		if _, exists := byName[n.Name]; exists || !n.valid() {
+		if !n.valid() {
 			return errIncompatible
 		}
 		if n.Key != "" {
@@ -533,6 +533,12 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 				return errIncompatible
 			}
 			byKey[n.Key] = n
+		}
+		if _, exists := byName[n.Name]; exists {
+			if add != "" && n.Name == add {
+				return config.NewValidationError(CodeDuplicateNodeName, map[string]any{"name": add})
+			}
+			return errIncompatible
 		}
 		byName[n.Name] = n
 	}
@@ -620,8 +626,21 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 				used[entry.Tag+"-1"] = true
 			}
 		}
-		if used[tag] || used[tag+"-1"] {
-			tag += "-" + digestKey(target.Origin + "\n" + add)[:10]
+		// Client-only endpoints do not occupy a server outbound tag.
+		serverOutbound := !st.CustomActive()
+		for _, outbound := range n.Outbounds {
+			typ, _ := outbound["type"].(string)
+			if config.IsClientEndpointType(typ) {
+				serverOutbound = false
+			}
+		}
+		if serverOutbound {
+			for _, name := range config.ServerTargets(st.LiveSources) {
+				used[name] = true
+			}
+		}
+		if used[tag] || (len(n.Outbounds) > 1 && used[tag+"-1"]) {
+			return config.NewValidationError(CodeDuplicateNodeName, map[string]any{"name": n.Name})
 		}
 		imp := config.ImportedNode{
 			Origin:    target.Origin,

@@ -386,7 +386,6 @@ export const EN_UI: Record<string, string> = {
   '监听端口': 'Listen port',
   '留空随机端口': 'Blank for random (20000–39999)',
   '留空自动命名': 'Leave blank to auto-name',
-  '留空自动命名（{name}-端口）': 'Auto-name ({name}-port)',
   '拥塞控制': 'Congestion control',
   'bbr（默认）': 'bbr (default)',
   '正在添加…': 'Adding…',

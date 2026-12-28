@@ -1,4 +1,4 @@
-import { useRef, type
+import { useId, useRef, type
   AnchorHTMLAttributes,
   ButtonHTMLAttributes,
   ComponentProps,
@@ -228,23 +228,52 @@ export function SgSelect({
   name,
   className = '',
 }: SgSelectProps) {
+  const generatedId = useId()
+  const fieldId = id ?? generatedId
   return (
     <div className={className}>
       <label
-        htmlFor={id}
+        htmlFor={fieldId}
         title={typeof label === 'string' ? label : undefined}
         className="block text-xs font-medium leading-4 truncate mb-1.5"
         style={{ color: 'var(--sg-text-secondary)' }}
       >
         {label}
       </label>
+      {/* React hoists this stylesheet once. Older browsers retain the native picker. */}
+      <style href="sg-select" precedence="controls">{`
+        @supports (appearance: base-select) {
+          select.sg-input.sg-select, .sg-select::picker(select) { appearance: base-select; }
+          .sg-select::picker-icon { display: none; }
+          .sg-select::picker(select) {
+            padding: 4px;
+            border: 1px solid var(--sg-border);
+            border-radius: var(--radius-xl);
+            background: var(--sg-surface);
+            color: var(--sg-text);
+            box-shadow: var(--sg-shadow-modal);
+            max-height: min(20rem, 50vh);
+            overflow-y: auto;
+          }
+          .sg-select option {
+            padding: 8px 12px;
+            border-radius: var(--radius-lg);
+            font-size: 0.875rem;
+            overflow-wrap: anywhere;
+          }
+          .sg-select option:enabled:hover { background: var(--sg-surface-hover); }
+          .sg-select option:checked { background: var(--sg-accent-soft); color: var(--sg-accent-text); }
+          .sg-select option:focus-visible { outline: 2px solid var(--sg-accent); outline-offset: -2px; }
+          .sg-select option:disabled { opacity: 0.55; }
+        }
+      `}</style>
       <select
-        id={id}
+        id={fieldId}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         disabled={disabled}
         name={name}
-        className="sg-input w-full h-10 px-3.5 text-sm"
+        className="sg-input sg-select w-full h-10 px-3.5 text-sm"
       >
         {placeholder && <option value="" disabled>{placeholder}</option>}
         {options.map((option) => (

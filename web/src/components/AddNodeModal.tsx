@@ -338,7 +338,7 @@ export function AddNodeModal({
             label={t('节点名称')}
             value={name}
             onChange={setName}
-            placeholder={node ? node.name : isPortless ? t('留空自动命名') : t('留空自动命名（{name}-端口）', { name: current.defaultName })}
+            placeholder={node ? node.name : t('留空自动命名')}
             mono={false}
           />
           {!isPortless && (

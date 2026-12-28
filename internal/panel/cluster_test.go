@@ -263,7 +263,75 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 	if bInv.Nodes == nil || len(*bInv.Nodes) == 0 {
 		t.Fatal("missing B live nodes")
 	}
-	callA(map[string]any{"action": "import-node", "origin": originB, "node_name": (*bInv.Nodes)[0].Name}, 200)
+	request := map[string]any{"action": "import-node", "origin": originB, "node_name": (*bInv.Nodes)[0].Name}
+	missing := callA(map[string]any{"action": "import-node", "origin": originB, "node_name": "missing"}, 400)
+	if missing["code"] != CodePeerFailed || missing["params"] != nil {
+		t.Fatalf("missing node: %v", missing)
+	}
+	remote, err := config.LoadState(b.paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := remote.Live[0]
+	other.ID += "-other"
+	remote.Live = append(remote.Live, other)
+	if err := config.SaveState(b.paths, remote); err != nil {
+		t.Fatal(err)
+	}
+	ambiguous := callA(request, 400)
+	names, _ := ambiguous["params"].(map[string]any)
+	if ambiguous["code"] != CodeDuplicateNodeName || names["name"] != other.Name {
+		t.Fatalf("ambiguous inventory: %v", ambiguous)
+	}
+	remote.Live = remote.Live[:len(remote.Live)-1]
+	if err := config.SaveState(b.paths, remote); err != nil {
+		t.Fatal(err)
+	}
+	validate := a.ops.ValidateConfig
+	a.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "duplicate tag", errPeer }
+	rejected := callA(request, 400)
+	a.ops.ValidateConfig = validate
+	if rejected["code"] != CodePeerFailed || rejected["params"] != nil {
+		t.Fatalf("validation failure: %v", rejected)
+	}
+	// Equal remote and local display names are valid. Only the generated tag clashes.
+	local, err := config.LoadState(a.paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := local.Live[0].Name
+	local.Live[0].Name = makeImportedTag(originB, (*bInv.Nodes)[0].Name)
+	if err := config.SaveState(a.paths, local); err != nil {
+		t.Fatal(err)
+	}
+	duplicate := callA(request, 400)
+	params, _ := duplicate["params"].(map[string]any)
+	if duplicate["code"] != CodeDuplicateNodeName || params["name"] != (*bInv.Nodes)[0].Name {
+		t.Fatalf("duplicate response: %v", duplicate)
+	}
+	if after, err := config.LoadState(a.paths); err != nil || len(after.ImportedNodes) != 0 {
+		t.Fatalf("failed import persisted: %v", err)
+	}
+	local.Live[0].Name = original
+	tag := makeImportedTag(originB, other.Name)
+	local.LiveSources = append(local.LiveSources, config.Source{Nodes: []config.Exit{{Tag: tag, Type: "http"}}})
+	if err := config.SaveState(a.paths, local); err != nil {
+		t.Fatal(err)
+	}
+	serverConflict := callA(request, 400)
+	if serverConflict["code"] != CodeDuplicateNodeName {
+		t.Fatalf("server outbound collision: %v", serverConflict)
+	}
+	local.LiveSources = local.LiveSources[:len(local.LiveSources)-1]
+	// A single outbound does not use the optional detour tag.
+	local.Inbounds = append(local.Inbounds, local.Live[0])
+	local.Inbounds[len(local.Inbounds)-1].ID += "-detour"
+	local.Inbounds[len(local.Inbounds)-1].Name = tag + "-1"
+	if err := config.SaveState(a.paths, local); err != nil {
+		t.Fatal(err)
+	}
+	callA(request, 200)
+
 	authA, _ := config.LoadPanelAuth(a.paths)
 	subReq := httptest.NewRequest("GET", originA+"/sub/"+authA.SubToken+"/singbox.json", nil)
 	subW := httptest.NewRecorder()
