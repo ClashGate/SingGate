@@ -6,7 +6,7 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 ## 0. Current status · 2026-12-29 (`v0.63`)
 
-- **Branches:** Both `test` (`v0.63-test.1` prerelease) and `main` (`v0.63` Latest) are promoted together from this release.
+- **Branches:** `main` is `v0.63` Latest at `08f06f0`. `test` is ahead at `e18b142`: default and custom mode share one `config.json`. No version bump for that commit.
 - **Core policy:** Both `main` and `test` track the newest published `sing-box` release (including preview prereleases). Channel switching in Settings only switches the SingGate panel channel; there is no dual-kernel split or downgrade config reset.
 - **What shipped in `v0.49`:**
   - **Audit & security fixes:** `ForceACME` in `ClusterCompile`, `DiscoverValidCertFiles` for pinning vs. `DiscoverCertFiles` for status, `NormalizeHost` IPv6/scheme fix, DERP `config_path` under `p.Root/tailscale/derp.key`, `EnsureCoreDir` preferring `CoreGroup`, Tailscale/apply/backup/inventory lock guards (`modeMu.RLock` + `isCertTaskRunning()`), manual cert symlink containment and PEM preamble loop, custom-config secret masking and read-only `default_http_client`/non-inline `rule_set` preservation, privileged ports `1..65535` and `cloudflared` (`port: 0`) backup support, `httpupgrade` `transport.host` and `parseVMessLink` fixes, TUIC `cc` / VMess `ws_host` preservation, `RefreshOpenVPNCertsForHost`, WireGuard/IKEv2/VMess address rewriting, `sudo -n` + `--domain` for IPv6 SSH deploys, and IPv6 Cloudflare MASQUE endpoint selection.
@@ -31,7 +31,9 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 12. **MCP & Remote Control:** 16-hex-char tokens (`TokenHex(8)`), off by default, short centered copy buttons. Remote Control keys cannot be injected into official `singbox.json` client configs.
 13. **Backup compatibility:** Strict `b.Version == version.Version` in `v0.49`; cross-version migration is deferred to a future release.
 14. **Secrets & docs:** Development docs/comments/commits are English; UI source strings are Chinese with EN parity checked by `web/scripts/check-i18n.mjs`. Public repo: never commit live VPS addresses, tokens, or passwords. Do not access owner VPSs without explicit authorization.
-15. **Testing pace:** Skip unnecessary full test runs on urgent/doc-only turns; run targeted checks before normal releases and never touch production Let's Encrypt in tests.
+15. **Testing pace:** Skip unnecessary full test runs on urgent/doc-only turns; never touch production Let's Encrypt in tests. A bug fix ships with the program change and one test that covers that change. Do not run the section 3 suite for every fix, and do not re-run tests that already passed when only version files change. Full checks are optional and off by default; 項目管理 runs them only when a check is actually needed. 程式開發 writes the code and that one test. Do not open a second review, and do not use the coding turn as a full test pass.
+16. **Custom mode:** Default and custom share one `config.json` (`e18b142`). The settings switch and the custom page enter/leave are the same switch: they only enable or disable direct editing. They do not copy the file, restore a template, or reload the core. The editor shows the real file. A save writes that same file only after `sing-box` validation; a failed check leaves the file unchanged and a successful save reloads the core. While editing is on, nodes, routing, outbounds, certificates, and panel apply stay locked. Turning editing off keeps the saved file. `default_config` is not a second template; `LoadState` drops an old snapshot and does not write it back. The next panel apply in default mode may regenerate `config.json` from panel state, clears `manual_config`, and the UI must warn first that this replaces direct edits.
+17. **Releases:** 項目管理 cuts a version: version files only, one push, and when a stable release is requested, one package. Do not hand the release to 程式開發, and do not treat it as another test round. A stable cut must not build a test prerelease and a stable release for the same commit. Push the version commit to `test` with `[skip ci]`, fast-forward `main`, then run `release.yml` once. Bug-fix pushes to `test` may still publish the test-channel prerelease; that is the one build for that commit, not a second full local suite.
 
 ## 2. Architecture, layout & invariants
 
@@ -49,6 +51,7 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
   - **Issuer isolation:** Never mix `cloudflare-origin-ca-origin-ecc` with ACME prod/staging directories; reject `v1.0-` Origin CA keys in DNS mode.
   - **Reload verification:** `ReloadOrRestartCore()` verifies PID/socket-inode change (+ 250ms stability check) before trusting reload, falling back to `systemctl restart`.
   - **Backup / custom config hygiene:** `ManagedDefault()` tolerates expired/rotated managed ACME pins inside `p.ACMEDir` or `<Root>/renewed` while keeping tamper resistance on all other fields.
+  - **One server config:** Default and custom mode share `config.json`. Mode only toggles direct editing. Do not keep a second template in `default_config`. Panel apply after manual edits must warn, then may overwrite from panel state.
 
 ## 3. Release workflow & version bump files
 
@@ -61,13 +64,14 @@ Both `test` and `main` share the same version-bump model:
    - `README.md` and `README.en.md`
    - `web/src/pages/AboutPage.tsx` (top changelog entry)
    - `handoff/README.md`
-2. **Test channel (`test`):** Pushing code to `test` (without `[skip ci]`) triggers `.github/workflows/release.yml`, auto-publishing a `vX.YY-test.N` prerelease visible only to test-channel panels. (Doc-only pushes may use `[skip ci]`.)
-3. **Stable channel (`main`):** Fast-forward `main` to the accepted `test` commit (`git push origin test:main`) and manually trigger:
+2. **Test channel (`test`):** A normal code push to `test` (without `[skip ci]`) triggers `.github/workflows/release.yml` and auto-publishes one `vX.YY-test.N` prerelease for test-channel panels. That workflow run is the package for that commit. Do not also run the local suite in section 4. Doc-only pushes use `[skip ci]`.
+3. **Stable channel (`main`):** 項目管理 does this, not 程式開發. Update the version files, push that commit to `test` with `[skip ci]` so it does not build, fast-forward `main` (`git push origin test:main`), and trigger the workflow once:
    ```bash
    gh workflow run release.yml --repo ClashGate/SingGate --ref main \
      -f tag=vX.YY -f commit="$(git rev-parse HEAD)" -f build_only=false
    ```
-4. **Verification commands (when running full checks):**
+   Do not let the test push and this dispatch each build the same commit. Do not re-run tests that already passed.
+4. **Verification commands (optional, not the default):** A bug fix keeps one test for that change. Use the list below only when a full check is actually required:
    ```bash
    npm --prefix web run check-i18n && npm --prefix web run build
    go vet ./...
