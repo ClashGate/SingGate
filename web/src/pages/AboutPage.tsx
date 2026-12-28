@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.62',
+    zh: '添加或编辑 Cloudflared 节点时，明确标注 Cloudflare Tunnel Token 为必填项，留空或仅输入空格时禁用提交按钮。',
+    en: 'When adding or editing a Cloudflared node, the form marks the Cloudflare Tunnel Token as required and disables submission if it is empty or contains only whitespace.',
+  },
+  {
     v: '0.61',
     zh: '添加节点时节点名称默认留空；不填写时后端自动以「协议名-端口号」命名（无端口协议仍沿用协议名并在重名时加后缀），避免默认同名冲突。',
     en: 'New node names now default to blank in AddNodeModal; when omitted, the backend auto-names port-based nodes as Protocol-Port (portless nodes keep their protocol name with suffix on collision) to avoid duplicate name conflicts.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.55',
     zh: '节点页新增 Tailscale 类型，可将本机 Tailscale 出口节点一键加入客户端订阅（支持 singbox 与 Clash），可选复用本机 Auth Key、填写其他 Key 或留空授权登录。',
     en: 'Added Tailscale node type on NodesPage to add this server’s local Tailscale exit node to client subscriptions (singbox and Clash), with options to reuse the server Auth Key, enter another key, or use interactive login.',
-  },
-  {
-    v: '0.54',
-    zh: '节点页中 ClashGate 集群成员下的节点改显示 singbox 标签；SingGate 成员仍显示 Clash 兼容标签。',
-    en: 'ClashGate cluster member nodes on NodesPage now show the singbox badge; SingGate member nodes continue to show the Clash compatibility badge.',
   },
 ]
 
