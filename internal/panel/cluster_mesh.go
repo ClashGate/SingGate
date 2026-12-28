@@ -174,6 +174,7 @@ func (store peerStore) compileOptions() config.ClusterCompile {
 	cc := config.ClusterCompile{Users: map[string]string{}}
 	hasLegacy := false
 	hasSingGate := false
+	seenTags := map[string]int{}
 	for _, m := range store.Members {
 		// Cross-product ClashGate peers do not share AnyTLS mesh relays; each product
 		// keeps its own native mesh and shares nodes explicitly via NodesPage imports.
@@ -187,8 +188,16 @@ func (store peerStore) compileOptions() config.ClusterCompile {
 			cc.Users[m.Instance] = m.LocalRelay
 		}
 		if m.Relay.valid() {
+			tag := m.relayTag()
+			if seenTags[tag] > 0 {
+				seenTags[tag]++
+				base := strings.TrimSuffix(tag, "|Cluster")
+				tag = fmt.Sprintf("%s-%d|Cluster", base, seenTags[tag])
+			} else {
+				seenTags[tag] = 1
+			}
 			cc.Exits = append(cc.Exits, config.ClusterExit{
-				Tag:         m.relayTag(),
+				Tag:         tag,
 				Server:      m.Relay.Server,
 				Port:        m.Relay.Port,
 				Password:    m.Relay.Password,

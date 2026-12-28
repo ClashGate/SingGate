@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.53',
+    zh: 'SingGate 之间 AnyTLS 互联出站（|Cluster）优先使用对方「本机名称」命名，不再默认使用域名；重名成员自动追加序号去重。',
+    en: 'SingGate-to-SingGate AnyTLS relay outbounds (|Cluster) now prefer each peer’s local node name over its domain, with automatic numeric suffixes if two peers share a name.',
+  },
+  {
     v: '0.52',
     zh: 'Tailscale 默认主机名改为自动读取本机名称；「本机名称」卡片移至集群页左侧顶部，并限制为英文、数字与连字符（不支持中文）。',
     en: 'Tailscale default hostname now follows the local node name; moved the Node Name card to the top of the left column on Cluster and restricted local names to ASCII letters, digits, and hyphens.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.46',
     zh: '集群成员节点新增本地磁盘缓存（cluster-inventory.json），进入节点页直接从缓存秒开，仅在手动刷新、变更成员或冷缓存时拉取；登录页新增「服务条款与禁止用途」确认弹窗；服务端出站复刻 Cloudflare MASQUE（纯 Go 手动注册并编译为 singbox 1.15 masque-client 端点）；关于页补齐品牌与开源项目图标，全面精简默认主题文案、布局与交互（首页服务器信息半宽竖排、证书配置指引弹窗化、集群默认「添加已有面板」、统一 Toast 与居中确认框）。',
     en: 'Added persistent local caching for cluster member nodes (cluster-inventory.json) so NodesPage opens instantly without refetching on every visit; added a login-page Terms of Use & Prohibited Uses confirmation modal; added manual Cloudflare MASQUE outbound registration in pure Go compiled as a singbox 1.15 masque-client endpoint; added brand and open-source project icons to the About page and polished default-theme UI, copy, and dialogs across pages (half-width Server Info card, Certs guide modal, Cluster default Existing tab, unified toasts and confirmation modals).',
-  },
-  {
-    v: '0.45',
-    zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时显示成员节点卡片；修复默认主题下全局分割线变黑问题并统一语义配色、弹窗二次确认与全局 Toast 通知，移除「高级功能」标签、侧边栏版本号及冗余状态圆点；将「Tailscale 组网」移至集群页，统一液态玻璃控件与代码绘制壁纸并优化渲染开销。',
-    en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS relays (keeping native same-product meshes) while NodesPage “Add node” adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; fixed Tailwind v4 black divider borders globally in default theme, unified semantic theme tokens, centered confirmation modals, and toast notices, removed the “Advanced” badge, sidebar version footer, and redundant dots; moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
   },
 ]
 

@@ -307,8 +307,15 @@ func TestMeshMissedLeaveAndOrphanRepair(t *testing.T) {
 		t.Fatal("missed leave was not recovered", n)
 	}
 	raw, err := os.ReadFile(c.paths.ConfigJSON)
-	if err != nil || bytes.Contains(raw, []byte("b.example.org|Cluster")) || !bytes.Contains(raw, []byte("a.example.org|Cluster")) {
-		t.Fatal("wrong live exits", err)
+	aRec, _ := c.peersLocked()
+	var liveATag string
+	for _, m := range aRec {
+		if m.Origin == "https://a.example.org" {
+			liveATag = m.relayTag()
+		}
+	}
+	if err != nil || liveATag == "" || !bytes.Contains(raw, []byte(liveATag)) || bytes.Count(raw, []byte("|Cluster")) == 0 || bytes.Contains(raw, []byte("b.example.org|Cluster")) {
+		t.Fatal("wrong live exits", liveATag, err)
 	}
 	if _, err := c.leaveMesh(ctx, nil); err != nil {
 		t.Fatal(err)

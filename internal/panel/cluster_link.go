@@ -279,7 +279,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 			return errPeer
 		}
 		for _, x := range next.Members {
-			if x.Instance == add.Instance || x.Origin == add.Origin || x.relayTag() == add.relayTag() {
+			if x.Instance == add.Instance || x.Origin == add.Origin {
 				return errMeshAlready
 			}
 		}

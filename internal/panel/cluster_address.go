@@ -27,6 +27,14 @@ func (p peerRecord) relayTag() string {
 	if p.StableTag != "" {
 		return p.StableTag
 	}
+	if name := strings.TrimSpace(p.NodeName); name != "" {
+		if sanitized := strings.Trim(tagSanitizeRe.ReplaceAllString(name, "-"), "-"); sanitized != "" {
+			if len(sanitized) > 36 {
+				sanitized = sanitized[:36]
+			}
+			return sanitized + "|Cluster"
+		}
+	}
 	return clusterTagForOrigin(p.Origin)
 }
 

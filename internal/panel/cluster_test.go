@@ -336,8 +336,15 @@ func TestClusterSSOUpgradeAndImport(t *testing.T) {
 		t.Fatal("sync-relay failed")
 	}
 	cfgA, _ := os.ReadFile(a.paths.ConfigJSON)
-	if !strings.Contains(string(cfgA), "b.example.org|Cluster") {
-		t.Fatal("missing b.example.org|Cluster exit in A config.json")
+	bRecs, _ := a.peersLocked()
+	var bTag string
+	for _, m := range bRecs {
+		if m.Origin == originB {
+			bTag = m.relayTag()
+		}
+	}
+	if bTag == "" || !strings.HasSuffix(bTag, "|Cluster") || !strings.Contains(string(cfgA), bTag) {
+		t.Fatalf("missing %q exit in A config.json", bTag)
 	}
 	cfgB, _ := os.ReadFile(b.paths.ConfigJSON)
 	if !strings.Contains(string(cfgB), `"cluster-in"`) {
