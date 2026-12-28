@@ -199,6 +199,8 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 	for host, s := range peers {
 		st, _ := config.LoadState(s.paths)
 		st.Settings.Domain, st.Settings.PanelPort = host, 443
+		// Give each peer a distinct relay tag even when both run on the same host.
+		st.Settings.NodeName = host
 		if s == a {
 			st.Settings.AutoUpdate = true
 			st.Live[0].Name = "New"

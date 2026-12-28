@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Mock socket state and prompts. Never install or request a certificate.
 set -euo pipefail
-source <(sed '/^main "\$@"$/d' install.sh)
+# Bash 3.2 on macOS can read an empty script from process substitution.
+installer=$(mktemp)
+trap 'rm -f "$installer"' EXIT
+sed '/^main "\$@"$/d' install.sh > "$installer"
+source "$installer"
 has_tty() { return 1; }
 ss() {
   case "$2" in
