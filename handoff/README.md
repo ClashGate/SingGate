@@ -4,9 +4,9 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-27 (`v0.50`)
+## 0. Current status · 2026-12-27 (`v0.51`)
 
-- **Branches:** Both `test` (`v0.50-test.1` prerelease) and `main` (`v0.50` Latest) are promoted together from this release.
+- **Branches:** Both `test` (`v0.51-test.1` prerelease) and `main` (`v0.51` Latest) are promoted together from this release.
 - **Core policy:** Both `main` and `test` track the newest published `sing-box` release (including preview prereleases). Channel switching in Settings only switches the SingGate panel channel; there is no dual-kernel split or downgrade config reset.
 - **What shipped in `v0.49`:**
   - **Audit & security fixes:** `ForceACME` in `ClusterCompile`, `DiscoverValidCertFiles` for pinning vs. `DiscoverCertFiles` for status, `NormalizeHost` IPv6/scheme fix, DERP `config_path` under `p.Root/tailscale/derp.key`, `EnsureCoreDir` preferring `CoreGroup`, Tailscale/apply/backup/inventory lock guards (`modeMu.RLock` + `isCertTaskRunning()`), manual cert symlink containment and PEM preamble loop, custom-config secret masking and read-only `default_http_client`/non-inline `rule_set` preservation, privileged ports `1..65535` and `cloudflared` (`port: 0`) backup support, `httpupgrade` `transport.host` and `parseVMessLink` fixes, TUIC `cc` / VMess `ws_host` preservation, `RefreshOpenVPNCertsForHost`, WireGuard/IKEv2/VMess address rewriting, `sudo -n` + `--domain` for IPv6 SSH deploys, and IPv6 Cloudflare MASQUE endpoint selection.
@@ -80,6 +80,7 @@ Both `test` and `main` share the same version-bump model:
 
 | Version | Highlights |
 | --- | --- |
+| `0.51` | Fixed Tailscale startup crash (`mkdir /etc/singgate/Taildrop: permission denied`) by pre-creating `Taildrop` owned by `sing-box`; disabled Save & Apply when unchanged and surfaced `res.detail` on failure. |
 | `0.50` | Simplified manual cert mode to a single directory path (`ResolveManualDir`) with auto-detection; removed upload UI and misleading upload-renewal notice. |
 | `0.49` | Audit fixes, deep HTTPS cert/renewal hardening, `Network`→Cluster & `SquareArrowUpRight`→Outbounds nav icon swap, condensed handoff; promoted to `test` and `main`. |
 | `0.48` | Panel address migration (`cluster-address-v1` HMAC proof), manual cert SAN selection/upload/6h external watch, full `https://host:port` previews, desktop update button progress. |

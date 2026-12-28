@@ -167,6 +167,7 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 	st.Settings.Tailscale = next
 	if next.Enabled || next.DERPEnabled {
 		_ = config.EnsureCoreDir(s.paths.Root+"/tailscale", 0o750)
+		_ = config.EnsureCoreDir(s.paths.Root+"/Taildrop", 0o750)
 	}
 
 	cc := s.clusterCompileOptions()

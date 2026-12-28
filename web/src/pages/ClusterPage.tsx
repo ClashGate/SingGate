@@ -123,8 +123,27 @@ export function ClusterPage({
     setTsOpen(true)
   }
 
+  const normRoutes = (raw: string) =>
+    raw
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(',')
+
+  const tsDirty =
+    tsEnabled !== !!tsCfg?.enabled ||
+    tsAuthKey.trim() !== '' ||
+    tsControlURL.trim() !== (tsCfg?.control_url ?? '').trim() ||
+    tsHostname.trim() !== (tsCfg?.hostname ?? '').trim() ||
+    tsExitNode !== (tsCfg ? !!tsCfg.advertise_exit_node : true) ||
+    normRoutes(tsRoutes) !== (tsCfg?.advertise_routes ?? []).join(',') ||
+    tsSSH !== !!tsCfg?.ssh_server ||
+    tsDERPEnabled !== !!tsCfg?.derp_enabled ||
+    tsDERPPort.trim() !== (tsCfg?.derp_port ? String(tsCfg.derp_port) : '') ||
+    tsDERPSTUN.trim() !== (tsCfg?.derp_enabled ? String(tsCfg.derp_stun_port ?? 3478) : '3478')
+
   async function saveTailscale() {
-    if (tsBusy) return
+    if (tsBusy || !tsDirty) return
     const parsePort = (raw: string, fallback: number): number | null => {
       const s = raw.trim()
       if (!s) return fallback
@@ -160,7 +179,8 @@ export function ClusterPage({
       const res = await postApi('/api/tailscale', payload, csrf, 45000)
       if (res.state) ingest(res.state)
       if (!res.ok) {
-        onNotify(res.code ? tCode(res.code, res.params) : t('操作失败'), false)
+        const base = res.code ? tCode(res.code, res.params) : t('操作失败')
+        onNotify(res.detail ? `${base}: ${res.detail}` : base, false)
         return
       }
       setTsOpen(false)
@@ -1111,6 +1131,7 @@ export function ClusterPage({
           <SgButton
             tone="primary"
             size="md"
+            disabled={tsBusy || !tsDirty}
             onClick={() => void saveTailscale()}
           >
             {t('保存并应用')}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SingGate v0.50 one-click installer
+# SingGate v0.51 one-click installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/ClashGate/SingGate/main/install.sh | bash
 #
@@ -7,7 +7,7 @@
 # Waits until a real HTTPS certificate is issued before printing the panel URL & credentials.
 set -Eeuo pipefail
 
-SG_VERSION="0.50"
+SG_VERSION="0.51"
 # Release packaging pins this to the archive tag. Source installs follow stable.
 SG_PACKAGED_TAG=""
 SG_RELEASE_TAG="${SG_RELEASE_TAG:-$SG_PACKAGED_TAG}"
@@ -436,7 +436,7 @@ install_binaries() {
   id sing-box >/dev/null 2>&1 || useradd --system --no-create-home --shell "$nologin" sing-box
   install -d -m 755 "$ROOT_DIR" "$ROOT_DIR/bin"
   install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/acme"
-  install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/tailscale"
+  install -d -m 750 -o sing-box -g sing-box "$ROOT_DIR/tailscale" "$ROOT_DIR/Taildrop"
   install -d -m 750 -o root -g sing-box "$ROOT_DIR/certs"
   install -d -m 750 -o root -g sing-box "$ROOT_DIR/renewed"
   install -d -m 700 -o root -g root "$ROOT_DIR/client"

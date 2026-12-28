@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.51',
+    zh: '修复启用 Tailscale 时因 /etc/singgate/Taildrop 无写权限导致 singbox 重载失败回滚的问题；无改动时禁用「保存并应用」并在失败时透出具体报错。',
+    en: 'Fixed Tailscale startup failure caused by missing write permissions on /etc/singgate/Taildrop; disabled Save & Apply when unchanged and surfaced backend error details on failure.',
+  },
+  {
     v: '0.50',
     zh: '手动证书简化为填写证书目录并自动识别文件，移除上传入口和误导性的到期上传提示。',
     en: 'Simplified manual certificates to a single directory path with automatic file detection; removed the upload option and misleading upload-renewal notice.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.44',
     zh: '统一正式版与测试版同版本号发包流程（测试版使用 -test / -test.N 预发布标签，稳定后同步至 main 发同版本号正式包）；添加/编辑节点弹窗默认展开「连接与协议参数」，并为 Cloudflared 的 Cloudflare Tunnel Token 增加获取指引按钮。',
     en: 'Aligned stable and test releases to share base version numbers (-test / -test.N prerelease tags on test, promoted unchanged to main as vX.YY); expanded “Connection & protocol options” by default in the node modal and added an inline guide button for obtaining a Cloudflare Tunnel token.',
-  },
-  {
-    v: '0.42',
-    zh: '新增 7 种 singbox 1.14/1.15 服务端协议（MASQUE、HTTPS 代理 H2/H3 + CONNECT-UDP、IKEv2、SSTP、WireGuard 服务端、OpenVPN 服务端、Cloudflared 隧道入站）与 Tailscale 组网（Exit Node / Tailscale SSH / 自建 DERP）；修复 singbox 单节点流量统计；优化证书「切换模式域名」与「校验切换信息」、服务端「出站节点」、16 位 MCP/远程控制密钥与居中复制按钮，移除独立内核更新卡片并精简订阅链接卡片文案。',
-    en: 'Added 7 singbox 1.14/1.15 server protocols (MASQUE, HTTPS proxy H2/H3 + CONNECT-UDP, IKEv2, SSTP, WireGuard server, OpenVPN server, Cloudflared tunnel inbound) and Tailscale networking (Exit Node, Tailscale SSH, self-hosted DERP); fixed singbox per-node traffic accounting; refined certificate switching, Server Outbounds naming, compact 16-char MCP/Remote Control keys with centered copy buttons, coupled core upgrades to panel releases, and trimmed subscription card hints.',
   },
 ]
 
