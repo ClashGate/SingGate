@@ -72,7 +72,10 @@ func (s *Server) setCustomMode(enabled bool) (string, error) {
 	if s.isCertTaskRunning() {
 		return CodeCertTaskRunning, config.ErrCustom
 	}
-	if len(config.ComputePending(st)) != 0 {
+	// Drafts block entry only. Leaving must stay available: apply and discard
+	// are already refused while editing is open, so a pending check here would
+	// trap the file in custom mode.
+	if enabled && len(config.ComputePending(st)) != 0 {
 		return CodeCustomInvalid, config.ErrCustom
 	}
 	st.Settings.CustomServerEnabled = enabled
