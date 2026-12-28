@@ -63,6 +63,7 @@ type Action =
 const LOCAL_NODE_NAME_MAX = 15
 const LOCAL_NODE_NAME_BAD = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
 const LOCAL_NODE_NAME_RESERVED = ['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']
+const LOCAL_NODE_NAME_DNS = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,13}[A-Za-z0-9])?$/
 
 export function ClusterPage({
   state,
@@ -321,9 +322,11 @@ export function ClusterPage({
         ? t('本机名称最多 {n} 个字符', { n: LOCAL_NODE_NAME_MAX })
         : LOCAL_NODE_NAME_BAD.test(nodeNameTrimmed)
           ? t('本机名称不能包含换行、控制字符或不可见字符')
-          : LOCAL_NODE_NAME_RESERVED.includes(nodeNameTrimmed.toUpperCase())
-            ? t('「{name}」是内核保留名称，请换一个', { name: nodeNameTrimmed })
-            : ''
+          : !LOCAL_NODE_NAME_DNS.test(nodeNameTrimmed)
+            ? t('本机名称仅支持英文字母、数字和连字符（-），且不能以连字符开头或结尾')
+            : LOCAL_NODE_NAME_RESERVED.includes(nodeNameTrimmed.toUpperCase())
+              ? t('「{name}」是内核保留名称，请换一个', { name: nodeNameTrimmed })
+              : ''
   const showNameError = nameTouched && !!nodeNameError
   const nodeNameUnchanged = !!state.settings.node_name_set && nodeNameTrimmed === savedNodeName
 
@@ -499,6 +502,59 @@ export function ClusterPage({
     <fieldset disabled={busy || (deploying && !deployOffline)} className="space-y-4 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <div className="contents lg:flex lg:flex-col lg:gap-5 min-w-0">
+          <Panel
+            className="sg-card p-5 sm:p-6 space-y-4 min-w-0"
+            data-cg-card="node-name"
+          >
+            <div>
+              <h2 className="text-base font-bold tracking-tight">{t('本机名称')}</h2>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
+                {t('其他面板添加本机后会显示这个名称；成员下次检查连接时同步更新。')}
+              </p>
+            </div>
+            <form
+              className="space-y-2"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault()
+                void saveNodeName()
+              }}
+            >
+              <div className="flex items-stretch gap-2" data-cg-row="node-name">
+                <SgInput
+                  id="node-name"
+                  name="node_name"
+                  dir="auto"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={t('本机名称')}
+                  aria-invalid={showNameError ? 'true' : undefined}
+                  aria-describedby={showNameError ? 'node-name-help' : undefined}
+                  className="min-w-0 flex-1"
+                  value={nodeNameInput}
+                  onChange={(event) => {
+                    setNameTouched(true)
+                    setNodeNameInput(event.target.value)
+                  }}
+                />
+                <SgButton
+                  type="submit"
+                  tone="primary"
+                  size="md"
+                  disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
+                  className="min-w-[5.5rem] shrink-0"
+                  icon={nameBusy ? <Spinner size={13} /> : undefined}
+                >
+                  {nameBusy ? t('保存中…') : t('保存')}
+                </SgButton>
+              </div>
+              {showNameError && (
+                <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
+                  {nodeNameError}
+                </div>
+              )}
+            </form>
+          </Panel>
           <Panel
             className={`${addMode === 'existing' ? 'sg-card p-5 sm:p-6 space-y-4 min-w-0' : 'hidden'}`}
             data-cg-card="cluster-add"
@@ -814,59 +870,6 @@ export function ClusterPage({
             )}
           </Panel>
 
-          <Panel
-            className="sg-card p-5 sm:p-6 space-y-4 min-w-0"
-            data-cg-card="node-name"
-          >
-            <div>
-              <h2 className="text-base font-bold tracking-tight">{t('本机名称')}</h2>
-              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--sg-text-muted)' }}>
-                {t('其他面板添加本机后会显示这个名称；成员下次检查连接时同步更新。')}
-              </p>
-            </div>
-            <form
-              className="space-y-2"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault()
-                void saveNodeName()
-              }}
-            >
-              <div className="flex items-stretch gap-2" data-cg-row="node-name">
-                <SgInput
-                  id="node-name"
-                  name="node_name"
-                  dir="auto"
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-label={t('本机名称')}
-                  aria-invalid={showNameError ? 'true' : undefined}
-                  aria-describedby={showNameError ? 'node-name-help' : undefined}
-                  className="min-w-0 flex-1"
-                  value={nodeNameInput}
-                  onChange={(event) => {
-                    setNameTouched(true)
-                    setNodeNameInput(event.target.value)
-                  }}
-                />
-                <SgButton
-                  type="submit"
-                  tone="primary"
-                  size="md"
-                  disabled={nameBusy || !!nodeNameError || nodeNameUnchanged}
-                  className="min-w-[5.5rem] shrink-0"
-                  icon={nameBusy ? <Spinner size={13} /> : undefined}
-                >
-                  {nameBusy ? t('保存中…') : t('保存')}
-                </SgButton>
-              </div>
-              {showNameError && (
-                <div id="node-name-help" role="alert" aria-live="polite" className="text-xs leading-5" style={{ color: 'var(--sg-danger)' }}>
-                  {nodeNameError}
-                </div>
-              )}
-            </form>
-          </Panel>
         </div>
       </div>
     </fieldset>
@@ -1009,7 +1012,7 @@ export function ClusterPage({
                   type="text"
                   value={tsHostname}
                   onChange={(e) => setTsHostname(e.target.value)}
-                  placeholder={t('留空使用默认主机名')}
+                  placeholder={t('留空使用本机名称（{name}）', { name: savedNodeName || 'SingGate' })}
                   autoComplete="off"
                   spellCheck={false}
                   className="w-full"

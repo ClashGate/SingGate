@@ -83,7 +83,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, _ string
 		st.Settings.CustomServerEnabled = *body.CustomServerEnabled
 	}
 	if body.NodeName != nil {
-		name, err := config.ValidateClusterNodeName(*body.NodeName)
+		name, err := config.ValidateLocalClusterNodeName(*body.NodeName)
 		if err != nil {
 			s.stateMu.Unlock()
 			s.respondMutation(w, r, false, CodeClusterNodeNameInvalid, nil, "", sess.CSRF)

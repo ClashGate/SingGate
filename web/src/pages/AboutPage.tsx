@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.52',
+    zh: 'Tailscale 默认主机名改为自动读取本机名称；「本机名称」卡片移至集群页左侧顶部，并限制为英文、数字与连字符（不支持中文）。',
+    en: 'Tailscale default hostname now follows the local node name; moved the Node Name card to the top of the left column on Cluster and restricted local names to ASCII letters, digits, and hyphens.',
+  },
+  {
     v: '0.51',
     zh: '修复启用 Tailscale 时因 /etc/singgate/Taildrop 无写权限导致 singbox 重载失败回滚的问题；无改动时禁用「保存并应用」并在失败时透出具体报错。',
     en: 'Fixed Tailscale startup failure caused by missing write permissions on /etc/singgate/Taildrop; disabled Save & Apply when unchanged and surfaced backend error details on failure.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.45',
     zh: 'NaiveProxy 适配 Mihomo v1.19.36；取消 SingGate 与 ClashGate 之间的跨产品 AnyTLS 互联中继（各自保留同产品互联），节点页「添加节点」同步写入客户端订阅与服务端出站并即时显示成员节点卡片；修复默认主题下全局分割线变黑问题并统一语义配色、弹窗二次确认与全局 Toast 通知，移除「高级功能」标签、侧边栏版本号及冗余状态圆点；将「Tailscale 组网」移至集群页，统一液态玻璃控件与代码绘制壁纸并优化渲染开销。',
     en: 'Enabled Clash/Mihomo v1.19.36 NaiveProxy support; removed cross-product SingGate/ClashGate AnyTLS relays (keeping native same-product meshes) while NodesPage “Add node” adds cluster nodes to both client subscriptions and server outbounds with instant card rendering; fixed Tailwind v4 black divider borders globally in default theme, unified semantic theme tokens, centered confirmation modals, and toast notices, removed the “Advanced” badge, sidebar version footer, and redundant dots; moved Tailscale to Cluster, unified Liquid Glass controls, and switched to a procedural wallpaper.',
-  },
-  {
-    v: '0.44',
-    zh: '统一正式版与测试版同版本号发包流程（测试版使用 -test / -test.N 预发布标签，稳定后同步至 main 发同版本号正式包）；添加/编辑节点弹窗默认展开「连接与协议参数」，并为 Cloudflared 的 Cloudflare Tunnel Token 增加获取指引按钮。',
-    en: 'Aligned stable and test releases to share base version numbers (-test / -test.N prerelease tags on test, promoted unchanged to main as vX.YY); expanded “Connection & protocol options” by default in the node modal and added an inline guide button for obtaining a Cloudflare Tunnel token.',
   },
 ]
 

@@ -100,9 +100,16 @@ func (s *Server) handleTailscale(w http.ResponseWriter, r *http.Request, _ strin
 		}
 		next.ControlURL = u.String()
 	}
-	if len(next.Hostname) > 64 || strings.ContainsAny(next.Hostname, " \t\r\n") {
-		s.respondMutation(w, r, false, CodeInvalidTailscale, nil, "", sess.CSRF)
-		return
+	if next.Hostname != "" {
+		validHost := len(next.Hostname) <= 63 && next.Hostname[0] != '-' && next.Hostname[len(next.Hostname)-1] != '-'
+		for i := 0; validHost && i < len(next.Hostname); i++ {
+			c := next.Hostname[i]
+			validHost = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'
+		}
+		if !validHost {
+			s.respondMutation(w, r, false, CodeInvalidTailscale, nil, "", sess.CSRF)
+			return
+		}
 	}
 	var routes []string
 	for _, raw := range body.AdvertiseRoutes {

@@ -461,9 +461,11 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		if ts.ControlURL != "" {
 			ep["control_url"] = ts.ControlURL
 		}
-		if ts.Hostname != "" {
-			ep["hostname"] = ts.Hostname
+		tsHost := strings.TrimSpace(ts.Hostname)
+		if tsHost == "" {
+			tsHost = TailscaleHostnameFromNodeName(settings)
 		}
+		ep["hostname"] = tsHost
 		if ts.AdvertiseExitNode {
 			ep["advertise_exit_node"] = true
 		}

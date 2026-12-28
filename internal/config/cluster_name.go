@@ -37,6 +37,46 @@ func hasUnsafeClusterNodeRune(value string) bool {
 	return false
 }
 
+// ValidateLocalClusterNodeName enforces DNS/Tailscale-compatible ASCII names
+// for this node (letters, digits, and hyphens; no Chinese or leading/trailing hyphen).
+func ValidateLocalClusterNodeName(raw string) (string, error) {
+	name, err := ValidateClusterNodeName(raw)
+	if err != nil {
+		return "", err
+	}
+	if name[0] == '-' || name[len(name)-1] == '-' {
+		return "", ErrClusterNodeName
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+			return "", ErrClusterNodeName
+		}
+	}
+	return name, nil
+}
+
+// TailscaleHostnameFromNodeName derives a lowercase DNS-safe Tailscale hostname
+// from the configured local node name (falling back to "singgate").
+func TailscaleHostnameFromNodeName(settings Settings) string {
+	raw, _ := LocalClusterNodeName(settings)
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	var b strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		}
+		if b.Len() >= ClusterNodeNameMax {
+			break
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "singgate"
+	}
+	return out
+}
+
 // LocalClusterNodeName returns the configured name, or a stable hostname-based
 // suggestion when the owner has not chosen one yet.
 func LocalClusterNodeName(settings Settings) (string, bool) {
