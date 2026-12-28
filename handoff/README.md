@@ -4,9 +4,9 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-28 (`v0.62`)
+## 0. Current status · 2026-12-29 (`v0.63`)
 
-- **Branches:** Both `test` (`v0.62-test.1` prerelease) and `main` (`v0.62` Latest) are promoted together from this release.
+- **Branches:** Both `test` (`v0.63-test.1` prerelease) and `main` (`v0.63` Latest) are promoted together from this release.
 - **Core policy:** Both `main` and `test` track the newest published `sing-box` release (including preview prereleases). Channel switching in Settings only switches the SingGate panel channel; there is no dual-kernel split or downgrade config reset.
 - **What shipped in `v0.49`:**
   - **Audit & security fixes:** `ForceACME` in `ClusterCompile`, `DiscoverValidCertFiles` for pinning vs. `DiscoverCertFiles` for status, `NormalizeHost` IPv6/scheme fix, DERP `config_path` under `p.Root/tailscale/derp.key`, `EnsureCoreDir` preferring `CoreGroup`, Tailscale/apply/backup/inventory lock guards (`modeMu.RLock` + `isCertTaskRunning()`), manual cert symlink containment and PEM preamble loop, custom-config secret masking and read-only `default_http_client`/non-inline `rule_set` preservation, privileged ports `1..65535` and `cloudflared` (`port: 0`) backup support, `httpupgrade` `transport.host` and `parseVMessLink` fixes, TUIC `cc` / VMess `ws_host` preservation, `RefreshOpenVPNCertsForHost`, WireGuard/IKEv2/VMess address rewriting, `sudo -n` + `--domain` for IPv6 SSH deploys, and IPv6 Cloudflare MASQUE endpoint selection.
@@ -80,6 +80,7 @@ Both `test` and `main` share the same version-bump model:
 
 | Version | Highlights |
 | --- | --- |
+| `0.63` | Restored same-host cross-port cluster import (`a8b8c5c`) and returned specific panel errors for certificate tasks, incompatible inventories, backups, and settings. Masked saved Cloudflare Tunnel and Tailscale credentials until revealed (`54bd384`). |
 | `0.62` | Marked Cloudflare Tunnel Token as required and disabled submission for blank tokens. Made mesh tests independent of hostnames and ACME tests compatible with macOS Bash 3.2. |
 | `0.61` | Defaulted new node name input to blank in `AddNodeModal`; backend now auto-names blank port-based nodes as `Protocol-Port` (portless nodes keep protocol name with random suffix on collision). |
 | `0.60` | Moved manual cert domain preview into a modal opened directly by clicking Read Certificate; removed inline preview UI & button from the card; added `same_source` interception for unchanged manual cert source/domain; added dedicated non-wrapping `确认更换域名？` modal when domain changes. |
