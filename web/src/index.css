@@ -2866,7 +2866,7 @@ html[data-theme="dark"] .sg-modal-panel .w-52.h-52 {
 
 .sg-node-options[open] { padding-bottom: 16px; }
 .sg-node-options summary:hover { color: var(--sg-accent-text); }
-.sg-node-form .grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.sg-node-form .grid:not(.grid-cols-3) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sg-node-form .sg-node-protocol p { color: var(--sg-text-muted); }
 .sg-node-form .sg-node-options summary { min-height: 48px; }
 #nodes-panel .sg-node-delete { color: var(--sg-danger); }
