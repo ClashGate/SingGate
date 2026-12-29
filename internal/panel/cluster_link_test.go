@@ -228,10 +228,10 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 		t.Fatal(err)
 	}
 	view, err := a.readCustom()
-	if err != nil || view.Document != "{}" {
+	if err != nil || strings.Contains(view.Document, "|Cluster") || strings.Contains(view.Document, "cluster-in") || !strings.Contains(view.Document, "New") {
 		t.Fatal("cluster leaked", err)
 	}
-	if err = a.saveCustom(view.Revision, []byte(`{"log":{"level":"error"}}`)); err != nil {
+	if err = a.saveCustom(ctx, view.Revision, []byte(strings.Replace(view.Document, `"level": "warn"`, `"level": "error"`, 1))); err != nil {
 		t.Fatal(err)
 	}
 	if err = a.applyManagedDraft(applyPanel); err != nil {
@@ -260,7 +260,10 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 	if !config.VerifyPassword("new-sync-password", updated.PasswordHash) || updated.SubToken != sub || st.Live[0].Name != "New" || st.Live[0].Port == 28443 || !st.Settings.AutoUpdate || st.Settings.Domain != "two.example.net" {
 		t.Fatal("sync scope")
 	}
-	v := fragmentView(st)
+	v, err := editorView(st)
+	if err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile(pb.ConfigJSON)
 	if err != nil || !strings.Contains(v.Document, `"level": "error"`) || strings.Contains(v.Document, "Cluster") || !bytes.Contains(raw, []byte("one.example.net|Cluster")) || !bytes.Contains(raw, []byte(`"level": "error"`)) {
 		t.Fatal("missing local relay or exposed peer", err)

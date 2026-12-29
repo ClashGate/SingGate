@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"reflect"
 	"time"
 
 	"github.com/ClashGate/SingGate/internal/config"
@@ -21,22 +22,17 @@ type customView struct {
 	Document string `json:"document"`
 }
 
-// A fragment is a projection of user-owned fields only. Never put the core
-// file, even a masked copy, in an editor response.
-func fragmentView(st config.State) customView {
-	live := st.Settings.LiveFragment
-	draft := live
-	if st.CustomDraft != nil {
-		draft = *st.CustomDraft
+func editorRevision(st config.State) string {
+	revision, _ := json.Marshal([]any{st.CustomActive(), st.ManualConfig, st.CustomDraft, st.Settings.LiveFragment, st.Inbounds, st.Sources, st.Routing, st.ImportedNodes})
+	return fmt.Sprintf("%x", sha256.Sum256(revision))
+}
+
+func editorView(st config.State) (customView, error) {
+	doc, e := config.ServerEditorDocument(st)
+	if e != nil {
+		return customView{}, e
 	}
-	if draft == "" {
-		draft = "{}"
-	}
-	if live == "" {
-		live = "{}"
-	}
-	revision, _ := json.Marshal([]any{st.CustomActive(), st.ManualConfig, st.CustomDraft, live, st.Routing, st.Sources})
-	return customView{Active: st.CustomActive(), Document: draft, Revision: fmt.Sprintf("%x", sha256.Sum256(revision))}
+	return customView{Active: st.CustomActive(), Document: doc, Revision: editorRevision(st)}, nil
 }
 
 // A running certificate task or a busy update lock is reported as its own
@@ -81,8 +77,9 @@ func (s *Server) setCustomMode(enabled bool) (string, error) {
 	return "", nil
 }
 
-// Saving a fragment never writes config.json or starts the core.
-func (s *Server) saveCustom(revision string, document []byte) error {
+// Fetch new SRS files outside the state lock. Recheck the entire draft before
+// committing, so a concurrent panel edit cannot be lost during a download.
+func (s *Server) saveCustom(ctx context.Context, revision string, document []byte) error {
 	if len(document) == 0 || len(document) > config.MaxCustom {
 		return config.ErrCustom
 	}
@@ -93,27 +90,45 @@ func (s *Server) saveCustom(revision string, document []byte) error {
 		return s.customBusyError(e)
 	}
 	defer unlock()
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	st, e := config.LoadState(s.paths)
-	if e != nil || !st.CustomActive() {
-		return config.ErrCustom
+	// The first pass checks the whole document before doing any network I/O.
+	// A second pass is needed only for a new or changed external rule source.
+	stage := func(ready bool) (*config.Routing, error) {
+		s.stateMu.Lock()
+		defer s.stateMu.Unlock()
+		st, err := config.LoadState(s.paths)
+		if err != nil || !st.CustomActive() {
+			return nil, config.ErrCustom
+		}
+		if s.isCertTaskRunning() {
+			return nil, config.NewValidationError(CodeCertTaskRunning, nil)
+		}
+		if revision != editorRevision(st) {
+			return nil, config.NewValidationError(CodeCustomStale, nil)
+		}
+		next, err := config.StageServerEditor(st, document, s.clusterCompileOptions(), s.ops.PortIsAvailable)
+		if err != nil {
+			return nil, err
+		}
+		if !ready && !reflect.DeepEqual(st.Routing, next.Routing) {
+			for _, g := range next.Routing.Groups {
+				for _, id := range g.RuleSets {
+					if _, external := config.ExternalRuleID(id); external {
+						return &next.Routing, nil
+					}
+				}
+			}
+		}
+		return nil, config.SaveState(s.paths, next)
 	}
-	if s.isCertTaskRunning() {
-		return config.NewValidationError(CodeCertTaskRunning, nil)
+	policy, err := stage(false)
+	if err != nil || policy == nil {
+		return err
 	}
-	if revision != fragmentView(st).Revision {
-		return config.NewValidationError(CodeCustomStale, nil)
+	if err := s.prepareExternalRules(ctx, *policy); err != nil {
+		return config.NewValidationError(CodeRuleFetchFailed, nil)
 	}
-	next, e := config.ParseFragment(string(document), st.Sources, st.Routing)
-	if e != nil {
-		return e
-	}
-	st.CustomDraft = &next
-	if next == st.Settings.LiveFragment && !st.ManualConfig {
-		st.CustomDraft = nil
-	}
-	return config.SaveState(s.paths, st)
+	_, err = stage(true)
+	return err
 }
 
 var errRestore = fmt.Errorf("restore failed")
@@ -150,7 +165,7 @@ func (s *Server) readCustom() (customView, error) {
 	if e != nil {
 		return customView{}, e
 	}
-	return fragmentView(st), nil
+	return editorView(st)
 }
 
 func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
@@ -160,8 +175,16 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 	reject := func(code string) { s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": code}) }
 	rejectError := func(e error) {
 		var ve *config.ValidationError
+		if errors.Is(e, config.ErrRouting) {
+			reject(CodeInvalidRouting)
+			return
+		}
+		if errors.Is(e, config.ErrImport) {
+			reject(CodeInvalidImport)
+			return
+		}
 		if errors.As(e, &ve) {
-			reject(ve.Code)
+			s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": ve.Code, "params": ve.Params})
 			return
 		}
 		reject(CodeCustomInvalid)
@@ -179,7 +202,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
 	case "save":
-		if e := s.saveCustom(req.Revision, []byte(req.Document)); e != nil {
+		if e := s.saveCustom(r.Context(), req.Revision, []byte(req.Document)); e != nil {
 			rejectError(e)
 			return
 		}

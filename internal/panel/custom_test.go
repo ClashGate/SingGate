@@ -39,23 +39,28 @@ func customFixture(t *testing.T) (*Server, config.Paths, customView, []byte) {
 	if e = config.AtomicWrite(p.ConfigJSON, raw, 0640); e != nil {
 		t.Fatal(e)
 	}
-	return s, p, fragmentView(st), raw
+	v, err := editorView(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, p, v, raw
 }
 
 func TestCustomTransaction(t *testing.T) {
 	s, p, v, original := customFixture(t)
 	edit := []byte(`{"log":{"level":"debug"}}`)
-	if s.saveCustom(v.Revision, edit) == nil {
+	if s.saveCustom(t.Context(), v.Revision, edit) == nil {
 		t.Fatal("accepted while disabled")
 	}
 	if _, err := s.setCustomMode(true); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = s.readCustom()
-	if v.Document != "{}" || s.saveCustom(v.Revision, edit) != nil {
+	edit = []byte(strings.Replace(v.Document, `"level": "warn"`, `"level": "debug"`, 1))
+	if !strings.Contains(v.Document, "office") || s.saveCustom(t.Context(), v.Revision, edit) != nil {
 		t.Fatal("initial save")
 	}
-	if s.saveCustom(v.Revision, []byte("{}")) == nil {
+	if s.saveCustom(t.Context(), v.Revision, []byte("{}")) == nil {
 		t.Fatal("stale save")
 	}
 	check := func() {
@@ -90,7 +95,7 @@ func TestCustomTransaction(t *testing.T) {
 		t.Fatal("apply failed")
 	}
 	v, _ = s.readCustom()
-	if s.saveCustom(v.Revision, []byte("{}")) != nil || s.applyManagedDraft(applyPanel) != nil {
+	if s.saveCustom(t.Context(), v.Revision, []byte(strings.Replace(v.Document, `"level": "debug"`, `"level": "warn"`, 1))) != nil || s.applyManagedDraft(applyPanel) != nil {
 		t.Fatal("reset")
 	}
 	raw, _ = os.ReadFile(p.ConfigJSON)
@@ -111,7 +116,7 @@ func TestLegacyRequiresExplicitReplacement(t *testing.T) {
 		t.Fatal("missing replacement draft")
 	}
 	v, _ := s.readCustom()
-	if s.saveCustom(v.Revision, []byte("{}")) != nil || s.applyManagedDraft(applyPanel) == nil {
+	if s.saveCustom(t.Context(), v.Revision, []byte(v.Document)) != nil || s.applyManagedDraft(applyPanel) == nil {
 		t.Fatal("missing confirmation")
 	}
 	if err := s.applyManagedDraft(applyLegacy); err != nil {
@@ -178,12 +183,12 @@ func TestCustomHTTP(t *testing.T) {
 	post(endpoint, read, 403)
 	b := post(endpoint, read, 200)
 	var result struct{ Custom customView }
-	if json.Unmarshal(b, &result) != nil || result.Custom.Document != "{}" || bytes.Contains(b, []byte(st.Live[0].Password)) {
+	if json.Unmarshal(b, &result) != nil || !strings.Contains(result.Custom.Document, st.Inbounds[0].Name) || bytes.Contains(b, []byte(st.Live[0].Password)) {
 		t.Fatal("editor exposed config")
 	}
 	save := map[string]string{"action": "save", "revision": result.Custom.Revision, "document": string(raw)}
 	post(endpoint, save, 400)
-	save["document"] = `{"log":{"level":"info"}}`
+	save["document"] = strings.Replace(result.Custom.Document, `"level": "warn"`, `"level": "info"`, 1)
 	post(endpoint, save, 200)
 	post(endpoint, save, 400)
 	r := httptest.NewRequest("GET", "/config/server.json", nil)
@@ -250,7 +255,7 @@ func TestCustomBusyReportsCertTask(t *testing.T) {
 	s.certTask = certTaskState{running: true, action: "mode"}
 	s.certTaskMu.Unlock()
 	var ve *config.ValidationError
-	if err := s.saveCustom(view.Revision, []byte("{}")); !errors.As(err, &ve) || ve.Code != CodeCertTaskRunning {
+	if err := s.saveCustom(t.Context(), view.Revision, []byte("{}")); !errors.As(err, &ve) || ve.Code != CodeCertTaskRunning {
 		t.Fatalf("cert busy: %v", err)
 	}
 }
@@ -290,5 +295,61 @@ func TestLeaveCustomModeWithPendingDraft(t *testing.T) {
 	st, e = config.LoadState(p)
 	if e != nil || st.CustomActive() || len(config.ComputePending(st)) == 0 || st.Inbounds[0].Name != "Hysteria2-draft" {
 		t.Fatalf("draft was not kept after leaving custom mode: %+v %v", st, e)
+	}
+}
+
+func TestCustomAndPanelShareDraft(t *testing.T) {
+	s, p, _, old := customFixture(t)
+	st, _ := config.LoadState(p)
+	st.Settings.CustomServerEnabled = true
+	st.Inbounds = []config.Inbound{{ID: "id1", Kind: config.ProtoHysteria2, Name: "Original", Port: 28765, Password: "keep-me"}}
+	st.Live = config.CloneInbounds(st.Inbounds)
+	if err := config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.readCustom()
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.NewReplacer("Original", "Updated", "192.0.2.17", "192.0.2.18", "example.org", "example.com").Replace(v.Document)
+	if err = s.saveCustom(t.Context(), v.Revision, []byte(edited)); err != nil {
+		t.Fatal(err)
+	}
+	current := s.buildClientState("csrf")
+	if current.Inbounds[0].Name != "Updated" || current.Sources[0].Nodes[0].Endpoint != "192.0.2.18:1080" || current.Routing.Groups[0].Matches[0] != "example.com" || current.PendingCount != 3 {
+		t.Fatalf("panel does not reflect all edits: %+v", current.PendingItems)
+	}
+	raw, _ := os.ReadFile(p.ConfigJSON)
+	if !bytes.Equal(raw, old) {
+		t.Fatal("draft modified live file")
+	}
+	v, err = s.readCustom()
+	if err != nil || v.Revision != current.CustomRevision {
+		t.Fatal("revision mismatch", err)
+	}
+	st, _ = config.LoadState(p)
+	st.Inbounds[0].Name = "FromPanel"
+	if err = config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	var ve *config.ValidationError
+	if err = s.saveCustom(t.Context(), v.Revision, []byte(edited)); !errors.As(err, &ve) || ve.Code != CodeCustomStale {
+		t.Fatal("concurrent edit overwritten", err)
+	}
+	v, err = s.readCustom()
+	if err != nil || !strings.Contains(v.Document, "FromPanel") {
+		t.Fatal("panel edit not visible in editor")
+	}
+	if err = s.applyManagedDraft(applyPanel); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(p.ConfigJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, term := range []string{"FromPanel", "keep-me", "192.0.2.18", "example.com"} {
+		if !bytes.Contains(raw, []byte(term)) {
+			t.Fatal("missing applied value", term)
+		}
 	}
 }

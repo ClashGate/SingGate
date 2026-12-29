@@ -10,28 +10,34 @@ import (
 // A fragment has no access to the raw document. Keep this schema closed,
 // including nested objects. It is also the portable backup and sync format.
 type fragment struct {
-	Log *struct {
-		Level     string `json:"level,omitempty"`
-		Timestamp *bool  `json:"timestamp,omitempty"`
-	} `json:"log,omitempty"`
-	DNS *struct {
-		Servers []struct {
-			Type   string `json:"type"`
-			Tag    string `json:"tag"`
-			Server string `json:"server"`
-			Port   uint16 `json:"server_port,omitempty"`
-			TLS    *struct {
-				ServerName string `json:"server_name"`
-			} `json:"tls,omitempty"`
-		} `json:"servers,omitempty"`
-		Final        string `json:"final,omitempty"`
-		Strategy     string `json:"strategy,omitempty"`
-		DisableCache *bool  `json:"disable_cache,omitempty"`
-	} `json:"dns,omitempty"`
-	Route *struct {
-		Rules []customRule `json:"rules,omitempty"`
-		Final string       `json:"final,omitempty"`
-	} `json:"route,omitempty"`
+	Log   *fragmentLog   `json:"log,omitempty"`
+	DNS   *fragmentDNS   `json:"dns,omitempty"`
+	Route *fragmentRoute `json:"route,omitempty"`
+}
+
+type fragmentLog struct {
+	Level     string `json:"level,omitempty"`
+	Timestamp *bool  `json:"timestamp,omitempty"`
+}
+
+type fragmentDNS struct {
+	Servers []struct {
+		Type   string `json:"type"`
+		Tag    string `json:"tag"`
+		Server string `json:"server"`
+		Port   uint16 `json:"server_port,omitempty"`
+		TLS    *struct {
+			ServerName string `json:"server_name"`
+		} `json:"tls,omitempty"`
+	} `json:"servers,omitempty"`
+	Final        string `json:"final,omitempty"`
+	Strategy     string `json:"strategy,omitempty"`
+	DisableCache *bool  `json:"disable_cache,omitempty"`
+}
+
+type fragmentRoute struct {
+	Rules []customRule `json:"rules,omitempty"`
+	Final string       `json:"final,omitempty"`
 }
 
 func ParseFragment(raw string, sources []Source, policy Routing) (string, error) {

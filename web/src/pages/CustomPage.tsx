@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { bracketMatching, foldGutter, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { json, jsonParseLinter } from '@codemirror/lang-json'
 import { linter } from '@codemirror/lint'
 import { tags } from '@lezer/highlight'
@@ -16,14 +16,19 @@ interface Props {
   registerUnsavedGuard: (guard: (() => string) | null) => void
   state: ClientState
   t: (key: string) => string
-  tCode: (code: string) => string
+  tCode: (code: string, params?: Record<string, string | number>) => string
   ingest: (next: ClientState) => void
 }
 
 const example = JSON.stringify({
+  inbounds: [{ id: 'in1', type: 'hysteria2', tag: 'Home', listen_port: 24443 }],
+  outbounds: [{ id: 'src1/0', type: 'socks', tag: 'Office', server: '192.0.2.10', server_port: 1080 }],
+  route: {
+    rules: [{ name: 'Work', members: ['Office', 'direct'], matches: ['example.org', '192.0.2.0/24'] }],
+    final: 'direct',
+  },
   log: { level: 'info' },
   dns: { servers: [{ type: 'udp', tag: 'resolver', server: '1.1.1.1' }], final: 'resolver' },
-  route: { rules: [{ domain_suffix: 'example.org', outbound: 'direct' }] },
 }, null, 2)
 
 const theme = EditorView.theme({
@@ -43,7 +48,8 @@ export default function CustomPage({ state, t, tCode, ingest, registerUnsavedGua
   const [showExample, setShowExample] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
-  const pending = state.pending_items.some(item => item.op === 'custom')
+  const hasFragment = state.pending_items.some(item => item.op === 'custom')
+  const pending = state.pending_items.some(item => item.op !== 'reset-sub' && item.op !== 'client-routing')
 
   useEffect(() => {
     if (!dirty) return
@@ -64,20 +70,24 @@ export default function CustomPage({ state, t, tCode, ingest, registerUnsavedGua
     let current = true
     postApi('/api/custom', { action: 'read' }, state.csrf).then(res => {
       if (!current) return
-      if (res.custom) setView(res.custom)
-      else setError(res.code)
+      if (res.custom) {
+        const next = res.custom
+        const sameText = editor.current?.state.doc.toString() === next.document
+        setView(prev => sameText && prev?.revision === next.revision ? prev : next)
+        setError('')
+      } else setError(tCode(res.code, res.params))
     }).catch(() => {
-      if (current) setError('custom_invalid')
+      if (current) setError(tCode('custom_invalid'))
     })
     return () => { current = false }
-  }, [state.csrf, pending, dirty, busy])
+  }, [state.csrf, state.custom_revision, pending, dirty, busy, tCode])
 
   useEffect(() => {
     if (!host.current || !view) return
     const cm = new EditorView({
       parent: host.current, doc: view.document,
       extensions: [
-        theme, lineNumbers(), json(), bracketMatching(), history(), linter(jsonParseLinter()),
+        theme, lineNumbers(), foldGutter(), json(), bracketMatching(), history(), linter(jsonParseLinter()),
         EditorView.contentAttributes.of({ 'aria-label': 'JSON', spellcheck: 'false' }),
         syntaxHighlighting(HighlightStyle.define([
           { tag: tags.propertyName, color: 'var(--sg-accent-text)' },
@@ -98,12 +108,12 @@ export default function CustomPage({ state, t, tCode, ingest, registerUnsavedGua
 
   function replace(format: boolean) {
     const cm = editor.current
-    if (!cm) return
+    if (!cm || !view) return
     try {
-      const insert = format ? JSON.stringify(JSON.parse(cm.state.doc.toString()), null, 2) : '{}'
+      const insert = format ? JSON.stringify(JSON.parse(cm.state.doc.toString()), null, 2) : view.document
       cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert } })
       cm.focus()
-    } catch { setError('custom_invalid') }
+    } catch { setError(tCode('custom_invalid')) }
   }
 
   async function save() {
@@ -116,8 +126,8 @@ export default function CustomPage({ state, t, tCode, ingest, registerUnsavedGua
       if (res.ok && res.state) {
         setDirty(false)
         ingest(res.state)
-      } else setError(res.code)
-    } catch { setError('custom_invalid') }
+      } else setError(tCode(res.code, res.params))
+    } catch { setError(tCode('custom_invalid')) }
     finally { setBusy(false) }
   }
 
@@ -134,15 +144,17 @@ export default function CustomPage({ state, t, tCode, ingest, registerUnsavedGua
         </div>
       </div>
       {state.manual_config && <p className="sg-callout is-warn text-xs">{t('旧版手动配置仍在运行，未自动导入。保存草稿并应用后会备份并替换旧文件。')}</p>}
+      {!view && !error && <div className="flex justify-center py-6"><Spinner /></div>}
       <div ref={host} inert={busy} className="sg-input overflow-hidden focus-within:ring-2 focus-within:ring-[var(--sg-accent)]" />
-      {error && <p role="alert" className="sg-callout is-danger text-xs">{tCode(error)}</p>}
+      {error && <p role="alert" className="sg-callout is-danger text-xs">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <SgButton tone="secondary" size="sm" disabled={!view || busy} onClick={() => replace(false)}>{t('清空')}</SgButton>
-        <SgButton tone="primary" size="sm" disabled={!view || busy || (!dirty && !(state.manual_config && !pending))}
+        <SgButton tone="secondary" size="sm" disabled={!dirty || busy} onClick={() => replace(false)}>{t('撤销修改')}</SgButton>
+        <SgButton tone="primary" size="sm" disabled={!view || busy || (!dirty && !(state.manual_config && !hasFragment))}
           onClick={() => void save()} icon={busy ? <Spinner size={13} /> : undefined}>{t('保存草稿')}</SgButton>
       </div>
       <Modal open={showExample} title={t('示例')} closeLabel={t('关闭')} onClose={() => setShowExample(false)}>
-        <pre className="text-xs overflow-auto leading-6">{example}</pre>
+        <p className="text-xs mb-3">{t('保留原节点的 id 和 type。分流规则的 members 使用出站标签，首项为默认出站。')}</p>
+        <pre className="text-xs overflow-auto max-h-[55vh] leading-6">{example}</pre>
       </Modal>
     </Panel>
   )

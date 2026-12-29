@@ -330,7 +330,7 @@ export function SettingsPage({
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
               {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
             </h2>
-            {!liquid && <span className="sg-setting-description">{t('编辑日志、DNS 和分流规则。关闭编辑后，已应用的设置仍然有效。')}</span>}
+            {!liquid && <span className="sg-setting-description">{t('用 JSON 编辑现有节点、服务端出站、分流规则、日志和 DNS。')}</span>}
           </div>
           <Switch
             checked={customEnabled}

@@ -167,6 +167,7 @@ export interface RouteGroup { name: string; all_exits?: boolean; members: string
 export interface Routing { groups?: RouteGroup[]; final?: string }
 export interface ClientState {
   custom_active: boolean
+  custom_revision?: string
   custom_server_enabled?: boolean
   manual_config?: boolean
   routing: Routing

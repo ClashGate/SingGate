@@ -16,6 +16,7 @@ import (
 
 // ClientState is the complete dashboard payload returned by GET /api/state and every mutation.
 type ClientState struct {
+	CustomRevision      string                 `json:"custom_revision,omitempty"`
 	CustomActive        bool                   `json:"custom_active"`
 	CustomServerEnabled bool                   `json:"custom_server_enabled"`
 	ManualConfig        bool                   `json:"manual_config"`
@@ -297,7 +298,12 @@ func (s *Server) buildClientState(csrf string) ClientState {
 	if csrf != "" {
 		ts.AuthKey = st.Settings.Tailscale.AuthKey
 	}
+	var customRevision string
+	if st.CustomActive() && csrf != "" {
+		customRevision = editorRevision(st)
+	}
 	return ClientState{
+		CustomRevision:      customRevision,
 		CustomActive:        st.CustomActive(),
 		CustomServerEnabled: st.CustomActive(),
 		ManualConfig:        st.ManualConfig,
