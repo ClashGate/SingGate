@@ -78,12 +78,27 @@ try {
   ]}})
   check(/incompatible/i.test(byId('nodes-panel').innerText) && !/unreachable/i.test(byId('nodes-panel').innerText), 'incompatible inventory')
 
-  render(SettingsPage)
+  // Hold each request beyond the old 300 ms overlay threshold.
+  const originalFetch = window.fetch
+  let finish
+  window.fetch = () => new Promise(resolve => { finish = data => resolve(Response.json(data)) })
+  const settings = {onStateChange: state => render(SettingsPage, {...settings, state})}
+  render(SettingsPage, settings)
   for (const id of ['settings-custom-card','settings-mcp-card','settings-remote-control-card']) {
-    byId(id).querySelector('[role=switch]').click()
-    await tick()
-    check(await nextMessage() === props.tCode('cert_task_running'), id)
+    const control = byId(id).querySelector('[role=switch]')
+    control.click()
+    await new Promise(resolve => setTimeout(resolve, 450))
+    check(control.disabled && !document.querySelector('[role=dialog]'), id+' stays inline while saving')
+    finish({ok:false,code:'cert_task_running'})
+    check(await nextMessage() === props.tCode('cert_task_running'), id+' reports failure')
+    await waitFor(() => !control.disabled)
   }
+  const custom = byId('settings-custom-card').querySelector('[role=switch]')
+  custom.click()
+  finish({ok:true,state:{...props.state,custom_active:true}})
+  await waitFor(() => custom.getAttribute('aria-checked') === 'true')
+  check(custom.getAttribute('aria-checked') === 'true' && !messages.length && !document.querySelector('[role=dialog]'), 'custom switch updates silently')
+  window.fetch = originalFetch
 
   render(ClusterPage, {state: {...props.state, settings:{tailscale:{enabled:true,has_auth_key:true,auth_key:'s'.repeat(20),derp_enabled:true,derp_port:28999,derp_stun_port:0}}}})
   await tick()

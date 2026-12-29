@@ -46,7 +46,6 @@ import { SgButton, SgInput } from './components/AdaptiveControls'
 import { ConfirmDialog, type ConfirmState } from './components/ConfirmDialog'
 import { LoginSky } from './components/LoginSky'
 import { LiquidBackdrop } from './components/LiquidBackdrop'
-import { TaskProgress, ClusterTarget } from './components/TaskProgress'
 import { Modal, TaskDialog } from './components/Modal'
 import { PasswordModal } from './components/PasswordModal'
 import { QrModal } from './components/QrModal'
@@ -541,12 +540,9 @@ export function App() {
     [ingestState, showToast, state?.csrf, t, tCode]
   )
 
-  const [nodeTask, setNodeTask] = useState<{ action: string; name: string; origin: string }>()
   const runClusterAction = useCallback((body: Record<string, unknown>, key: string, success: string) => {
     if (busyKeyRef.current) return
-    // Background inventory loads pass an empty success message and stay silent.
-    if (success) setNodeTask({ action: String(body.action), name: String(body.node_name || ''), origin: String(body.origin || '') })
-    void runMutation('/api/cluster', body, key, success).finally(() => setNodeTask(undefined))
+    void runMutation('/api/cluster', body, key, success)
   }, [runMutation])
 
   const handleUnauthorized = useCallback(() => {
@@ -807,7 +803,7 @@ export function App() {
   }
 
   const handleToggleAutoUpdate = (next: boolean) => {
-    void runMutation('/api/settings', { auto_update: next }, '/api/settings')
+    void runMutation('/api/settings', { auto_update: next }, '/api/settings', '')
   }
 
   const formatPendingItem = (item: PendingItem): string => {
@@ -1162,7 +1158,8 @@ export function App() {
               <SgButton
                 tone="quiet"
                 size="md"
-                icon={<LogOut size={14} />}
+                disabled={loggingOut}
+                icon={loggingOut ? <Spinner size={14} /> : <LogOut size={14} />}
                 onClick={() => { if (!confirmLeave(handleLogout)) void handleLogout() }}
               >
                 {t('退出')}
@@ -1492,24 +1489,10 @@ export function App() {
 
       {/* Dialogs & Toast */}
       <TaskDialog title="SingGate" closeLabel={t('关闭')} message={
-        loggingOut ? t('正在退出登录…') : upgrading ? upgradeMessage
+        upgrading ? upgradeMessage
           : busyKey === '/api/upgrade' ? t('正在提交升级请求…')
-          : busyKey === '/api/apply' ? t('正在应用配置…')
-          : busyKey === '/api/discard' ? t('正在丢弃草稿…')
-          : busyKey === '/api/reset-sub' ? t('正在更换订阅链接…')
-          : busyKey === '/api/inbounds/refresh' ? t('正在刷新入站节点…')
-          : busyKey.startsWith('del-') ? t('正在删除入站节点…')
-          : busyKey === '/api/settings' ? t('正在保存设置…') : ''
+          : busyKey === '/api/apply' ? t('正在应用配置…') : ''
       } />
-      {nodeTask && (
-        <Modal open locked title={t('集群成员节点')} closeLabel={t('关闭')} onClose={() => {}}>
-          <div className="space-y-4">
-            {nodeTask.name && <ClusterTarget label={nodeTask.name} address={nodeTask.origin} />}
-            <TaskProgress message={nodeTask.action === 'all-inventory' ? t('正在获取成员节点列表…')
-              : nodeTask.action === 'import-node' ? t('正在将节点添加到本地…') : t('正在移除本地导入的节点…')} />
-          </div>
-        </Modal>
-      )}
       {(addModalOpen || editNode) && (
         <AddNodeModal
           key={editNode?.id ?? 'add'}

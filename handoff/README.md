@@ -6,6 +6,7 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 ## 0. Current status · 2026-12-29 (`v0.67-test.1`)
 
+- After v0.67-test.1 on `test`: routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
 - Test channel only. Keep main on v0.66. The editor now saves user JSON fragments as panel drafts. Home retains its existing authenticated read-only server configuration. The shared select aligns the selected text vertically in browsers supporting base-select.
 - The post-v0.66 portless Cloudflared/Tailscale sync fix is included. Certificate and update locks still guard custom saves. Keep legacy manual files intact until explicit replacement. See decision 16.
 

@@ -7,7 +7,7 @@ import { ApiError, fetchState, postApi } from '../lib/api'
 import type { ClientState, ClusterView } from '../lib/types'
 import { SgButton, SgInput, SgSelect, SgTabs } from '../components/AdaptiveControls'
 import { TaskProgress, ClusterTarget } from '../components/TaskProgress'
-import { Modal, TaskDialog } from '../components/Modal'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch'
 import { useLiquidTheme } from '@/lib/theme-context'
@@ -1195,7 +1195,6 @@ export function ClusterPage({
         </div>
       )}
     </Modal>
-    <TaskDialog title={t('本机名称')} closeLabel={t('关闭')} message={nameBusy ? t('正在保存本机名称…') : ''} />
     </>
   )
 }

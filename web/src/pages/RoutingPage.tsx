@@ -8,7 +8,7 @@ import { ApiError, postApi } from '../lib/api'
 import { translateCode } from '../lib/i18n'
 import type { ClientState, LangCode, RouteGroup, Routing } from '../lib/types'
 import { SgButton, SgInput } from '../components/AdaptiveControls'
-import { Modal, TaskDialog } from '../components/Modal'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -432,7 +432,6 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
         />
       )}
 
-      <TaskDialog title={t('分流规则')} closeLabel={t('关闭')} message={busy ? t('正在保存分流规则…') : ''} />
       <Modal open={!!confirm} title={confirm?.title ?? ''} closeLabel={t('关闭')} onClose={() => setConfirm(null)}>
         <p className="text-sm leading-relaxed" style={{ color: 'var(--sg-text-secondary)' }}>{confirm?.message}</p>
         <div className="flex justify-end gap-2 mt-6">

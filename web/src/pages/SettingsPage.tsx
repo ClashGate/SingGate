@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Archive, ChartNoAxesColumn, Braces, Cable, ChevronRight, Copy, GitBranch, KeyRound, Palette, Radio, RotateCw } from 'lucide-react'
 import { ApiError, postApi } from '../lib/api'
 import type { ClientState, ThemeMode } from '../lib/types'
-import { Modal, TaskDialog } from '../components/Modal'
+import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { SgButton, SgLinkButton } from '../components/AdaptiveControls'
 import { GlassTabs } from '@/components/liquid-glass'
@@ -42,7 +42,7 @@ function Switch({
 }) {
   const liquid = useLiquidTheme()
   return liquid ? (
-    <div className="sg-settings-switch inline-flex shrink-0" title={label}>
+    <div className="sg-settings-switch inline-flex shrink-0" title={label} aria-busy={busy}>
       <GlassSwitch
         checked={checked}
         onChange={onChange}
@@ -57,6 +57,7 @@ function Switch({
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-busy={busy}
       aria-label={label}
       disabled={disabled || busy}
       onClick={() => onChange(!checked)}
@@ -120,7 +121,6 @@ export function SettingsPage({
       }
       setConfirmReset(false)
       setMcpToken(action === 'disable' ? '' : (res.mcp_token ?? ''))
-      if (!res.mcp_token) onNotify(t('操作成功'), true)
     } catch (error) {
       notifyFailure(error)
     } finally {
@@ -142,7 +142,6 @@ export function SettingsPage({
       }
       setConfirmRCReset(false)
       setRcToken(action === 'disable' ? '' : (res.remote_control_token ?? ''))
-      if (!res.remote_control_token) onNotify(t('操作成功'), true)
     } catch (error) {
       notifyFailure(error)
     } finally {
@@ -151,11 +150,12 @@ export function SettingsPage({
   }
 
   async function toggleCustomServer(next: boolean) {
+    if (customBusy) return
     setCustomBusy(true)
     try {
       const res = await postApi('/api/settings', { custom_server_enabled: next }, state.csrf)
       if (res.state) onStateChange(res.state)
-      onNotify(res.ok ? t('操作成功') : res.code ? tCode(res.code, res.params) : t('操作失败'), res.ok)
+      if (!res.ok) onNotify(res.code ? tCode(res.code, res.params) : t('操作失败'), false)
     } catch (error) {
       notifyFailure(error)
     } finally {
@@ -175,8 +175,7 @@ export function SettingsPage({
 
   async function confirmRestoreFile() {
     const file = pendingRestoreFile
-    if (!file) return
-    setPendingRestoreFile(null)
+    if (!file || restoreBusy) return
     setRestoreBusy(true)
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => ctrl.abort(), 120000)
@@ -210,7 +209,7 @@ export function SettingsPage({
       }
     } finally {
       window.clearTimeout(timer)
-      if (fileRef.current) fileRef.current.value = ''
+      cancelRestoreFile()
       setRestoreBusy(false)
     }
   }
@@ -224,11 +223,6 @@ export function SettingsPage({
 
   return (
     <div id="settings-grid" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-      <TaskDialog title={t('设置')} closeLabel={t('关闭')} message={
-        restoreBusy ? t('正在恢复备份…') : customBusy ? t('正在切换配置模式…')
-          : mcpBusy && !confirmReset ? t('正在更新 MCP 设置…')
-          : rcBusy && !confirmRCReset ? t('正在更新远程控制设置…') : ''
-      } />
       <Panel id="settings-password-card" className="sg-card flex min-h-[80px]">
         <button
           type="button"
@@ -479,6 +473,7 @@ export function SettingsPage({
 
       <Modal
         open={!!pendingRestoreFile}
+        progress={restoreBusy ? t('正在恢复备份…') : undefined}
         title={t('备份与恢复')}
         maxWidth="max-w-sm"
         closeLabel={t('关闭')}

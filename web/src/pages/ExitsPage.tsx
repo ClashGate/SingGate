@@ -1,5 +1,4 @@
 import { TaskProgress } from '../components/TaskProgress'
-import { TaskDialog } from '../components/Modal'
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
@@ -105,7 +104,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
         return
       }
       ingest(result.state)
-      setManualRaw('')
+      setManualRaw(current => current === manualRaw ? '' : current)
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
       onNotify?.(t('请求失败，请刷新页面后重试'), false)
@@ -125,7 +124,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
         return
       }
       ingest(result.state)
-      setRemoteUrl('')
+      setRemoteUrl(current => current === remoteUrl ? '' : current)
       onNotify?.(t('已更新出站草稿'), true)
     } catch {
       onNotify?.(t('请求失败，请刷新页面后重试'), false)
@@ -250,11 +249,6 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
 
   return (
     <div className="space-y-4">
-      <TaskDialog title={t('服务端出站')} closeLabel={t('关闭')} message={
-        busyKey === 'add-remote' || busyKey.startsWith('refresh-') ? t('正在获取并解析订阅…')
-          : busyKey === 'masque-register' ? t('正在提交 MASQUE 注册请求…')
-          : busyKey ? t('正在更新出站草稿…') : ''
-      } />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Panel className="sg-card p-5 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -407,7 +401,7 @@ export function ExitsPage({ state, t, tCode, ingest, onNotify, onCopy, copiedKey
                   <SgButton
                     tone="primary"
                     size="sm"
-                    disabled={masque.status === 'pending' || busyKey === 'masque-register'}
+                    disabled={masque.status === 'pending' || !!busyKey}
                     icon={masque.status === 'pending' || busyKey === 'masque-register' ? <Spinner size={13} /> : undefined}
                     onClick={() => void registerMasque()}
                   >
