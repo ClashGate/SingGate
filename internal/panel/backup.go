@@ -13,13 +13,12 @@ import (
 func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
-	live, _ := os.ReadFile(s.paths.ConfigJSON)
 	s.stateMu.Unlock()
 	if err != nil {
 		s.writeJSON(w, r, http.StatusInternalServerError, map[string]any{"ok": false, "code": CodeInternalError})
 		return
 	}
-	archive, err := config.ExportBackup(st, live)
+	archive, err := config.ExportBackup(st, nil)
 	if err != nil {
 		s.writeJSON(w, r, http.StatusBadRequest, map[string]any{"ok": false, "code": CodeBadRequest})
 		return

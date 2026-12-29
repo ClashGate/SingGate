@@ -71,9 +71,9 @@ func TestBackupBounds(t *testing.T) {
 	}
 }
 
-func TestCustomBackupRestoreMarksManualConfig(t *testing.T) {
+func TestFragmentBackupRestoreKeepsManagedConfig(t *testing.T) {
 	p := NewPaths(t.TempDir())
-	settings := Settings{CertMode: CertModeManual, CustomServerEnabled: true}
+	settings := Settings{CertMode: CertModeManual, LiveFragment: `{"log":{"level":"info"}}`, CustomServerEnabled: true}
 	inb := Inbound{ID: "cf1", Kind: ProtoCloudflared, Name: "cf", TunnelToken: "tunnel-secret"}
 	st := State{Settings: settings, Live: []Inbound{inb}, Inbounds: []Inbound{inb}}
 	base, err := CompileRoutedServer(p, settings, st.Live, nil, Routing{Final: "direct"})
@@ -95,8 +95,8 @@ func TestCustomBackupRestoreMarksManualConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.State.ManualConfig {
-		t.Fatal("restored custom configuration was left marked panel-managed")
+	if plan.State.ManualConfig || !bytes.Contains(plan.Server, []byte(`"level": "info"`)) || plan.State.Settings.LiveFragment == "" {
+		t.Fatal("missing managed fragment")
 	}
 }
 

@@ -26,7 +26,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 	}
 	settings := st.Settings
 	port := settings.ValidationPort()
-	if c := config.InspectCert(p, settings); !st.CustomActive() && c.RenewalDue && c.Present {
+	if c := config.InspectCert(p, settings); !st.ManualConfig && c.RenewalDue && c.Present {
 		code := renewCertificate(p, ops, automatic, &sync.Mutex{})
 		if code == CodeRenewed {
 			return nil
@@ -37,7 +37,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 		return errors.New(code)
 	}
 	if automatic {
-		if port == 0 || st.CustomActive() {
+		if port == 0 || st.ManualConfig {
 			return nil
 		}
 		info := config.InspectCert(p, settings)
@@ -45,7 +45,7 @@ func RepairCertificate(p config.Paths, ops CoreOps, automatic bool) error {
 			return nil
 		}
 	}
-	if settings.CertMode == config.CertModeManual || st.CustomActive() {
+	if settings.CertMode == config.CertModeManual || st.ManualConfig {
 		return ErrExternalCertificate
 	}
 	if port != 0 {

@@ -28,7 +28,7 @@ var cliEN = map[string]string{
 	"请更新手动证书或自定义配置后重启服务。":                        "Update the manual certificate or custom configuration and restart the service.",
 	"修复失败，请运行 singgate log 查看原因。":                "Repair failed. Run singgate log for details.",
 	"证书校验通过，请重新打开面板。":                            "Certificate verified. Reopen the panel.",
-	"请先退出自定义服务端模式":                               "Exit custom server mode first",
+	"请先在面板迁移旧版手动配置":                              "Migrate the legacy manual configuration in the panel first",
 	"当前配置含直接编辑的内容，已保留，待在面板应用后才会覆盖":               "This configuration has direct edits and was kept. It is replaced only when you apply from the panel.",
 
 	"尚未安装，请先运行一键安装命令":             "Not installed yet. Run the one-click install command first.",

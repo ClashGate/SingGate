@@ -51,6 +51,7 @@ type syncBundle struct {
 	AutoUpdate    bool                   `json:"auto_update"`
 	MCPEnabled    bool                   `json:"mcp_enabled"`
 	Lang          string                 `json:"lang"`
+	Fragment      string                 `json:"fragment,omitempty"`
 	Custom        *config.CustomSettings `json:"custom,omitempty"`
 	Inbounds      []config.Inbound       `json:"inbounds"`
 	Sources       []config.Source        `json:"sources,omitempty"`
@@ -155,6 +156,9 @@ func CompileLiveServerACME(paths config.Paths, st config.State, settings config.
 }
 
 func compileLiveServer(paths config.Paths, st config.State, settings config.Settings, forceACME, pinAny bool) ([]byte, error) {
+	if st.ManualConfig {
+		return nil, config.ErrCustom
+	}
 	s := Server{paths: paths}
 	store, err := s.readPeerStoreLocked()
 	if err != nil {
@@ -261,16 +265,15 @@ func (s *Server) reloadServerWithCluster() error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, err := config.LoadState(s.paths)
-	if err != nil || st.CustomActive() {
+	if err != nil || st.ManualConfig {
 		return errPeer
 	}
 	return s.reloadClusterLocked(st, s.clusterCompileOptions(), false)
 }
 
-// Caller holds stateMu. Publish changed routing/imports or a rebased custom
-// baseline only once the core has successfully loaded the matching config.
+// Caller holds stateMu. Publish changed routing/imports  only once the core has successfully loaded the matching config.
 func (s *Server) reloadClusterLocked(st config.State, cc config.ClusterCompile, save bool) error {
-	if st.CustomActive() {
+	if st.ManualConfig {
 		return errPeer
 	}
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
@@ -343,7 +346,7 @@ func (s *Server) serveLocalRelay(token string) (peerMessage, error) {
 		return peerMessage{}, errPeer
 	}
 	st, err := config.LoadState(s.paths)
-	if err != nil || st.CustomActive() {
+	if err != nil || st.ManualConfig {
 		return peerMessage{}, errPeer
 	}
 	inb, created, err := s.ensureClusterInbound(st)
@@ -372,7 +375,7 @@ func (s *Server) syncPeerRelay(ctx context.Context, origin string) (clusterView,
 	s.modeMu.RLock()
 	defer s.modeMu.RUnlock()
 	st, err := config.LoadState(s.paths)
-	if err != nil || st.CustomActive() {
+	if err != nil || st.ManualConfig {
 		return clusterView{}, errPeer
 	}
 	c := &s.cluster
@@ -504,6 +507,9 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	if err != nil {
 		return empty, err
 	}
+	if old.ManualConfig || old.CustomDraft != nil || b.Custom != nil {
+		return empty, errIncompatible
+	}
 	cc := store.compileOptions()
 	changes, err := s.syncPorts(old, cc, b.Inbounds)
 	if err != nil {
@@ -523,6 +529,12 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 	st.Routing = config.SanitizeRouting(b.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	st.LiveRouting = st.Routing.Clone()
 	config.NormalizeClientRouting(&st)
+
+	f, e := config.ParseFragment(b.Fragment, st.LiveSources, st.LiveRouting)
+	if e != nil {
+		return empty, errIncompatible
+	}
+	st.Settings.LiveFragment = f
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Live, st.LiveSources, st.LiveRouting, cc)
 	if err != nil {
 		return empty, errIncompatible
@@ -531,14 +543,6 @@ func (s *Server) applyIncomingSync(token string, b *syncBundle, bucket string) (
 		return empty, errIncompatible
 	}
 	st.DefaultConfig = nil
-	if b.Custom != nil {
-		newCfg, err = b.Custom.Apply(newCfg)
-		if err != nil {
-			return empty, errIncompatible
-		}
-		st.Settings.CustomServerEnabled = true
-		st.ManualConfig = true
-	}
 	client, err := config.CompileRoutedClient(st.Settings, st.Live, st.LiveClientRouting, st.ImportedNodes...)
 	if err != nil {
 		return empty, errIncompatible
@@ -596,20 +600,15 @@ func (s *Server) syncConfigToPeer(ctx context.Context, origin, password string) 
 	s.stateMu.Lock()
 	st, err := config.LoadState(s.paths)
 	auth, e := config.LoadPanelAuth(s.paths)
-	var custom *config.CustomSettings
-	if err == nil && st.CustomActive() {
-		var live []byte
-		live, err = os.ReadFile(s.paths.ConfigJSON)
-		if err == nil {
-			custom, err = config.ReadCustomSettings(live, live)
-		}
+	if err == nil && st.ManualConfig {
+		err = errIncompatible
 	}
 	s.stateMu.Unlock()
 	if err != nil || e != nil {
 		return nil, errPeer
 	}
 	b := &syncBundle{Inbounds: st.Live, Sources: st.LiveSources, Routing: st.LiveRouting, ClientRouting: config.ClientRouting{},
-		Password: password, PasswordHash: auth.PasswordHash, AutoUpdate: st.Settings.AutoUpdate, MCPEnabled: st.Settings.MCPEnabled, Lang: st.Settings.Lang, Custom: custom}
+		Password: password, PasswordHash: auth.PasswordHash, AutoUpdate: st.Settings.AutoUpdate, MCPEnabled: st.Settings.MCPEnabled, Lang: st.Settings.Lang, Fragment: st.Settings.LiveFragment}
 	tok := peerScopedToken("sync-config", digestKey(p.Outgoing), p.IncomingHash)
 	reply, err := s.callPeerPayload(ctx, p.Origin, "sync-config", tok, peerMessage{Sync: b})
 	return reply.PortChanges, err

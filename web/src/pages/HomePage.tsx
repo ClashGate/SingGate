@@ -203,7 +203,7 @@ export function HomePage({
                 <SgButton
                   tone="secondary"
                   size="sm"
-                  disabled={state.custom_active || busyKey === '/api/reset-sub'}
+                  disabled={state.manual_config || busyKey === '/api/reset-sub'}
                   onClick={onRotateSub}
                   icon={busyKey === '/api/reset-sub' ? <Spinner size={13} /> : undefined}
                 >

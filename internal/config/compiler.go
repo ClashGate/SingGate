@@ -599,7 +599,8 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 		}
 	}
 	var rules []map[string]any
-	if cc.Inbound != nil && cc.Inbound.Port > 0 && (cc.Inbound.Password != "" || len(cc.Users) > 0) {
+	relay := cc.Inbound != nil && cc.Inbound.Port > 0 && (cc.Inbound.Password != "" || len(cc.Users) > 0)
+	if relay {
 		// Prevent multi-hop cluster loops: cluster inbound always goes direct.
 		rules = append(rules, map[string]any{"inbound": []string{"cluster-in"}, "outbound": "direct"})
 	}
@@ -612,6 +613,9 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 	}
 	if policy.Final != "" {
 		route["final"] = policy.Final
+	}
+	if err := mergeFragment(cfg, settings.LiveFragment, sources, policy, relay); err != nil {
+		return nil, err
 	}
 	if settings.ClashAPIPort > 0 && settings.ClashAPISecret != "" {
 		cfg["experimental"] = map[string]any{

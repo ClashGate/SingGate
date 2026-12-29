@@ -32,7 +32,7 @@ func TestApplyDraftRotatesSubscriptionAndUsesRuntimeAPI(t *testing.T) {
 		return "", nil
 	}
 	srv.stateMu.Lock()
-	err = srv.applyDraft()
+	err = srv.applyDraft(applyPanel)
 	srv.stateMu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestApplyDraftReloadFailureRestoresConfigAndDraft(t *testing.T) {
 		return "", nil
 	}
 	srv.stateMu.Lock()
-	err = srv.applyDraft()
+	err = srv.applyDraft(applyPanel)
 	srv.stateMu.Unlock()
 	if code, _, ok := applyErrorInfo(err); !ok || code != CodeCoreReloadFailed {
 		t.Fatalf("error = %v", err)

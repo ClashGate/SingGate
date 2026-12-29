@@ -38,7 +38,7 @@ func ensureRuntimeAPIState(paths config.Paths) (bool, error) {
 
 	// Direct editing and pending drafts keep config.json unchanged. The new
 	// port is stored in state and written the next time the panel applies.
-	if st.CustomActive() || st.ManualConfig || len(config.ComputePending(st)) > 0 {
+	if st.ManualConfig || len(config.ComputePending(st)) > 0 {
 		if err := config.SaveState(paths, st); err != nil {
 			return false, err
 		}

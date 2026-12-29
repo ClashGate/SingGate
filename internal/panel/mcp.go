@@ -309,7 +309,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		if err != nil {
 			return nil, err
 		}
-		if st.CustomActive() {
+		if st.CustomActive() || st.CustomDraft != nil || st.ManualConfig {
 			return nil, fmt.Errorf("custom mode active")
 		}
 		inb, err := config.BuildInbound(config.AddInboundInput{Kind: args.Kind, Name: args.Name, Port: port}, st, s.ops.PortIsAvailable)
@@ -334,7 +334,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		if err != nil {
 			return nil, err
 		}
-		if st.CustomActive() {
+		if st.CustomActive() || st.CustomDraft != nil || st.ManualConfig {
 			return nil, fmt.Errorf("custom mode active")
 		}
 		idx := -1
@@ -366,7 +366,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 		if err != nil {
 			return nil, err
 		}
-		if st.CustomActive() {
+		if st.CustomActive() || st.CustomDraft != nil || st.ManualConfig {
 			return nil, fmt.Errorf("custom mode active")
 		}
 		clear(s.recentAdds)
@@ -382,7 +382,7 @@ func (s *Server) callMCPTool(name string, rawArgs json.RawMessage) (any, error) 
 
 	case "apply_config":
 		s.modeMu.RLock()
-		err := s.applyManagedDraft()
+		err := s.applyManagedDraft(applyMCP)
 		s.modeMu.RUnlock()
 		if err != nil {
 			return nil, err

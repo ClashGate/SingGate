@@ -625,7 +625,7 @@ func (s *Server) reconcileImportedNodes(target peerRecord, nodes []nodeSummary, 
 			}
 		}
 		// Client-only endpoints do not occupy a server outbound tag.
-		serverOutbound := !st.CustomActive()
+		serverOutbound := !st.ManualConfig
 		for _, outbound := range n.Outbounds {
 			typ, _ := outbound["type"].(string)
 			if config.IsClientEndpointType(typ) {
@@ -828,7 +828,7 @@ func (s *Server) saveImports(st config.State, change importChange) error {
 	st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))
 	// For managed imports, commit the state only after the core accepts the
 	// server config. Custom configs stay under user control.
-	if st.CustomActive() {
+	if st.ManualConfig {
 		err = config.SaveState(s.paths, st)
 	} else {
 		err = s.reloadClusterLocked(st, cc, true)

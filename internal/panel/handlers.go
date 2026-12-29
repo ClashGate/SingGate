@@ -537,14 +537,16 @@ func (s *Server) ensureRuntimeAPIState() {
 }
 
 func (s *Server) handleServerConfig(w http.ResponseWriter, r *http.Request, _ string, _ config.Session) {
-	view, err := s.readCustom()
+	s.stateMu.Lock()
+	raw, err := os.ReadFile(s.paths.ConfigJSON)
+	s.stateMu.Unlock()
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	text := view.Document
+
 	w.Header().Set("Content-Disposition", `inline; filename="config.json"`)
-	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", []byte(text), "no-store")
+	s.writeBytes(w, r, http.StatusOK, "application/json; charset=utf-8", raw, "no-store")
 }
 
 type inboundInput struct {
@@ -827,7 +829,20 @@ func (s *Server) handleResetInbound(w http.ResponseWriter, r *http.Request, _ st
 }
 
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
-	err := s.applyManagedDraft()
+	mode := applyPanel
+	if r.ContentLength != 0 {
+		var body struct {
+			ReplaceLegacy bool `json:"replace_legacy"`
+		}
+		if status, code := s.decodeJSONBody(r, &body); status != 0 {
+			s.writeJSON(w, r, status, map[string]any{"ok": false, "code": code})
+			return
+		}
+		if body.ReplaceLegacy {
+			mode = applyLegacy
+		}
+	}
+	err := s.applyManagedDraft(mode)
 	if err != nil {
 		code, detail, ok := applyErrorInfo(err)
 		if !ok {
@@ -849,6 +864,7 @@ func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request, _ string,
 		s.respondMutation(w, r, false, CodeInternalError, nil, err.Error(), sess.CSRF)
 		return
 	}
+	st.CustomDraft = nil
 	st.Inbounds = config.CloneInbounds(st.Live)
 	st.Sources = st.LiveSources
 	st.Routing = st.LiveRouting.Clone()

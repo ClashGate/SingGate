@@ -378,35 +378,33 @@ func finishUpdate(paths config.Paths, pr printer, coreUpdated, restartPanel bool
 	if err != nil {
 		return err
 	}
-	if !st.CustomActive() {
-		if len(config.ComputePending(st)) > 0 || st.ManualConfig {
-			if st.ManualConfig {
-				pr.printf("当前配置含直接编辑的内容，已保留，待在面板应用后才会覆盖")
-			} else {
-				pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
-			}
+	if len(config.ComputePending(st)) > 0 || st.ManualConfig {
+		if st.ManualConfig {
+			pr.printf("当前配置含直接编辑的内容，已保留，待在面板应用后才会覆盖")
 		} else {
-			compiled, err := panel.CompileLiveServer(paths, st, st.Settings)
-			if err != nil {
+			pr.printf("面板存在未应用的草稿，已保留当前线上配置未覆盖")
+		}
+	} else {
+		compiled, err := panel.CompileLiveServer(paths, st, st.Settings)
+		if err != nil {
+			return err
+		}
+		old, _ := os.ReadFile(paths.ConfigJSON)
+		if !bytes.Equal(old, compiled) {
+			tmpPath := paths.ConfigJSON + ".new"
+			if err := config.AtomicWrite(tmpPath, compiled, 0o640); err != nil {
 				return err
 			}
-			old, _ := os.ReadFile(paths.ConfigJSON)
-			if !bytes.Equal(old, compiled) {
-				tmpPath := paths.ConfigJSON + ".new"
-				if err := config.AtomicWrite(tmpPath, compiled, 0o640); err != nil {
-					return err
-				}
-				out, err := validateConfigForCLI(paths, tmpPath)
-				if err != nil {
-					_ = os.Remove(tmpPath)
-					return fmt.Errorf(pr.t("新配置未通过校验（sing-box check），已保留当前配置：%s"), out)
-				}
-				if err := os.Rename(tmpPath, paths.ConfigJSON); err != nil {
-					_ = os.Remove(tmpPath)
-					return err
-				}
-				cfgChanged = true
+			out, err := validateConfigForCLI(paths, tmpPath)
+			if err != nil {
+				_ = os.Remove(tmpPath)
+				return fmt.Errorf(pr.t("新配置未通过校验（sing-box check），已保留当前配置：%s"), out)
 			}
+			if err := os.Rename(tmpPath, paths.ConfigJSON); err != nil {
+				_ = os.Remove(tmpPath)
+				return err
+			}
+			cfgChanged = true
 		}
 	}
 
@@ -824,8 +822,8 @@ func cmdCert(paths config.Paths, pr printer, domainArg string) error {
 	if err != nil {
 		return err
 	}
-	if st.CustomActive() {
-		return errors.New(pr.t("请先退出自定义服务端模式"))
+	if st.ManualConfig {
+		return errors.New(pr.t("请先在面板迁移旧版手动配置"))
 	}
 	if len(config.ComputePending(st)) > 0 {
 		return errors.New(pr.t("面板存在未应用的草稿，请先在面板应用或丢弃后再更换证书"))

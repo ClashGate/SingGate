@@ -84,8 +84,9 @@ type Settings struct {
 	RemoteControlEnabled bool   `json:"remote_control_enabled,omitempty"`
 	RemoteControlToken   string `json:"remote_control_token,omitempty"`
 	// NodeName is the friendly name shown to other panels in a cluster.
-	NodeName string `json:"node_name,omitempty"`
-	// CustomServerEnabled opens direct editing of the one config.json (off by default).
+	NodeName     string `json:"node_name,omitempty"`
+	LiveFragment string `json:"live_fragment,omitempty"`
+	// CustomServerEnabled opens the fragment editor.
 	// Turning it on or off does not copy the file, restore a template, or reload the core.
 	CustomServerEnabled bool `json:"custom_server_enabled,omitempty"`
 	// Tailscale configures optional Exit Node, Tailscale SSH, and self-hosted DERP (v0.42).
@@ -172,6 +173,7 @@ type ImportedNode struct {
 // State is the authoritative state stored in state.json.
 // Inbounds is the draft; Live is the currently running baseline served to clients.
 type State struct {
+	CustomDraft       *string        `json:"custom_draft,omitempty"`   // nil means no change, empty string stages reset.
 	DefaultConfig     []byte         `json:"default_config,omitempty"` // Legacy snapshot. LoadState drops it and does not write it back to config.json.
 	ManualConfig      bool           `json:"manual_config,omitempty"`  // config.json has edits made while direct editing was open.
 	ClientRouting     ClientRouting  `json:"client_routing"`

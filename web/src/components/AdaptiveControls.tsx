@@ -244,6 +244,12 @@ export function SgSelect({
       <style href="sg-select" precedence="controls">{`
         @supports (appearance: base-select) {
           select.sg-input.sg-select, .sg-select::picker(select) { appearance: base-select; }
+          select.sg-input.sg-select {
+            display: inline-flex;
+            align-items: center;
+            padding-block: 0;
+            line-height: 1.25rem;
+          }
           .sg-select::picker-icon { display: none; }
           .sg-select::picker(select) {
             padding: 4px;
@@ -256,6 +262,8 @@ export function SgSelect({
             overflow-y: auto;
           }
           .sg-select option {
+            align-items: center;
+            line-height: 1.25rem;
             padding: 8px 12px;
             border-radius: var(--radius-lg);
             font-size: 0.875rem;

@@ -260,7 +260,7 @@ func (s *Server) commitMesh(add *peerRecord, in *config.ClusterInbound, drop []p
 	if add == nil && len(drop) == 0 {
 		return s.reconcileMeshLocked(st, old)
 	}
-	if st.CustomActive() {
+	if st.ManualConfig {
 		return errPeer
 	}
 	next := peerStore{Inbound: old.Inbound, Members: slices.Clone(old.Members), Removed: map[string]int64{}}

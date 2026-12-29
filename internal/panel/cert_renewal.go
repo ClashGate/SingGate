@@ -94,7 +94,7 @@ func (s *Server) checkCertificate() time.Duration {
 	if err != nil || s.isCertTaskRunning() {
 		return time.Minute
 	}
-	if st.CustomActive() || !config.ManagedACME(st.Settings) {
+	if st.ManualConfig || !config.ManagedACME(st.Settings) {
 		return 6 * time.Hour
 	}
 	c := config.InspectCert(s.paths, st.Settings)
@@ -151,7 +151,7 @@ func (s *Server) pinManagedCertificate() error {
 		return nil
 	}
 	st, err := config.LoadState(s.paths)
-	if err != nil || st.CustomActive() || !config.ManagedACME(st.Settings) || !hasProvider(s.paths) {
+	if err != nil || st.ManualConfig || !config.ManagedACME(st.Settings) || !hasProvider(s.paths) {
 		return err
 	}
 	return activateCertificate(s.paths, s.ops, st)
@@ -181,7 +181,7 @@ func (s *Server) runRenew(auto bool) {
 
 func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) string {
 	st, err := config.LoadState(p)
-	if err != nil || (auto && st.CustomActive()) {
+	if err != nil || (auto && st.ManualConfig) {
 		return CodeRenewNotDue
 	}
 	settings := st.Settings
@@ -216,7 +216,7 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 	if hasProvider(p) {
 		mu.Lock()
 		cur, e := config.LoadState(p)
-		if e == nil && (!auto || !cur.CustomActive()) {
+		if e == nil && (!auto || !cur.ManualConfig) {
 			e = activateCertificateWith(p, ops, cur, true)
 		}
 		mu.Unlock()
@@ -248,7 +248,7 @@ func renewCertificate(p config.Paths, ops CoreOps, auto bool, mu sync.Locker) st
 	mu.Lock()
 	defer mu.Unlock()
 	cur, err := config.LoadState(p)
-	if err != nil || (auto && cur.CustomActive()) || config.RenewedDir(p, cur.Settings) != r.Identity || config.InspectCert(p, cur.Settings).NotAfter != c.NotAfter {
+	if err != nil || (auto && cur.ManualConfig) || config.RenewedDir(p, cur.Settings) != r.Identity || config.InspectCert(p, cur.Settings).NotAfter != c.NotAfter {
 		return fail(CodeRenewApply)
 	}
 	if err := config.EnsureCoreDir(filepath.Dir(r.Identity), 0o750); err != nil {

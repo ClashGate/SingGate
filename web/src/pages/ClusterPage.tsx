@@ -733,7 +733,7 @@ export function ClusterPage({
               <SgButton
                 tone="secondary"
                 size="sm"
-                disabled={tsBusy || state.custom_active}
+                disabled={tsBusy || state.manual_config}
                 onClick={openTailscaleModal}
                 className="shrink-0"
               >

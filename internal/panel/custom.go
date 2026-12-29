@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"os/exec"
 	"time"
 
@@ -22,39 +21,22 @@ type customView struct {
 	Document string `json:"document"`
 }
 
-// Caller holds stateMu. The editor shows the on-disk file unchanged so a later
-// save cannot write "[managed]" back over real credentials.
-func (s *Server) customView(st config.State) (customView, []byte, error) {
-	var view customView
-	raw, e := os.ReadFile(s.paths.ConfigJSON)
-	if e != nil {
-		return view, nil, config.ErrCustom
+// A fragment is a projection of user-owned fields only. Never put the core
+// file, even a masked copy, in an editor response.
+func fragmentView(st config.State) customView {
+	live := st.Settings.LiveFragment
+	draft := live
+	if st.CustomDraft != nil {
+		draft = *st.CustomDraft
 	}
-	view.Active = st.CustomActive()
-	view.Document = string(raw)
-	view.Revision = fmt.Sprintf("%t-%x", view.Active, sha256.Sum256(raw))
-	return view, raw, nil
-}
-
-// switchCustom opens or closes direct editing. A nil document only changes the
-// mode. A non-nil document is a save and is written only after sing-box accepts
-// it. Neither direction copies config.json or reloads the core on a mode change.
-func (s *Server) switchCustom(revision string, restore bool, document []byte) error {
-	if restore {
-		if len(document) != 0 {
-			return config.ErrCustom
-		}
-		code, err := s.setCustomMode(false)
-		if err != nil && code == CodeCertTaskRunning {
-			return config.NewValidationError(code, nil)
-		}
-		return err
+	if draft == "" {
+		draft = "{}"
 	}
-	if document == nil {
-		_, err := s.setCustomMode(true)
-		return err
+	if live == "" {
+		live = "{}"
 	}
-	return s.saveCustom(revision, document)
+	revision, _ := json.Marshal([]any{st.CustomActive(), st.ManualConfig, st.CustomDraft, live, st.Routing, st.Sources})
+	return customView{Active: st.CustomActive(), Document: draft, Revision: fmt.Sprintf("%x", sha256.Sum256(revision))}
 }
 
 // A running certificate task or a busy update lock is reported as its own
@@ -76,6 +58,9 @@ func (s *Server) setCustomMode(enabled bool) (string, error) {
 	defer s.modeMu.Unlock()
 	unlock, e := update.AcquireLock(s.paths)
 	if e != nil {
+		if errors.Is(e, update.ErrBusy) {
+			return CodeUpgradeRunning, e
+		}
 		return "", config.ErrCustom
 	}
 	defer unlock()
@@ -88,12 +73,6 @@ func (s *Server) setCustomMode(enabled bool) (string, error) {
 	if s.isCertTaskRunning() {
 		return CodeCertTaskRunning, config.ErrCustom
 	}
-	// Drafts block entry only. Leaving must stay available: apply and discard
-	// are already refused while editing is open, so a pending check here would
-	// trap the file in custom mode.
-	if enabled && len(config.ComputePending(st)) != 0 {
-		return CodeCustomInvalid, config.ErrCustom
-	}
 	st.Settings.CustomServerEnabled = enabled
 	st.DefaultConfig = nil
 	if e = config.SaveState(s.paths, st); e != nil {
@@ -102,15 +81,13 @@ func (s *Server) setCustomMode(enabled bool) (string, error) {
 	return "", nil
 }
 
-// saveCustom writes the editor bytes after the existing sing-box check. A failed
-// check leaves config.json untouched. Success reloads the core so the file that
-// was just validated is the one the core runs.
+// Saving a fragment never writes config.json or starts the core.
 func (s *Server) saveCustom(revision string, document []byte) error {
 	if len(document) == 0 || len(document) > config.MaxCustom {
 		return config.ErrCustom
 	}
-	s.modeMu.Lock()
-	defer s.modeMu.Unlock()
+	s.modeMu.RLock()
+	defer s.modeMu.RUnlock()
 	unlock, e := update.AcquireLock(s.paths)
 	if e != nil {
 		return s.customBusyError(e)
@@ -125,135 +102,31 @@ func (s *Server) saveCustom(revision string, document []byte) error {
 	if s.isCertTaskRunning() {
 		return config.NewValidationError(CodeCertTaskRunning, nil)
 	}
-	view, old, e := s.customView(st)
-	if e != nil || revision != view.Revision {
-		return config.ErrCustom
+	if revision != fragmentView(st).Revision {
+		return config.NewValidationError(CodeCustomStale, nil)
 	}
-	tmp := s.paths.ConfigJSON + ".custom-new"
-	if e = config.AtomicWrite(tmp, document, 0600); e != nil {
-		return config.ErrCustom
-	}
-	defer os.Remove(tmp)
-	if _, e = s.ops.ValidateConfig(s.paths, tmp); e != nil {
-		return config.ErrCustom
-	}
-	if e = config.AtomicWrite(s.paths.ConfigJSON, document, 0640); e != nil {
-		return config.ErrCustom
-	}
-	clusterPort := 0
-	if cc := s.clusterCompileOptions(); cc.Inbound != nil && cc.Inbound.Port > 0 {
-		clusterPort = cc.Inbound.Port
-	}
-	ports := config.ExpectedCorePorts(st, clusterPort)
-	if _, e = s.ops.ReloadCore(s.paths, ports); e != nil {
-		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
-			return errRestore
-		}
-		if _, e = s.ops.RestartCore(); e != nil {
-			return errRestore
-		}
-		return config.ErrCustom
-	}
-	st.ManualConfig = true
-	st.DefaultConfig = nil
-	if e = config.SaveState(s.paths, st); e != nil {
-		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
-			return errRestore
-		}
-		if _, e2 := s.ops.ReloadCore(s.paths, ports); e2 != nil {
-			if _, e2 = s.ops.RestartCore(); e2 != nil {
-				return errRestore
-			}
-		}
-		return config.ErrCustom
-	}
-	return nil
-}
-
-// resetCustom replaces config.json with the config compiled from the current
-// panel state. It reloads the core and leaves custom mode open.
-func (s *Server) resetCustom(revision string) error {
-	s.modeMu.Lock()
-	defer s.modeMu.Unlock()
-	unlock, e := update.AcquireLock(s.paths)
+	next, e := config.ParseFragment(string(document), st.Sources, st.Routing)
 	if e != nil {
-		return s.customBusyError(e)
+		return e
 	}
-	defer unlock()
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	st, e := config.LoadState(s.paths)
-	if e != nil || !st.CustomActive() {
-		return config.ErrCustom
+	st.CustomDraft = &next
+	if next == st.Settings.LiveFragment && !st.ManualConfig {
+		st.CustomDraft = nil
 	}
-	if s.isCertTaskRunning() {
-		return config.NewValidationError(CodeCertTaskRunning, nil)
-	}
-	view, old, e := s.customView(st)
-	if e != nil || revision != view.Revision {
-		return config.ErrCustom
-	}
-	cc := s.clusterCompileOptions()
-	compiled, e := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cc)
-	if e != nil || len(compiled) == 0 {
-		return config.ErrCustom
-	}
-	tmp := s.paths.ConfigJSON + ".custom-new"
-	if e = config.AtomicWrite(tmp, compiled, 0600); e != nil {
-		return config.ErrCustom
-	}
-	defer os.Remove(tmp)
-	if _, e = s.ops.ValidateConfig(s.paths, tmp); e != nil {
-		return config.ErrCustom
-	}
-	if e = config.AtomicWrite(s.paths.ConfigJSON, compiled, 0640); e != nil {
-		return config.ErrCustom
-	}
-	clusterPort := 0
-	if cc.Inbound != nil && cc.Inbound.Port > 0 {
-		clusterPort = cc.Inbound.Port
-	}
-	ports := config.ExpectedCorePorts(st, clusterPort)
-	if _, e = s.ops.ReloadCore(s.paths, ports); e != nil {
-		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
-			return errRestore
-		}
-		if _, e = s.ops.RestartCore(); e != nil {
-			return errRestore
-		}
-		return config.ErrCustom
-	}
-	st.Live = config.CloneInbounds(st.Inbounds)
-	st.LiveSources = cloneSources(st.Sources)
-	st.LiveRouting = st.Routing.Clone()
-	st.ManualConfig = false
-	st.DefaultConfig = nil
-	if e = config.SaveState(s.paths, st); e != nil {
-		if config.AtomicWrite(s.paths.ConfigJSON, old, 0640) != nil {
-			return errRestore
-		}
-		if _, e2 := s.ops.ReloadCore(s.paths, ports); e2 != nil {
-			if _, e2 = s.ops.RestartCore(); e2 != nil {
-				return errRestore
-			}
-		}
-		return config.ErrCustom
-	}
-	return nil
+	return config.SaveState(s.paths, st)
 }
 
 var errRestore = fmt.Errorf("restore failed")
 
 // Hold the read lock through the entire mutation, including a slow source
-// refresh. refuseCustom keeps routes such as panel apply closed while custom
-// editing is open. Certificate, routing, node, and outbound calls pass false.
-func (s *Server) withModeLock(refuseCustom bool, next authedHandler) http.HandlerFunc {
+// refresh. Only legacy manual files still require a managed-mode guard.
+func (s *Server) withModeLock(rejectLegacy bool, next authedHandler) http.HandlerFunc {
 	return s.requireAuth(true, func(w http.ResponseWriter, r *http.Request, tok string, sess config.Session) {
 		s.modeMu.RLock()
 		defer s.modeMu.RUnlock()
-		if refuseCustom {
+		if rejectLegacy {
 			st, e := config.LoadState(s.paths)
-			if e != nil || st.CustomActive() {
+			if e != nil || st.ManualConfig {
 				s.writeJSON(w, r, http.StatusConflict, map[string]any{"ok": false, "code": CodeCustomLocked})
 				return
 			}
@@ -277,8 +150,7 @@ func (s *Server) readCustom() (customView, error) {
 	if e != nil {
 		return customView{}, e
 	}
-	v, _, e := s.customView(st)
-	return v, e
+	return fragmentView(st), nil
 }
 
 func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, sess config.Session) {
@@ -306,40 +178,12 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, _ string, 
 			return
 		}
 		s.writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "custom": view})
-	case "apply":
-		e := s.switchCustom(req.Revision, false, []byte(req.Document))
-		if e == errRestore {
-			reject(CodeCustomRestore)
-			return
-		}
-		if e != nil {
+	case "save":
+		if e := s.saveCustom(req.Revision, []byte(req.Document)); e != nil {
 			rejectError(e)
 			return
 		}
-		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
-	case "reset":
-		e := s.resetCustom(req.Revision)
-		if e == errRestore {
-			reject(CodeCustomRestore)
-			return
-		}
-		if e != nil {
-			rejectError(e)
-			return
-		}
-		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
-	case "restore":
-		// Leaving direct editing does not restore a template or rewrite the file.
-		e := s.switchCustom(req.Revision, true, nil)
-		if e == errRestore {
-			reject(CodeCustomRestore)
-			return
-		}
-		if e != nil {
-			rejectError(e)
-			return
-		}
-		s.respondMutation(w, r, true, CodeConfigApplied, nil, "", sess.CSRF)
+		s.respondMutation(w, r, true, CodeSettingsSaved, nil, "", sess.CSRF)
 	default:
 		reject(CodeCustomInvalid)
 	}

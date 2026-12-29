@@ -224,13 +224,17 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 	if _, err := a.meshPair(ctx, origin, pw, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := config.LoadState(pa)
-	view, _, err := a.customView(st)
-	if err != nil {
+	if _, err := a.setCustomMode(true); err != nil {
 		t.Fatal(err)
 	}
-	edit := strings.Replace(view.Document, `"level": "warn"`, `"level": "error"`, 1)
-	if err = a.switchCustom(view.Revision, false, []byte(edit)); err != nil {
+	view, err := a.readCustom()
+	if err != nil || view.Document != "{}" {
+		t.Fatal("cluster leaked", err)
+	}
+	if err = a.saveCustom(view.Revision, []byte(`{"log":{"level":"error"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err = a.applyManagedDraft(applyPanel); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.syncConfigToPeer(ctx, origin, "wrong"); !errors.Is(err, errMeshPassword) {
@@ -251,25 +255,22 @@ func TestSyncPasswordPortsAndCustomMesh(t *testing.T) {
 	if err != nil || len(changes) != 1 {
 		t.Fatal("missing port adjustment", changes, err)
 	}
-	st, _ = config.LoadState(pb)
+	st, _ := config.LoadState(pb)
 	updated, _ := config.LoadPanelAuth(pb)
 	if !config.VerifyPassword("new-sync-password", updated.PasswordHash) || updated.SubToken != sub || st.Live[0].Name != "New" || st.Live[0].Port == 28443 || !st.Settings.AutoUpdate || st.Settings.Domain != "two.example.net" {
 		t.Fatal("sync scope")
 	}
-	v, _, err := b.customView(st)
-	if err != nil || !v.Active || !strings.Contains(v.Document, `"level": "error"`) || !strings.Contains(v.Document, "one.example.net|Cluster") || strings.Contains(v.Document, "two.example.net|Cluster") {
-		t.Fatal("custom baseline did not preserve local exits", err)
+	v := fragmentView(st)
+	raw, err := os.ReadFile(pb.ConfigJSON)
+	if err != nil || !strings.Contains(v.Document, `"level": "error"`) || strings.Contains(v.Document, "Cluster") || !bytes.Contains(raw, []byte("one.example.net|Cluster")) || !bytes.Contains(raw, []byte(`"level": "error"`)) {
+		t.Fatal("missing local relay or exposed peer", err)
 	}
 	if _, err = b.leaveMesh(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	st, _ = config.LoadState(pb)
-	v, _, err = b.customView(st)
-	if err != nil || !v.Active || !strings.Contains(v.Document, `"level": "error"`) || strings.Contains(v.Document, "cluster-in") {
-		t.Fatal("custom mode lost after leave", err)
-	}
-	if err = b.switchCustom(v.Revision, true, nil); err != nil {
-		t.Fatal(err)
+	afterLeave, err := b.readCustom()
+	if err != nil || v.Document != afterLeave.Document {
+		t.Fatal("fragment changed on leave", err)
 	}
 }
 

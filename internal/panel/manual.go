@@ -119,7 +119,7 @@ func (s *Server) syncExternal(expected config.Settings) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	st, e := config.LoadState(p)
-	if e != nil || st.CustomActive() || s.isCertTaskRunning() || st.Settings.CertMode != config.CertModeManual || st.Settings.ManualSource != expected.ManualSource || st.Settings.Domain != expected.Domain {
+	if e != nil || st.ManualConfig || s.isCertTaskRunning() || st.Settings.CertMode != config.CertModeManual || st.Settings.ManualSource != expected.ManualSource || st.Settings.Domain != expected.Domain {
 		return
 	}
 	fail := func(code string) { config.SaveCertFailure(p, config.CertModeManual, code, "") }

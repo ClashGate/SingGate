@@ -11,8 +11,7 @@ import (
 	"strings"
 )
 
-// Custom mode edits a redacted native document. Only explicitly reconstructed
-// fields reach the core. All other fields come from the trusted live compiler.
+// The fragment editor and legacy document readers share strict JSON decoding.
 const MaxCustom = 4 << 20
 
 var ErrCustom = errors.New("invalid or unsupported custom configuration")

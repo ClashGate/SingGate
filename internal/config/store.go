@@ -109,7 +109,7 @@ func LoadState(p Paths) (State, error) {
 	// Older builds kept a second template in default_config and could write it
 	// back over config.json. Keep the file that is already on disk, drop the
 	// snapshot, and leave editing open so the panel does not treat the file as
-	// its own again until the user leaves and applies.
+	// its own again until the user explicitly replaces it.
 	if len(st.DefaultConfig) > 0 {
 		st.DefaultConfig = nil
 		st.Settings.CustomServerEnabled = true
@@ -236,6 +236,9 @@ func ComputePending(st State) []PendingItem {
 	}
 	draftByID := make(map[string]Inbound, len(st.Inbounds))
 	items := make([]PendingItem, 0)
+	if st.CustomDraft != nil {
+		items = append(items, PendingItem{Op: "custom", Kind: "custom", Name: "server"})
+	}
 
 	for _, n := range st.Inbounds {
 		draftByID[n.ID] = n

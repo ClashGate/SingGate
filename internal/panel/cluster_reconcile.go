@@ -65,7 +65,7 @@ func (s *Server) reconcileMeshLocked(st config.State, store peerStore) error {
 	if before == len(st.ImportedNodes) && reflect.DeepEqual(got, want) {
 		return nil
 	}
-	if st.CustomActive() {
+	if st.ManualConfig {
 		return nil
 	}
 	st.Routing = config.SanitizeRouting(st.Routing, config.ServerTargetsForCluster(st.Sources, cc))

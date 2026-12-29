@@ -39,87 +39,93 @@ func customFixture(t *testing.T) (*Server, config.Paths, customView, []byte) {
 	if e = config.AtomicWrite(p.ConfigJSON, raw, 0640); e != nil {
 		t.Fatal(e)
 	}
-	v, _, e := s.customView(st)
-	if e != nil || !strings.Contains(v.Document, st.Sources[0].Nodes[0].Password) || strings.Contains(v.Document, "[managed]") {
-		t.Fatal("editor did not show the real configuration")
-	}
-	return s, p, v, raw
+	return s, p, fragmentView(st), raw
 }
 
 func TestCustomTransaction(t *testing.T) {
 	s, p, v, original := customFixture(t)
-	edit := []byte(strings.Replace(v.Document, `"level": "warn"`, `"level": "debug"`, 1))
-	if string(edit) == v.Document {
-		t.Fatal("fixture missing log level")
+	edit := []byte(`{"log":{"level":"debug"}}`)
+	if s.saveCustom(v.Revision, edit) == nil {
+		t.Fatal("accepted while disabled")
 	}
-	verify := func(want []byte, active bool) customView {
+	if _, err := s.setCustomMode(true); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = s.readCustom()
+	if v.Document != "{}" || s.saveCustom(v.Revision, edit) != nil {
+		t.Fatal("initial save")
+	}
+	if s.saveCustom(v.Revision, []byte("{}")) == nil {
+		t.Fatal("stale save")
+	}
+	check := func() {
 		t.Helper()
-		st, e := config.LoadState(p)
-		if e != nil || st.CustomActive() != active || len(config.ComputePending(st)) > 0 || st.Routing.Final != "" {
-			t.Fatal("mode isolation")
+		raw, _ := os.ReadFile(p.ConfigJSON)
+		st, _ := config.LoadState(p)
+		if !bytes.Equal(raw, original) || st.CustomDraft == nil || st.Settings.LiveFragment != "" {
+			t.Fatal("live changed or draft lost")
 		}
-		view, actual, e := s.customView(st)
-		if e != nil || !bytes.Equal(actual, want) {
-			t.Fatal("file not preserved")
-		}
-		return view
 	}
-	if s.switchCustom(v.Revision, false, edit) == nil {
-		t.Fatal("save accepted before custom mode")
+	check()
+	validate, reload := s.ops.ValidateConfig, s.ops.ReloadCore
+	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("invalid") }
+	if s.applyManagedDraft(applyPanel) == nil {
+		t.Fatal("validation failure ignored")
 	}
-	verify(original, false)
-	if e := s.switchCustom(v.Revision, false, nil); e != nil {
-		t.Fatal(e)
-	}
-	opened := verify(original, true)
-	validate := s.ops.ValidateConfig
-	s.ops.ValidateConfig = func(config.Paths, string) (string, error) { return "", errors.New("failed") }
-	if s.switchCustom(opened.Revision, false, edit) == nil {
-		t.Fatal("failed validation accepted")
-	}
-	verify(original, true)
+	check()
 	s.ops.ValidateConfig = validate
-	if core := os.Getenv("SINGGATE_TEST_CORE"); core != "" {
-		s.ops.ValidateConfig = func(paths config.Paths, file string) (string, error) {
-			paths.CoreBin = core
-			return config.ValidateConfigFile(paths, file)
-		}
-	}
-	if e := s.switchCustom(opened.Revision, false, edit); e != nil {
-		t.Fatal(e)
-	}
-	live, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Contains(live, []byte(`"level": "debug"`)) || bytes.Contains(live, []byte("[managed]")) {
-		t.Fatal("custom not applied")
-	}
-	active := verify(live, true)
-	if s.switchCustom(opened.Revision, false, edit) == nil {
-		t.Fatal("stale edit accepted")
-	}
-	verify(live, true)
-	next := bytes.Replace(live, []byte(`"level": "debug"`), []byte(`"level": "info"`), 1)
 	s.ops.ReloadCore = func(config.Paths, []int) (string, error) { return "", errors.New("failed") }
 	s.ops.RestartCore = func() (string, error) { return "", nil }
-	if s.switchCustom(active.Revision, false, next) == nil {
-		t.Fatal("reload failure accepted")
+	if s.applyManagedDraft(applyPanel) == nil {
+		t.Fatal("reload failure ignored")
 	}
-	verify(live, true)
-	var reloads int
-	s.ops.ReloadCore = func(config.Paths, []int) (string, error) {
-		reloads++
-		return "", nil
+	check()
+	s.ops.ReloadCore = reload
+	if err := s.applyManagedDraft(applyPanel); err != nil {
+		t.Fatal(err)
 	}
-	if e := s.switchCustom(active.Revision, true, nil); e != nil {
-		t.Fatal(e)
+	raw, _ := os.ReadFile(p.ConfigJSON)
+	st, _ := config.LoadState(p)
+	if st.ManualConfig || st.CustomDraft != nil || !bytes.Contains(raw, []byte(`"level": "debug"`)) || !bytes.Contains(raw, []byte(st.Sources[0].Nodes[0].Password)) {
+		t.Fatal("apply failed")
 	}
-	if reloads != 0 {
-		t.Fatal("leaving custom reloaded the core")
+	v, _ = s.readCustom()
+	if s.saveCustom(v.Revision, []byte("{}")) != nil || s.applyManagedDraft(applyPanel) != nil {
+		t.Fatal("reset")
 	}
-	verify(live, false)
+	raw, _ = os.ReadFile(p.ConfigJSON)
+	if !bytes.Contains(raw, []byte(`"level": "warn"`)) {
+		t.Fatal("reset didn't restore managed default")
+	}
+}
+
+func TestLegacyRequiresExplicitReplacement(t *testing.T) {
+	s, p, _, old := customFixture(t)
+	st, _ := config.LoadState(p)
+	st.ManualConfig = true
+	st.Settings.CustomServerEnabled = true
+	if err := config.SaveState(p, st); err != nil {
+		t.Fatal(err)
+	}
+	if s.applyManagedDraft(applyLegacy) == nil {
+		t.Fatal("missing replacement draft")
+	}
+	v, _ := s.readCustom()
+	if s.saveCustom(v.Revision, []byte("{}")) != nil || s.applyManagedDraft(applyPanel) == nil {
+		t.Fatal("missing confirmation")
+	}
+	if err := s.applyManagedDraft(applyLegacy); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(p.ConfigJSON + ".before-fragments")
+	if err != nil || !bytes.Equal(backup, old) {
+		t.Fatal("missing backup")
+	}
 }
 
 func TestCustomRestrictions(t *testing.T) {
-	_, _, v, base := customFixture(t)
+	_, _, _, base := customFixture(t)
+	v := customView{Document: string(base)}
 	for _, test := range [][2]string{
 		{`"level": "warn"`, `"level":"debug"`}, {`"level": "warn"`, `"output":"file"`}, {`"level": "warn"`, `"level":"warn","level":"warn"`},
 		{`"type": "local"`, `"type":"https"`}, {`"server_port": 1080`, `"server_port":1081`},
@@ -170,44 +176,28 @@ func TestCustomHTTP(t *testing.T) {
 	post("/api/settings", map[string]bool{"custom_server_enabled": true}, 200)
 	post(endpoint, read, 401)
 	post(endpoint, read, 403)
-	view := func() customView {
-		b := post(endpoint, read, 200)
-		var result struct{ Custom customView }
-		if json.Unmarshal(b, &result) != nil || !bytes.Contains(b, []byte(st.Live[0].Password)) || bytes.Contains(b, []byte("[managed]")) {
-			t.Fatal("editor did not show the real configuration")
-		}
-		return result.Custom
+	b := post(endpoint, read, 200)
+	var result struct{ Custom customView }
+	if json.Unmarshal(b, &result) != nil || result.Custom.Document != "{}" || bytes.Contains(b, []byte(st.Live[0].Password)) {
+		t.Fatal("editor exposed config")
 	}
-	v := view()
-	if !v.Active {
-		t.Fatal("mode not active")
+	save := map[string]string{"action": "save", "revision": result.Custom.Revision, "document": string(raw)}
+	post(endpoint, save, 400)
+	save["document"] = `{"log":{"level":"info"}}`
+	post(endpoint, save, 200)
+	post(endpoint, save, 400)
+	r := httptest.NewRequest("GET", "/config/server.json", nil)
+	r.AddCookie(c)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != 200 || !bytes.Equal(raw, w.Body.Bytes()) {
+		t.Fatal("read-only live view changed")
 	}
-	edited := strings.Replace(v.Document, `"level": "warn"`, `"level": "error"`, 1)
-	if edited == v.Document {
-		t.Fatal("fixture missing log level")
+	post("/api/discard", map[string]any{}, 200)
+	st, _ = config.LoadState(p)
+	if st.CustomDraft != nil {
+		t.Fatal("draft remained after discard")
 	}
-	edit := map[string]string{"action": "apply", "revision": v.Revision, "document": edited}
-	for _, path := range []string{"/api/client-routing", "/api/apply", "/api/discard", "/api/reset-sub"} {
-		post(path, nil, 409)
-	}
-	if got, err := os.ReadFile(p.ConfigJSON); err != nil || !bytes.Equal(got, raw) {
-		t.Fatal("locked panel routes wrote config.json")
-	}
-	post(endpoint, edit, 200)
-	live, err := os.ReadFile(p.ConfigJSON)
-	if err != nil || !bytes.Contains(live, []byte(`"level": "error"`)) || bytes.Contains(live, []byte("[managed]")) {
-		t.Fatal("validated edit was not saved")
-	}
-	active := view()
-	if !active.Active {
-		t.Fatal("mode not active")
-	}
-	post(endpoint, map[string]string{"action": "restore", "revision": active.Revision}, 200)
-	after, err := os.ReadFile(p.ConfigJSON)
-	if err != nil || !bytes.Equal(after, live) {
-		t.Fatal("leaving custom mode changed config.json")
-	}
-	post("/api/routing", map[string]string{"final": "direct"}, 200)
 }
 
 func TestCustomLockDirection(t *testing.T) {
@@ -251,179 +241,17 @@ func TestCustomLockDirection(t *testing.T) {
 }
 
 func TestCustomBusyReportsCertTask(t *testing.T) {
-	s, p, v, original := customFixture(t)
-	if e := s.switchCustom(v.Revision, false, nil); e != nil {
+	s, _, _, _ := customFixture(t)
+	if _, e := s.setCustomMode(true); e != nil {
 		t.Fatal(e)
 	}
-	st, e := config.LoadState(p)
-	if e != nil {
-		t.Fatal(e)
-	}
-	view, _, e := s.customView(st)
-	if e != nil {
-		t.Fatal(e)
-	}
-	edit := []byte(strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1))
-	if string(edit) == view.Document {
-		t.Fatal("fixture missing log level")
-	}
+	view, _ := s.readCustom()
 	s.certTaskMu.Lock()
 	s.certTask = certTaskState{running: true, action: "mode"}
 	s.certTaskMu.Unlock()
-	for name, run := range map[string]func() error{
-		"save":    func() error { return s.saveCustom(view.Revision, edit) },
-		"reset":   func() error { return s.resetCustom(view.Revision) },
-		"restore": func() error { return s.switchCustom(view.Revision, true, nil) },
-	} {
-		var ve *config.ValidationError
-		if err := run(); !errors.As(err, &ve) || ve.Code != CodeCertTaskRunning {
-			t.Errorf("%s during cert task = %v; want %s", name, err, CodeCertTaskRunning)
-		}
-	}
-	if got, e := os.ReadFile(p.ConfigJSON); e != nil || !bytes.Equal(got, original) {
-		t.Fatal("busy custom mutation changed config.json")
-	}
-}
-
-func TestCustomResetKeepsMode(t *testing.T) {
-	s, p, v, original := customFixture(t)
-	var reloads int
-	reload := s.ops.ReloadCore
-	s.ops.ReloadCore = func(paths config.Paths, ports []int) (string, error) {
-		reloads++
-		return reload(paths, ports)
-	}
-	if s.resetCustom(v.Revision) == nil {
-		t.Fatal("reset accepted while custom mode is off")
-	}
-	if reloads != 0 {
-		t.Fatal("rejected reset reloaded the core")
-	}
-	got, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Equal(got, original) {
-		t.Fatal("rejected reset changed config.json")
-	}
-	if e = s.switchCustom(v.Revision, false, nil); e != nil {
-		t.Fatal(e)
-	}
-	if reloads != 0 {
-		t.Fatal("opening custom mode reloaded the core")
-	}
-	st, e := config.LoadState(p)
-	if e != nil || !st.CustomActive() {
-		t.Fatal("custom mode did not open")
-	}
-	view, _, e := s.customView(st)
-	if e != nil {
-		t.Fatal(e)
-	}
-	edited := strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1)
-	if edited == view.Document {
-		t.Fatal("fixture missing log level")
-	}
-	if e = s.switchCustom(view.Revision, false, []byte(edited)); e != nil {
-		t.Fatal(e)
-	}
-	if reloads != 1 {
-		t.Fatal("save did not reload the core")
-	}
-	st, e = config.LoadState(p)
-	if e != nil || !st.CustomActive() || !st.ManualConfig {
-		t.Fatal("save did not keep the hand edit in custom mode")
-	}
-	view, _, e = s.customView(st)
-	if e != nil {
-		t.Fatal(e)
-	}
-	reloads = 0
-	if e = s.resetCustom(view.Revision); e != nil {
-		t.Fatal(e)
-	}
-	if reloads != 1 {
-		t.Fatalf("reset reloaded the core %d times", reloads)
-	}
-	st, e = config.LoadState(p)
-	if e != nil || !st.CustomActive() || st.ManualConfig {
-		t.Fatal("reset closed custom mode")
-	}
-	compiled, e := config.CompileRoutedServer(p, st.Settings, st.Inbounds, st.Sources, st.Routing, s.clusterCompileOptions())
-	if e != nil {
-		t.Fatal(e)
-	}
-	got, e = os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Equal(got, compiled) || bytes.Contains(got, []byte(`"level": "debug"`)) {
-		t.Fatalf("reset did not write the panel config: %s", got)
-	}
-}
-
-func TestCustomModeKeepsOneConfig(t *testing.T) {
-	s, p, v, original := customFixture(t)
-	var reloads int
-	reload := s.ops.ReloadCore
-	s.ops.ReloadCore = func(paths config.Paths, ports []int) (string, error) {
-		reloads++
-		return reload(paths, ports)
-	}
-	if e := s.switchCustom(v.Revision, false, nil); e != nil {
-		t.Fatal(e)
-	}
-	if reloads != 0 {
-		t.Fatal("entering custom reloaded the core")
-	}
-	got, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Equal(got, original) {
-		t.Fatal("entering custom changed config.json")
-	}
-	st, e := config.LoadState(p)
-	if e != nil || !st.CustomActive() || len(st.DefaultConfig) != 0 {
-		t.Fatal("custom mode did not open on the same file")
-	}
-	view, _, e := s.customView(st)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if !strings.Contains(view.Document, st.Sources[0].Nodes[0].Password) || strings.Contains(view.Document, "[managed]") {
-		t.Fatal("editor did not show the real configuration")
-	}
-	edit := strings.Replace(view.Document, `"level": "warn"`, `"level": "debug"`, 1)
-	if edit == view.Document {
-		t.Fatal("fixture missing log level")
-	}
-	if _, err := config.CustomCandidate(original, []byte(edit)); err == nil {
-		t.Fatal("old whitelist accepted the edit")
-	}
-	if e = s.switchCustom(view.Revision, false, []byte(edit)); e != nil {
-		t.Fatal(e)
-	}
-	live, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Contains(live, []byte(`"level": "debug"`)) || bytes.Contains(live, []byte("[managed]")) {
-		t.Fatal("validated edit was not saved")
-	}
-	if !bytes.Contains(live, []byte(st.Sources[0].Nodes[0].Password)) {
-		t.Fatal("save dropped a real credential")
-	}
-	st, e = config.LoadState(p)
-	if e != nil {
-		t.Fatal(e)
-	}
-	view, _, e = s.customView(st)
-	if e != nil {
-		t.Fatal(e)
-	}
-	reloadsBeforeExit := reloads
-	if e = s.switchCustom(view.Revision, true, nil); e != nil {
-		t.Fatal(e)
-	}
-	if reloads != reloadsBeforeExit {
-		t.Fatal("leaving custom reloaded the core")
-	}
-	after, e := os.ReadFile(p.ConfigJSON)
-	if e != nil || !bytes.Equal(after, live) {
-		t.Fatal("leaving custom changed config.json")
-	}
-	st, e = config.LoadState(p)
-	if e != nil || st.CustomActive() || len(st.DefaultConfig) != 0 {
-		t.Fatal("custom mode stayed open")
+	var ve *config.ValidationError
+	if err := s.saveCustom(view.Revision, []byte("{}")); !errors.As(err, &ve) || ve.Code != CodeCertTaskRunning {
+		t.Fatalf("cert busy: %v", err)
 	}
 }
 
@@ -444,22 +272,8 @@ func TestLeaveCustomModeWithPendingDraft(t *testing.T) {
 	if len(config.ComputePending(st)) == 0 {
 		t.Fatal("fixture has no draft")
 	}
-	if _, e = s.setCustomMode(true); e == nil {
-		t.Fatal("entered custom mode with a pending draft")
-	}
-	st, e = config.LoadState(p)
-	if e != nil || st.CustomActive() || st.Inbounds[0].Name != "Hysteria2-draft" {
-		t.Fatal("rejected enter changed custom mode or the draft")
-	}
-	st.Settings.CustomServerEnabled = true
-	if e = config.SaveState(p, st); e != nil {
+	if _, e = s.setCustomMode(true); e != nil {
 		t.Fatal(e)
-	}
-	s.stateMu.Lock()
-	applyErr := s.applyDraft()
-	s.stateMu.Unlock()
-	if code, _, ok := applyErrorInfo(applyErr); !ok || code != CodeCustomLocked {
-		t.Fatalf("panel apply while custom = %v", applyErr)
 	}
 	if _, e = s.callMCPTool("apply_config", nil); e == nil {
 		t.Fatal("MCP apply while custom")

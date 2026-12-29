@@ -25,7 +25,15 @@ func (s *Server) lockConfigUpdate() (func(), string) {
 	return nil, CodeInternalError
 }
 
-func (s *Server) applyManagedDraft() error {
+type applyMode uint8
+
+const (
+	applyPanel applyMode = iota
+	applyLegacy
+	applyMCP
+)
+
+func (s *Server) applyManagedDraft(mode applyMode) error {
 	unlock, code := s.lockConfigUpdate()
 	if code != "" {
 		return &applyError{code: code}
@@ -33,22 +41,26 @@ func (s *Server) applyManagedDraft() error {
 	defer unlock()
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	return s.applyDraft()
+	return s.applyDraft(mode)
 }
 
 // Caller holds stateMu. The caller still owns the managed-mode read lock.
-func (s *Server) applyDraft() error {
+func (s *Server) applyDraft(mode applyMode) error {
 	st, err := config.LoadState(s.paths)
 	if err != nil {
 		return err
 	}
-	if st.CustomActive() {
+	if mode == applyMCP && (st.CustomActive() || st.CustomDraft != nil) || st.ManualConfig && (mode != applyLegacy || st.CustomDraft == nil) {
 		return &applyError{code: CodeCustomLocked}
 	}
 	if s.isCertTaskRunning() {
 		return &applyError{code: CodeCertTaskRunning}
 	}
 	oldState := config.CloneState(st)
+	if st.CustomDraft != nil {
+		st.Settings.LiveFragment = *st.CustomDraft
+		st.CustomDraft = nil
+	}
 	oldStateRaw, err := os.ReadFile(s.paths.StateJSON)
 	if err != nil {
 		return err
@@ -68,6 +80,9 @@ func (s *Server) applyDraft() error {
 	cluster := s.clusterCompileOptions()
 	newCfg, err := config.CompileRoutedServer(s.paths, st.Settings, st.Inbounds, st.Sources, st.Routing, cluster)
 	if err != nil {
+		if errors.Is(err, config.ErrCustom) {
+			return &applyError{code: CodeCustomInvalid}
+		}
 		return &applyError{code: CodeInvalidRouting, detail: err.Error()}
 	}
 
@@ -93,6 +108,14 @@ func (s *Server) applyDraft() error {
 	oldAuthRaw, err := os.ReadFile(s.paths.PanelJSON)
 	if err != nil {
 		return err
+	}
+	if st.ManualConfig {
+		if oldCfgErr != nil {
+			return oldCfgErr
+		}
+		if err := config.AtomicWrite(s.paths.ConfigJSON+".before-fragments", oldCfg, 0600); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(tmpCfgPath, s.paths.ConfigJSON); err != nil {
 		return err

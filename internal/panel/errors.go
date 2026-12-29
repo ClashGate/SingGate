@@ -48,6 +48,7 @@ const (
 	CodePasswordMismatch   = "password_mismatch"
 	CodePasswordChanged    = "password_changed"
 	CodePeerFailed         = "peer_failed"
+	CodeCustomStale        = "custom_stale"
 	CodeCustomInvalid      = "custom_invalid"
 	CodeCustomRestore      = "custom_restore_failed"
 	CodeCustomLocked       = "custom_locked"
@@ -190,7 +191,7 @@ var AllMessageCodes = []string{
 	CodePeerFailed,
 	CodeMeshAlready,
 	CodeMeshVersion,
-	CodeCustomInvalid, CodeCustomRestore, CodeCustomLocked,
+	CodeCustomInvalid, CodeCustomStale, CodeCustomRestore, CodeCustomLocked,
 	CodeRoutingChanged,
 	CodeRuleFetchFailed,
 	CodeInvalidRouting,

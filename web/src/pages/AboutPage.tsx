@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.67',
+    zh: '自定义服务端仅编辑日志、DNS 和分流片段，保存草稿后统一应用。集群互联由系统管理。修复下拉框选中文字偏上的问题。',
+    en: 'Edit logging, DNS and routing as a draft and apply it with other changes. Cluster links stay managed. Selected text is centered in dropdowns.',
+  },
+  {
     v: '0.66',
     zh: '自訂服務端打開時，證書、分流、節點和出站仍可使用。關掉時不能進入自訂頁。自訂頁只保留校驗並保存，以及重置為默認配置。',
     en: 'With custom server on, certificates, routing, nodes, and outbounds stay usable. With it off, the custom page cannot be opened. That page now only validates and saves, or resets to the default config.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.60',
     zh: '手动证书重构为弹窗流程：移除卡片内联预览与按钮，点击「识别证书」直接弹窗展示并选择证书域名；拦截相同证书与目录的重复切换；更换域名时二次弹窗并以独立行展示面板新地址，避免换行。',
     en: 'Streamlined manual certificate switching into modals: removed inline preview UI from the card, clicking Read Certificate now opens the domain modal directly, blocks switching to the exact same active certificate source, and shows a dedicated non-wrapping domain-change confirmation modal when the domain changes.',
-  },
-  {
-    v: '0.59',
-    zh: 'sing-box 内核增加 CAP_DAC_READ_SEARCH 只读权限，手动证书直接读取源路径不再拷贝或后台同步；放宽目录限制（允许 /etc/singgate/certs/ 等）；多证书目录新增仅展示域名/IP 的选择弹窗，并修正提示文案。',
-    en: 'Granted sing-box CAP_DAC_READ_SEARCH so manual certificates are read directly from their source paths without copying or background sync; relaxed directory checks; added a domain/IP-only picker modal for multi-certificate directories and clarified manual cert error messages.',
   },
 ]
 

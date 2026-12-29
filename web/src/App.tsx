@@ -1,5 +1,5 @@
 import { copyText } from './lib/clipboard'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
@@ -61,11 +61,12 @@ import { AboutPage } from './pages/AboutPage'
 import { CertsPage } from './pages/CertsPage'
 import { HomePage, type SubscriptionFormat } from './pages/HomePage'
 import { ClusterPage } from './pages/ClusterPage'
-import { CustomPage } from './pages/CustomPage'
 import { RoutingPage } from './pages/RoutingPage'
 import { ExitsPage } from './pages/ExitsPage'
 import { NodesPage } from './pages/NodesPage'
 import { SettingsPage } from './pages/SettingsPage'
+
+const CustomPage = lazy(() => import('./pages/CustomPage'))
 
 const TAB_PATHS: Record<TabKey, string> = {
   home: '/',
@@ -753,7 +754,7 @@ export function App() {
         message: t('应用会用面板状态重新生成配置，并取代你直接编辑过的内容。singbox 重载会短暂中断现有连接。'),
         confirmText: t('仍然应用'),
         tone: 'warn',
-        onConfirm: () => void runMutation('/api/apply', {}, '/api/apply'),
+        onConfirm: () => void runMutation('/api/apply', { replace_legacy: true }, '/api/apply'),
       })
       return
     }
@@ -810,6 +811,7 @@ export function App() {
   }
 
   const formatPendingItem = (item: PendingItem): string => {
+    if (item.op === 'custom') return t('自定义服务端')
     if (item.op === 'routing') return t('服务端分流')
     if (item.op === 'client-routing') return t('客户端分流')
     if (item.kind === 'outbound') {
@@ -1126,7 +1128,7 @@ export function App() {
                 tone={state.pending_count > 0 ? 'primary' : 'secondary'}
                 size="md"
                 icon={busyKey === '/api/apply' ? <Spinner size={13} /> : <Sparkles size={13} />}
-                disabled={state.custom_active || busyKey === '/api/apply'}
+                disabled={busyKey === '/api/apply'}
                 onClick={handleApply}
               >
                 {busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}
@@ -1212,7 +1214,7 @@ export function App() {
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
                       <span className="sg-rail-label">{t('运行状态')}</span>
                     </span>
-                    <span className="sg-rail-mode">{state.custom_active ? t('可直接编辑') : t('面板管理')}</span>
+                    <span className="sg-rail-mode">{state.custom_active ? t('自定义') : t('面板管理')}</span>
                   </div>
                   <div className="sg-rail-main">
                     <span className={`sg-live-dot is-${coreMeta.tone}`} />
@@ -1413,7 +1415,9 @@ export function App() {
 
               {activeTab === 'cluster' && <ClusterPage onNotify={showToast} onUnauthorized={() => { setAuthed(false); setState(null); showToast(tCode('session_expired'), false) }} state={state} csrf={state.csrf} t={t} tCode={tCode} ingest={ingestState} />}
               {activeTab === 'advanced' && (
-                <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
+                <Suspense fallback={<Spinner size={18} />}>
+                  <CustomPage registerUnsavedGuard={registerUnsavedGuard} state={state} ingest={ingestState} t={t} tCode={tCode} />
+                </Suspense>
               )}
               {activeTab === 'routing' && <RoutingPage state={state} ingest={ingestState} t={t} lang={lang} registerUnsavedGuard={registerUnsavedGuard} onNotify={showToast} />}
               {activeTab === 'outbounds' && (

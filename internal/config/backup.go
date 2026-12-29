@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"strconv"
 
 	"github.com/ClashGate/SingGate/internal/version"
@@ -30,9 +29,10 @@ type NodeSpec struct {
 	Port int          `json:"port"`
 }
 type defaultBackup struct {
-	Nodes  []NodeSpec    `json:"nodes"`
-	Server Routing       `json:"server"`
-	Client ClientRouting `json:"client"`
+	Fragment string        `json:"fragment,omitempty"`
+	Nodes    []NodeSpec    `json:"nodes"`
+	Server   Routing       `json:"server"`
+	Client   ClientRouting `json:"client"`
 }
 type CustomSettings struct {
 	Log       customLog         `json:"log"`
@@ -46,21 +46,16 @@ type Backup struct {
 	Custom  *CustomSettings `json:"custom,omitempty"`
 }
 
-func ExportBackup(st State, live []byte) ([]byte, error) {
+func ExportBackup(st State, _ []byte) ([]byte, error) {
 	b := Backup{Format: backupFormat, Version: version.Version}
-	if st.CustomActive() {
-		c, e := ReadCustomSettings(live, live)
-		if e != nil {
-			return nil, ErrBackup
-		}
-		b.Custom = c
-	} else {
-		d := &defaultBackup{Server: st.LiveRouting, Client: ClientRouting{}, Nodes: []NodeSpec{}}
-		for _, n := range st.Live {
-			d.Nodes = append(d.Nodes, NodeSpec{n.Name, n.Kind, n.Port})
-		}
-		b.Managed = d
+	if st.ManualConfig {
+		return nil, ErrBackup
 	}
+	d := &defaultBackup{Fragment: st.Settings.LiveFragment, Server: st.LiveRouting, Client: ClientRouting{}, Nodes: []NodeSpec{}}
+	for _, n := range st.Live {
+		d.Nodes = append(d.Nodes, NodeSpec{n.Name, n.Kind, n.Port})
+	}
+	b.Managed = d
 	raw, e := json.Marshal(b)
 	if e != nil || len(raw) > maxPayload {
 		return nil, ErrBackup
@@ -114,51 +109,8 @@ type RestorePlan struct {
 // must resolve locally. New listeners use fresh destination-generated secrets.
 func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, cluster ...ClusterCompile) (RestorePlan, error) {
 	var plan RestorePlan
-	if len(ComputePending(st)) != 0 || st.CustomActive() != (b.Custom != nil) {
+	if len(ComputePending(st)) != 0 || st.ManualConfig || b.Custom != nil {
 		return plan, ErrBackup
-	}
-	if b.Custom != nil {
-		base, e := os.ReadFile(p.ConfigJSON)
-		if e != nil {
-			return plan, ErrBackup
-		}
-		doc, e := EditorDocument(base)
-		if e != nil {
-			return plan, ErrBackup
-		}
-		m, e := customObject(doc)
-		if e != nil {
-			return plan, ErrBackup
-		}
-		m["log"] = b.Custom.Log
-		m["route"] = b.Custom.Route
-		exits, _ := m["outbounds"].([]any)
-		count := 0
-		for _, out := range exits {
-			obj, _ := out.(map[string]any)
-			if obj["type"] == "selector" {
-				tag, _ := obj["tag"].(string)
-				pref, ok := b.Custom.Preferred[tag]
-				if !ok {
-					return plan, ErrBackup
-				}
-				obj["default"] = pref
-				count++
-			}
-		}
-		if count != len(b.Custom.Preferred) {
-			return plan, ErrBackup
-		}
-		edited, _ := json.Marshal(m)
-		plan.Server, e = CustomCandidate(base, edited)
-		if e != nil {
-			return plan, ErrBackup
-		}
-		plan.State = st
-		// The restored file no longer matches panel-compiled state; keep CLI
-		// updates and runtime-API sync from treating it as panel-managed.
-		plan.State.ManualConfig = true
-		return plan, nil
 	}
 	d := b.Managed
 	var cc ClusterCompile
@@ -215,6 +167,10 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 	next.LiveRouting = d.Server.Clone()
 	NormalizeClientRouting(&next)
 	var e error
+	next.Settings.LiveFragment, e = ParseFragment(d.Fragment, next.LiveSources, next.LiveRouting)
+	if e != nil {
+		return plan, ErrBackup
+	}
 	plan.Server, e = CompileRoutedServer(p, next.Settings, next.Live, next.LiveSources, next.LiveRouting, cc)
 	if e != nil || len(plan.Server) > MaxCustom {
 		return plan, ErrBackup
