@@ -4,11 +4,11 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-29 (`v0.67-test.1`)
+## 0. Current status · 2026-12-29 (`v0.68`)
 
-- After v0.67-test.1 on `test`: routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
-- After v0.67-test.1 on `test`: the JSON editor now shares node, outbound and server routing drafts with the panel. See decision 16 and `internal/config/editor.go`. The installed v0.67-test.1 bundle predates this change.
-- Test channel only. Keep main on v0.66. Home retains its existing authenticated read-only server configuration. The shared select aligns the selected text vertically in browsers supporting base-select.
+- `v0.68` (main and test): routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
+- `v0.68`: the JSON editor shares node, outbound and server routing drafts with the panel. See decision 16 and `internal/config/editor.go`.
+- Home retains its existing authenticated read-only server configuration. The shared select aligns the selected text vertically in browsers supporting base-select.
 - The post-v0.66 portless Cloudflared/Tailscale sync fix is included. Certificate and update locks still guard custom saves. Keep legacy manual files intact until explicit replacement. See decision 16.
 
 - **Core policy:** Both `main` and `test` track the newest published `sing-box` release (including preview prereleases). Channel switching in Settings only switches the SingGate panel channel; there is no dual-kernel split or downgrade config reset.
@@ -95,7 +95,8 @@ Both `test` and `main` share the same version-bump model:
 
 | Version | Highlights |
 | --- | --- |
-| `0.67` | Test only. Isolated custom drafts, compiler-owned cluster links, guarded legacy replacement and centered select text. |
+| `0.68` | Editor shares node, outbound and routing drafts with the panel; inline busy indicators instead of progress dialogs for switches and draft actions. |
+| `0.67` | Isolated custom drafts, compiler-owned cluster links, guarded legacy replacement and centered select text. |
 | `0.66` | Custom mode no longer locks certificates, routing, nodes, or outbounds (`51fa40b`). The custom page cannot be opened while custom mode is off, and it only validates and saves or resets to the panel default (`808817a`). |
 | `0.65` | Leaving custom mode no longer requires an empty draft. It only disables editing, keeps the draft, and does not rewrite `config.json` (`3536906`). |
 | `0.64` | Default and custom mode share one `config.json`; the switch only toggles direct editing (`e18b142`). MCP apply is rejected while custom editing is on (`5a84e26`). Pushing `test` no longer starts a release build (`6c15bf1`). |

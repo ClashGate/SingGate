@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.68',
+    zh: '自定义服务端编辑器与面板共享节点、出站和分流草稿。设置开关等操作改为就地显示进度，不再弹出进度框。',
+    en: 'The custom server editor shares node, outbound and routing drafts with the panel. Switches and similar actions show progress inline instead of a dialog.',
+  },
+  {
     v: '0.67',
     zh: '自定义服务端仅编辑日志、DNS 和分流片段，保存草稿后统一应用。集群互联由系统管理。修复下拉框选中文字偏上的问题。',
     en: 'Edit logging, DNS and routing as a draft and apply it with other changes. Cluster links stay managed. Selected text is centered in dropdowns.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.61',
     zh: '添加节点时节点名称默认留空；不填写时后端自动以「协议名-端口号」命名（无端口协议仍沿用协议名并在重名时加后缀），避免默认同名冲突。',
     en: 'New node names now default to blank in AddNodeModal; when omitted, the backend auto-names port-based nodes as Protocol-Port (portless nodes keep their protocol name with suffix on collision) to avoid duplicate name conflicts.',
-  },
-  {
-    v: '0.60',
-    zh: '手动证书重构为弹窗流程：移除卡片内联预览与按钮，点击「识别证书」直接弹窗展示并选择证书域名；拦截相同证书与目录的重复切换；更换域名时二次弹窗并以独立行展示面板新地址，避免换行。',
-    en: 'Streamlined manual certificate switching into modals: removed inline preview UI from the card, clicking Read Certificate now opens the domain modal directly, blocks switching to the exact same active certificate source, and shows a dedicated non-wrapping domain-change confirmation modal when the domain changes.',
   },
 ]
 
