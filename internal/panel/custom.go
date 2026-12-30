@@ -22,9 +22,13 @@ type customView struct {
 	Document string `json:"document"`
 }
 
+func draftRevision(value any) string {
+	raw, _ := json.Marshal(value)
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
 func editorRevision(st config.State) string {
-	revision, _ := json.Marshal([]any{st.CustomActive(), st.ManualConfig, st.CustomDraft, st.Settings.LiveFragment, st.Inbounds, st.Sources, st.Routing, st.ImportedNodes})
-	return fmt.Sprintf("%x", sha256.Sum256(revision))
+	return draftRevision([]any{st.CustomActive(), st.ManualConfig, st.CustomDraft, st.Settings.LiveFragment, st.Inbounds, st.Sources, st.Routing, st.ImportedNodes})
 }
 
 func editorView(st config.State) (customView, error) {

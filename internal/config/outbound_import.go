@@ -203,16 +203,17 @@ func queryBool(query url.Values, key string) bool {
 	return value == "1" || value == "true" || value == "yes"
 }
 
-func linkTLS(query url.Values, server string) (map[string]any, bool) {
+// Reject incomplete TLS settings instead of importing the link without them.
+func linkTLS(query url.Values, server string, required bool) (map[string]any, error) {
 	security := strings.ToLower(query.Get("security"))
-	if security == "" {
-		return nil, false
-	}
-	if security == "none" {
-		return nil, false
-	}
-	if security != "tls" && security != "reality" {
-		return nil, false
+	switch security {
+	case "", "none":
+		if !required {
+			return nil, nil
+		}
+	case "tls", "reality":
+	default:
+		return nil, ErrImport
 	}
 	tlsObject := map[string]any{"enabled": true}
 	serverName := query.Get("sni")
@@ -226,19 +227,23 @@ func linkTLS(query url.Values, server string) (map[string]any, bool) {
 	if alpn := query.Get("alpn"); alpn != "" {
 		tlsObject["alpn"] = strings.Split(alpn, ",")
 	}
-	if fp := query.Get("fp"); fp != "" {
+	fp := query.Get("fp")
+	if fp == "" {
+		fp = query.Get("client_fingerprint")
+	}
+	if fp != "" {
 		tlsObject["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
 	}
 	if security == "reality" {
 		publicKey := query.Get("pbk")
-		if publicKey == "" {
-			return nil, false
+		if strings.TrimSpace(publicKey) == "" {
+			return nil, ErrImport
 		}
 		tlsObject["reality"] = map[string]any{
 			"enabled": true, "public_key": publicKey, "short_id": query.Get("sid"),
 		}
 	}
-	return tlsObject, true
+	return tlsObject, nil
 }
 
 func linkTransport(query url.Values) (map[string]any, bool) {
@@ -337,6 +342,12 @@ func parseShareLink(line string) (Exit, error) {
 			return Exit{}, ErrImport
 		}
 		out["uuid"], out[fieldPassword] = username, secret
+		if cc := query.Get("congestion_control"); cc != "" {
+			out["congestion_control"] = cc
+		}
+		if relay := query.Get("udp_relay_mode"); relay != "" {
+			out["udp_relay_mode"] = relay
+		}
 	case "hysteria2", "anytls", "trojan":
 		out[fieldPassword] = username
 		if hasSecret {
@@ -375,12 +386,6 @@ func parseShareLink(line string) (Exit, error) {
 			out["mode"] = "default"
 		}
 	}
-	if sim := query.Get("congestion_control"); sim != "" {
-		out["congestion_control"] = sim
-		if relay := query.Get("udp_relay_mode"); relay != "" {
-			out["udp_relay_mode"] = relay
-		}
-	}
 	if scheme == "hysteria2" {
 		if obfsType := query.Get("obfs"); obfsType != "" {
 			obfs := map[string]any{"type": obfsType}
@@ -390,24 +395,10 @@ func parseShareLink(line string) (Exit, error) {
 			out["obfs"] = obfs
 		}
 	}
-	if tlsObject, ok := linkTLS(query, u.Hostname()); ok {
-		out["tls"] = tlsObject
-	} else if scheme == "hysteria2" || scheme == "tuic" || scheme == "anytls" || scheme == "trojan" || scheme == "naive" || forceTLS {
-		serverName := query.Get("sni")
-		if serverName == "" {
-			serverName = u.Hostname()
-		}
-		tlsObject := map[string]any{"enabled": true, "server_name": serverName}
-		if alpn := query.Get("alpn"); alpn != "" {
-			tlsObject["alpn"] = strings.Split(alpn, ",")
-		}
-		fp := query.Get("fp")
-		if fp == "" {
-			fp = query.Get("client_fingerprint")
-		}
-		if fp != "" {
-			tlsObject["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
-		}
+	requiredTLS := forceTLS || scheme == "hysteria2" || scheme == "tuic" || scheme == "anytls" || scheme == "trojan" || scheme == "naive"
+	if tlsObject, err := linkTLS(query, u.Hostname(), requiredTLS); err != nil {
+		return Exit{}, err
+	} else if tlsObject != nil {
 		out["tls"] = tlsObject
 	}
 	transport, ok := linkTransport(query)
@@ -535,7 +526,9 @@ func parseVMessLink(line string) (Exit, error) {
 			query.Set("fp", fp)
 		}
 	}
-	if tlsObject, ok := linkTLS(query, add); ok {
+	if tlsObject, err := linkTLS(query, add, false); err != nil {
+		return Exit{}, err
+	} else if tlsObject != nil {
 		out["tls"] = tlsObject
 	}
 	transport, ok := linkTransport(query)

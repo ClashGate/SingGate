@@ -3,7 +3,6 @@ package config
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/url"
 	"strconv"
@@ -32,7 +31,7 @@ func BuildExitShareURI(exit Exit) string {
 		user := base64.RawURLEncoding.EncodeToString([]byte(
 			mapString(fields, "method") + ":" + mapString(fields, fieldPassword),
 		))
-		return shareURI("ss", user, "", host, nil, tag)
+		return shareURI("ss", url.User(user), host, nil, tag)
 	case "vmess":
 		return buildVMessURI(fields, server, port, tag)
 	case "vless":
@@ -43,13 +42,13 @@ func BuildExitShareURI(exit Exit) string {
 		if flow := mapString(fields, "flow"); flow != "" {
 			query.Set("flow", flow)
 		}
-		return shareURI("vless", mapString(fields, "uuid"), "", host, query, tag)
+		return shareURI("vless", url.User(mapString(fields, "uuid")), host, query, tag)
 	case "trojan":
 		query := url.Values{}
 		query.Set("security", "tls")
 		addShareTLS(query, fields["tls"])
 		addShareTransport(query, fields["transport"])
-		return shareURI("trojan", mapString(fields, fieldPassword), "", host, query, tag)
+		return shareURI("trojan", url.User(mapString(fields, fieldPassword)), host, query, tag)
 	case "hysteria2":
 		query := url.Values{}
 		query.Set("security", "tls")
@@ -62,7 +61,7 @@ func BuildExitShareURI(exit Exit) string {
 				query.Set("obfs-"+fieldPassword, value)
 			}
 		}
-		return shareURI("hysteria2", mapString(fields, fieldPassword), "", host, query, tag)
+		return shareURI("hysteria2", url.User(mapString(fields, fieldPassword)), host, query, tag)
 	case "tuic":
 		query := url.Values{}
 		query.Set("security", "tls")
@@ -74,17 +73,17 @@ func BuildExitShareURI(exit Exit) string {
 			query.Set("udp_relay_mode", value)
 		}
 		user := url.UserPassword(mapString(fields, "uuid"), mapString(fields, fieldPassword))
-		return shareURIURL("tuic", user, host, query, tag)
+		return shareURI("tuic", user, host, query, tag)
 	case "anytls":
 		query := url.Values{}
 		query.Set("security", "tls")
 		addShareTLS(query, fields["tls"])
-		return shareURI("anytls", mapString(fields, fieldPassword), "", host, query, tag)
+		return shareURI("anytls", url.User(mapString(fields, fieldPassword)), host, query, tag)
 	case "naive":
 		query := url.Values{}
 		addShareTLS(query, fields["tls"])
 		user := url.UserPassword(mapString(fields, "username"), mapString(fields, fieldPassword))
-		return shareURIURL("naive+https", user, host, query, tag)
+		return shareURI("naive+https", user, host, query, tag)
 	case "snell":
 		query := url.Values{}
 		if version := mapInt(fields["version"]); version > 0 {
@@ -93,7 +92,7 @@ func BuildExitShareURI(exit Exit) string {
 		if mode := mapString(fields, "mode"); mode != "" {
 			query.Set("mode", mode)
 		}
-		return shareURI("snell", mapString(fields, "psk"), "", host, query, tag)
+		return shareURI("snell", url.User(mapString(fields, "psk")), host, query, tag)
 	case "http", "socks":
 		query := url.Values{}
 		scheme := kind
@@ -107,7 +106,7 @@ func BuildExitShareURI(exit Exit) string {
 			scheme = "https"
 			addShareTLS(query, fields["tls"])
 		}
-		return shareURIURL(scheme, user, host, query, tag)
+		return shareURI(scheme, user, host, query, tag)
 	default:
 		return ""
 	}
@@ -274,20 +273,10 @@ func buildVMessURI(fields map[string]any, server string, port int, tag string) s
 	return "vmess://" + base64.StdEncoding.EncodeToString(raw)
 }
 
-func shareURI(scheme, username, password, host string, query url.Values, tag string) string {
-	var user *url.Userinfo
-	if password != "" {
-		user = url.User(password)
-	} else if username != "" {
-		user = url.User(username)
-	}
-	return shareURIURL(scheme, user, host, query, tag)
-}
-
-func shareURIURL(scheme string, user *url.Userinfo, host string, query url.Values, tag string) string {
+func shareURI(scheme string, user *url.Userinfo, host string, query url.Values, tag string) string {
 	value := &url.URL{Scheme: scheme, User: user, Host: host, Fragment: tag}
 	if len(query) > 0 {
 		value.RawQuery = query.Encode()
 	}
-	return fmt.Sprint(value.String())
+	return value.String()
 }

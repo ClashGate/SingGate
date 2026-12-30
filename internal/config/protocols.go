@@ -1064,7 +1064,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 	if host == "" {
 		return ""
 	}
-	uh := BracketHost(host)
+	address := BracketHost(host) + ":" + strconv.Itoa(inb.Port)
 	frag := url.PathEscape(inb.Name)
 
 	switch inb.Kind {
@@ -1076,8 +1076,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 			q.Set("obfs", inb.Obfs)
 			q.Set("obfs-password", inb.ObfsPassword)
 		}
-		return fmt.Sprintf("hysteria2://%s@%s:%d/?%s#%s",
-			url.QueryEscape(inb.Password), uh, inb.Port, q.Encode(), frag)
+		return shareURI("hysteria2", url.User(inb.Password), address, q, inb.Name)
 
 	case ProtoTUIC:
 		cc := inb.CongestionControl
@@ -1089,8 +1088,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		q.Set("alpn", "h3")
 		q.Set("sni", host)
 		q.Set("udp_relay_mode", "native")
-		return fmt.Sprintf("tuic://%s:%s@%s:%d?%s#%s",
-			inb.UUID, url.QueryEscape(inb.Password), uh, inb.Port, q.Encode(), frag)
+		return shareURI("tuic", url.UserPassword(inb.UUID, inb.Password), address, q, inb.Name)
 
 	case ProtoAnyTLS:
 		q := url.Values{}
@@ -1098,16 +1096,13 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		if inb.ClientFingerprint != "" {
 			q.Set("client_fingerprint", inb.ClientFingerprint)
 		}
-		return fmt.Sprintf("anytls://%s@%s:%d?%s#%s",
-			url.QueryEscape(inb.Password), uh, inb.Port, q.Encode(), frag)
+		return shareURI("anytls", url.User(inb.Password), address, q, inb.Name)
 
 	case ProtoNaive:
-		return fmt.Sprintf("naive+https://%s:%s@%s:%d#%s",
-			url.QueryEscape(inb.Username), url.QueryEscape(inb.Password), uh, inb.Port, frag)
+		return shareURI("naive+https", url.UserPassword(inb.Username, inb.Password), address, nil, inb.Name)
 
 	case ProtoSnell:
-		return fmt.Sprintf("snell://%s@%s:%d?version=6#%s",
-			url.QueryEscape(inb.PSK), uh, inb.Port, frag)
+		return shareURI("snell", url.User(inb.PSK), address, url.Values{"version": {"6"}}, inb.Name)
 
 	case ProtoShadowTLS:
 		sni := inb.SNI
@@ -1118,7 +1113,7 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		pluginVal := fmt.Sprintf("shadow-tls;host=%s;password=%s;version=3", sni, inb.Password)
 		q := url.Values{}
 		q.Set("plugin", pluginVal)
-		return fmt.Sprintf("ss://%s@%s:%d/?%s#%s", userInfo, uh, inb.Port, q.Encode(), frag)
+		return fmt.Sprintf("ss://%s@%s/?%s#%s", userInfo, address, q.Encode(), frag)
 
 	case ProtoVMessHTTPUpgrade, ProtoVMessWS:
 		targetHost := inb.WSHost
@@ -1156,15 +1151,13 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 
 	case ProtoShadowsocks:
 		userInfo := base64.RawURLEncoding.EncodeToString([]byte("aes-256-gcm:" + inb.Password))
-		return fmt.Sprintf("ss://%s@%s:%d#%s", userInfo, uh, inb.Port, frag)
+		return shareURI("ss", url.User(userInfo), address, nil, inb.Name)
 
 	case ProtoMixed:
-		return fmt.Sprintf("socks5://%s:%s@%s:%d#%s",
-			url.QueryEscape(inb.Username), url.QueryEscape(inb.Password), uh, inb.Port, frag)
+		return shareURI("socks5", url.UserPassword(inb.Username, inb.Password), address, nil, inb.Name)
 
 	case ProtoHTTP:
-		return fmt.Sprintf("https://%s:%s@%s:%d#%s",
-			url.QueryEscape(inb.Username), url.QueryEscape(inb.Password), uh, inb.Port, frag)
+		return shareURI("https", url.UserPassword(inb.Username, inb.Password), address, nil, inb.Name)
 
 	case ProtoWireGuard:
 		idx := vpnSubnetIdx(inb)
@@ -1174,8 +1167,8 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 			q.Set("presharedkey", inb.PSK)
 		}
 		q.Set("address", fmt.Sprintf("10.203.%d.2/32,fd00:203:%d::2/128", idx, idx))
-		return fmt.Sprintf("wireguard://%s@%s:%d/?%s#%s",
-			url.QueryEscape(inb.ClientPrivateKey), uh, inb.Port, q.Encode(), frag)
+		return fmt.Sprintf("wireguard://%s@%s/?%s#%s",
+			url.QueryEscape(inb.ClientPrivateKey), address, q.Encode(), frag)
 	}
 	return ""
 }

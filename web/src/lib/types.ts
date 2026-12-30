@@ -171,6 +171,7 @@ export interface ClientState {
   custom_server_enabled?: boolean
   manual_config?: boolean
   routing: Routing
+  routing_revision: string
   routing_defaults: Routing
   client_routing: Routing & { disable_regional?: boolean }
   route_targets: string[]

@@ -4,7 +4,17 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-29 (`v0.68`)
+## 0. Current status · 2026-12-31 (after `v0.68`)
+
+### Unreleased work on `test`
+
+- Stable `main` remains at `v0.68`. This review does not change the version or publish packages. Leave TFO unspecified for generated HY2 nodes.
+- The routing page sends its original `routing_revision` as `revision` to `POST /api/routing`. Check it before downloading external rules and compare the snapshot again under the state lock before writing. Older callers may omit the revision. Keep unsaved edits on conflicts. Discarding local edits loads the latest panel draft.
+- Home shows the action, target and protocol or source for pending changes. Routing shows the number of match entries and the first outbound for each group. The JSON editor distinguishes connection failures from validation errors and offers a retry. Both editors share a navigation and unload guard.
+- Local and imported share links now use URL user information for credentials. Preserve spaces and literal plus signs, TUIC relay mode without congestion control, SNI aliases and client fingerprints. Reject unsupported security modes and Reality links missing a public key. Keep the TLS checks in `internal/config/outbound_import.go`.
+- Focused Go tests cover link round trips, the shared editor and stale routing writes. The frontend production build, translation check and Go build passed. All 41 checks in `web/scripts/panel-regression.html` passed in a local DOM harness. The browser could not reach the workspace preview. Check the updated screens in light, dark and liquid themes when a preview is available. No live server was used.
+
+### Released baseline
 
 - `v0.68` (main and test): routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
 - `v0.68`: the JSON editor shares node, outbound and server routing drafts with the panel. See decision 16 and `internal/config/editor.go`.

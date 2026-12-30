@@ -9,6 +9,7 @@ import { translateCode } from '../lib/i18n'
 import type { ClientState, LangCode, RouteGroup, Routing } from '../lib/types'
 import { SgButton, SgInput } from '../components/AdaptiveControls'
 import { Modal } from '../components/Modal'
+import { useUnsavedGuard, type RegisterUnsavedGuard } from '../lib/useUnsavedGuard'
 import { Spinner } from '../components/Spinner'
 
 interface Props {
@@ -16,7 +17,7 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   lang: LangCode
   ingest: (next: ClientState) => void
-  registerUnsavedGuard: (guard: (() => string) | null) => void
+  registerUnsavedGuard: RegisterUnsavedGuard
   onNotify?: (message: string, ok?: boolean) => void
 }
 
@@ -97,40 +98,28 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const stateRef = useRef(state)
-  const policyKey = JSON.stringify(clonePolicy(state.routing))
-  const [baseline, setBaseline] = useState(policyKey)
+  const [baseline, setBaseline] = useState(() => JSON.stringify(draft))
+  const [revision, setRevision] = useState(state.routing_revision)
   stateRef.current = state
 
   const dirty = JSON.stringify(draft) !== baseline
-  const conflict = dirty && policyKey !== baseline
-  const unsaved = dirty || !!editor
-  const dirtyRef = useRef(dirty)
-  dirtyRef.current = unsaved
+  const conflict = state.routing_revision !== revision && dirty
+  useUnsavedGuard(dirty || !!editor, t('当前分流有未保存的修改，确定离开并放弃这些修改吗？'), registerUnsavedGuard)
   const groups = draft.groups ?? []
   const targets = state.route_targets ?? []
   const presets = state.rule_set_presets ?? []
 
-  useEffect(() => {
-    if (editor || confirm || dirty || baseline === policyKey) return
-    setBaseline(policyKey)
-    setDraft(clonePolicy(state.routing))
+  const loadDraft = useCallback((next: ClientState) => {
+    const policy = clonePolicy(next.routing)
+    setRevision(next.routing_revision)
+    setBaseline(JSON.stringify(policy))
+    setDraft(policy)
     setError('')
-  }, [baseline, confirm, dirty, editor, policyKey, state.routing])
+  }, [])
 
   useEffect(() => {
-    if (!unsaved) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unsaved])
-
-  useEffect(() => {
-    registerUnsavedGuard(() => {
-      if (!dirtyRef.current) return ''
-      return t('当前分流有未保存的修改，确定离开并放弃这些修改吗？')
-    })
-    return () => registerUnsavedGuard(null)
-  }, [registerUnsavedGuard, t])
+    if (!editor && !confirm && !dirty && revision !== state.routing_revision) loadDraft(state)
+  }, [confirm, dirty, editor, loadDraft, revision, state])
 
   const presetName = useCallback((id: string) => {
     if (isExternal(id)) {
@@ -267,12 +256,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
     setConfirm({
       title: t('撤销本页未保存的修改？'),
       message: t('将恢复为面板最近保存的分流草稿，不会丢弃其他模块的草稿。'),
-      action: () => {
-        dirtyRef.current = false
-        setBaseline(JSON.stringify(clonePolicy(stateRef.current.routing)))
-        setDraft(clonePolicy(stateRef.current.routing))
-        setError('')
-      },
+      action: () => loadDraft(stateRef.current),
     })
   }
 
@@ -280,17 +264,15 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
     setBusy(true)
     setError('')
     try {
-      const previousPolicyKey = JSON.stringify(stateRef.current.routing)
-      const result = await postApi('/api/routing', { ...clonePolicy(draft) }, stateRef.current.csrf)
+      const result = await postApi('/api/routing', { ...draft, revision }, state.csrf)
       if (!result.ok || !result.state) {
+        if (result.code === 'routing_changed' && result.state) ingest(result.state)
         onNotify?.(result.code ? translateCode(lang, result.code, result.params) : t('保存失败，请稍后重试'), false)
         return
       }
-      const hadConcurrentUpdate = JSON.stringify(stateRef.current.routing) !== previousPolicyKey
+      const hadConcurrentUpdate = stateRef.current.routing_revision !== revision
       ingest(result.state)
-      dirtyRef.current = false
-      setBaseline(JSON.stringify(clonePolicy(result.state.routing)))
-      setDraft(clonePolicy(result.state.routing))
+      loadDraft(result.state)
       onNotify?.(
         hadConcurrentUpdate
           ? t('分流已保存，但面板同时收到了其他更新，请核对最新草稿')
@@ -325,7 +307,7 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
           <div className="px-5 py-10 text-center">
             <Route size={24} className="mx-auto mb-3" style={{ color: 'var(--sg-text-muted)' }} />
             <h3 className="text-sm font-bold mb-4">{t('还没有分流规则')}</h3>
-            <SgButton onClick={() => openEditor(null)} icon={<Plus size={14} />}>{t('添加第一条规则')}</SgButton>
+            <SgButton disabled={busy} onClick={() => openEditor(null)} icon={<Plus size={14} />}>{t('添加第一条规则')}</SgButton>
           </div>
         ) : (
           <div className="sg-routing-list">
@@ -395,8 +377,10 @@ export function RoutingPage({ state, t, lang, ingest, registerUnsavedGuard, onNo
                 </span>
                 <div className="sg-routing-order" aria-label={t('优先级 {n}', { n: index + 1 })}>{index + 1}</div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-sm sg-wrap">{group.name || t('未命名规则')}</span>
+                  <div className="font-bold text-sm sg-wrap">{group.name || t('未命名规则')}</div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--sg-text-muted)]">
+                    <span>{t('匹配条件')} · {group.matches.length + (group.rule_sets?.length ?? 0)}</span>
+                    <span className="sg-wrap">{t('默认出站')} · <bdi className="text-[var(--sg-accent-text)]">{group.members[0]}</bdi></span>
                   </div>
                 </div>
                 <div className="sg-routing-actions">

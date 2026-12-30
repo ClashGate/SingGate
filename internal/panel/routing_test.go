@@ -154,3 +154,26 @@ func TestServerRoutingDirectOnlyApply(t *testing.T) {
 		t.Fatalf("expected three applied groups without external outbounds: %v", err)
 	}
 }
+
+func TestRoutingRejectsStalePanelDraft(t *testing.T) {
+	s, p, pw, _ := setupTestServer(t)
+	c, csrf := loginTestUser(t, s, pw)
+	base := s.buildClientState(csrf).RoutingRevision
+	if base == "" {
+		t.Fatal("missing routing revision")
+	}
+	save := func(revision, final string, status int, code string) {
+		t.Helper()
+		got, res := postJSON(t, s, c, csrf, "/api/routing", map[string]string{"revision": revision, "final": final})
+		if got != status || res["code"] != code {
+			t.Fatalf("routing: %d %v", got, res["code"])
+		}
+	}
+	save(base, "reject", 200, CodeOK)
+	save(base, "direct", 400, CodeRoutingChanged)
+	st, err := config.LoadState(p)
+	if err != nil || st.Routing.Final != "reject" {
+		t.Fatal("stale write replaced the newer draft", err)
+	}
+	save(s.buildClientState(csrf).RoutingRevision, "direct", 200, CodeOK)
+}

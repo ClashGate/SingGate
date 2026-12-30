@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"net/url"
-	"strconv"
 	"strings"
 	"unicode"
 )
@@ -123,49 +121,6 @@ func (n Exit) valid() bool {
 	}
 	return false
 }
-func parseLink(line string) (Exit, error) {
-	return parseShareLink(line)
-}
-
-func parseLegacyLink(line string) (Exit, error) {
-	u, e := url.Parse(line)
-	if e != nil || u.User == nil || u.Path != "" && u.Path != "/" {
-		return Exit{}, ErrImport
-	}
-	port, e := strconv.ParseUint(u.Port(), 10, 16)
-	if e != nil {
-		return Exit{}, ErrImport
-	}
-	q, e := url.ParseQuery(u.RawQuery)
-	if e != nil {
-		return Exit{}, ErrImport
-	}
-	for k, v := range q {
-		if len(v) != 1 || k != "sni" && k != "alpn" && k != "congestion_control" && k != "udp_relay_mode" {
-			return Exit{}, ErrImport
-		}
-	}
-	n := Exit{Type: u.Scheme, Server: u.Hostname(), Tag: u.Fragment, Port: uint16(port), Password: u.User.Username(), TLS: &ExitTLS{Enabled: true, Name: q.Get("sni")}, CC: q.Get("congestion_control"), Relay: q.Get("udp_relay_mode")}
-	if n.Tag == "" {
-		n.Tag = u.Host
-	}
-	if n.Type == "hy2" {
-		n.Type = "hysteria2"
-	}
-	if n.Type != "tuic" && n.Type != "hysteria2" && n.Type != "anytls" {
-		return Exit{}, ErrImport
-	}
-	if p, ok := u.User.Password(); ok {
-		if n.Type != "tuic" {
-			return Exit{}, ErrImport
-		}
-		n.UUID, n.Password = n.Password, p
-	}
-	if a := q.Get("alpn"); a != "" {
-		n.TLS.ALPN = strings.Split(a, ",")
-	}
-	return n, nil
-}
 
 // ParseExits accepts native objects, arrays, full subscriptions or share links.
 func ParseExits(raw string) ([]Exit, error) {
@@ -237,7 +192,7 @@ func ParseExits(raw string) ([]Exit, error) {
 			if line == "" {
 				continue
 			}
-			n, e := parseLink(line)
+			n, e := parseShareLink(line)
 			if e != nil || !n.valid() || len(nodes) >= 256 {
 				return nil, ErrImport
 			}

@@ -14,10 +14,13 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
 		return
 	}
-	var policy *config.Routing
+	var req *struct {
+		config.Routing
+		Revision string `json:"revision"`
+	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 	d.DisallowUnknownFields()
-	if d.Decode(&policy) != nil || policy == nil || d.Decode(new(any)) != io.EOF {
+	if d.Decode(&req) != nil || req == nil || d.Decode(new(any)) != io.EOF {
 		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
 		return
 	}
@@ -30,11 +33,17 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		s.respondMutation(w, r, false, CodeInternalError, nil, "", sess.CSRF)
 		return
 	}
+	// Catch edits made before the request arrived. Older clients omit the revision.
+	if req.Revision != "" && req.Revision != draftRevision(snapshot.Routing) {
+		s.respondMutation(w, r, false, CodeRoutingChanged, nil, "", sess.CSRF)
+		return
+	}
+	policy := req.Routing
 	if policy.Validate(config.ServerTargetsForCluster(snapshot.Sources, s.clusterCompileOptions())) != nil {
 		s.respondMutation(w, r, false, CodeInvalidRouting, nil, "", sess.CSRF)
 		return
 	}
-	if err := s.prepareExternalRules(r.Context(), *policy); err != nil {
+	if err := s.prepareExternalRules(r.Context(), policy); err != nil {
 		s.respondMutation(w, r, false, CodeRuleFetchFailed, nil, "", sess.CSRF)
 		return
 	}
@@ -49,8 +58,6 @@ func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request, _ string,
 		err = policy.Validate(config.ServerTargetsForCluster(st.Sources, s.clusterCompileOptions()))
 		if err == nil {
 			st.Routing = policy.Clone()
-		}
-		if err == nil {
 			err = config.SaveState(s.paths, st)
 		}
 	}

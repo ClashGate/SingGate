@@ -125,3 +125,38 @@ func TestLocalInboundShareLinksImportAsExits(t *testing.T) {
 		}
 	}
 }
+
+func TestShareLinkCredentialsAndOptions(t *testing.T) {
+	const password = "a b+c:@/%#?"
+	settings := Settings{Domain: "example.org"}
+	for _, kind := range []ProtocolKind{ProtoHysteria2, ProtoAnyTLS, ProtoTUIC, ProtoNaive, ProtoMixed, ProtoHTTP, ProtoSnell} {
+		in := Inbound{Kind: kind, Name: "test", Port: 24001, Password: password, Username: "user", UUID: NewUUIDv4(), PSK: password}
+		nodes, err := ParseExits(BuildShareURI(in, settings))
+		if err != nil || len(nodes) != 1 {
+			t.Errorf("%s: cannot import local share link: %v", kind, err)
+			continue
+		}
+		fields, err := exitFields(nodes[0])
+		key := fieldPassword
+		if kind == ProtoSnell {
+			key = "psk"
+		}
+		if err != nil || mapString(fields, key) != password {
+			t.Errorf("%s: credentials changed during export", kind)
+		}
+	}
+
+	nodes, err := ParseExits("tuic://" + NewUUIDv4() + ":secret@example.org:443?udp_relay_mode=quic&serverName=edge.example.org")
+	if err != nil || len(nodes) != 1 || nodes[0].Relay != "quic" || nodes[0].TLS == nil || nodes[0].TLS.Name != "edge.example.org" {
+		t.Error("TUIC lost independent relay mode or SNI")
+	}
+	nodes, err = ParseExits("anytls://secret@example.org:443?security=tls&client_fingerprint=chrome")
+	if err != nil || len(nodes) != 1 || nodes[0].TLS == nil || nodes[0].TLS.UTLS == nil || nodes[0].TLS.UTLS.Fingerprint != "chrome" {
+		t.Error("explicit TLS lost client fingerprint")
+	}
+	for _, security := range []string{"reality", "unknown"} {
+		if _, err := ParseExits("vless://" + NewUUIDv4() + "@example.org:443?security=" + security); err == nil {
+			t.Errorf("imported invalid %s settings without TLS", security)
+		}
+	}
+}

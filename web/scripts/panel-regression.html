@@ -11,6 +11,9 @@ import { flushSync } from 'react-dom'
 import { AddNodeModal } from '../src/components/AddNodeModal'
 import { ClusterPage } from '../src/pages/ClusterPage'
 import { SettingsPage } from '../src/pages/SettingsPage'
+import { PendingChanges } from '../src/components/PendingChanges'
+import { RoutingPage } from '../src/pages/RoutingPage'
+import CustomPage from '../src/pages/CustomPage'
 import { NodesPage } from '../src/pages/NodesPage'
 import { translate, translateCode } from '../src/lib/i18n'
 
@@ -73,6 +76,58 @@ async function checkSecret(id, expected) {
 }
 
 try {
+  const button = label => [...document.querySelectorAll('button')].find(el => el.textContent === props.t(label))
+  const items = [{op:'add',kind:'hysteria2',name:'Tokyo',port:24001},{op:'routing',name:'server'}]
+  render(PendingChanges, {items,busyKey:'/api/apply'})
+  check(document.querySelectorAll('li').length === 2 && document.querySelector('li').textContent.includes('24001') &&
+    !document.querySelector('button:enabled'), 'pending detail and busy actions')
+
+  const api = window.fetch
+  let guard, current = 'one', failRead = true
+  const shared = {registerUnsavedGuard: fn => { guard = fn }, lang:'en'}
+  const showEditor = () => render(CustomPage, {...shared, state:{pending_items:[],custom_revision:current}})
+  window.fetch = async () => {
+    if (failRead) throw new Error('offline')
+    return Response.json({ok:true,custom:{revision:current,document:JSON.stringify({tag:current})}})
+  }
+  showEditor()
+  await waitFor(() => button('重试'))
+  check(document.querySelector('[role=alert]')?.textContent.includes(props.t('网络请求失败，请检查面板连接状态')), 'editor reports connection errors')
+  failRead = false
+  button('重试').click()
+  await waitFor(() => document.querySelector('.cm-content') && !button('格式化').disabled)
+  button('格式化').click()
+  await waitFor(() => guard?.())
+  current = 'two'
+  showEditor()
+  check(button('保存草稿').disabled && guard?.() && document.querySelector('.cm-content').textContent.includes('one') &&
+    document.querySelector('[role=alert]'), 'conflicting editor draft stays visible and guarded')
+  button('撤销修改').click()
+  await waitFor(() => document.querySelector('.cm-content')?.textContent.includes('two'))
+  check(!guard && document.querySelector('.cm-content')?.textContent.includes('two'), 'undo loads the latest editor draft')
+
+  let sent, ingested
+  const routingState = {routing:{},routing_revision:'before',routing_defaults:{groups:[
+    {name:'Office',members:['direct'],matches:['example.org']}
+  ]}}
+  const showRouting = state => render(RoutingPage, {...shared,state,ingest:next=>{ ingested=next }})
+  window.fetch = async (_, init) => {
+    sent = JSON.parse(init.body)
+    return Response.json({ok:false,code:'routing_changed',state:{...routingState,routing_revision:'after',routing:{final:'reject'}}})
+  }
+  showRouting(routingState)
+  button('恢复默认分流').click()
+  await waitFor(() => button('确认'))
+  button('确认').click()
+  await waitFor(() => !button('保存分流草稿').disabled)
+  button('保存分流草稿').click()
+  await waitFor(() => ingested)
+  showRouting(ingested)
+  check(sent.revision === 'before' && guard?.() && button('保存分流草稿').disabled &&
+    document.querySelector('.sg-routing-row')?.textContent.includes('Office'), 'stale routing retains edits and blocks resubmission')
+  messages.length = 0
+  window.fetch = api
+
   render(NodesPage, {state: {...props.state, cluster_member_count:1, cluster_inventory:[
     {origin:'https://peer.example.org', status:'online', inventory:'incompatible'}
   ]}})

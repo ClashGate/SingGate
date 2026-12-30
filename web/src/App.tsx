@@ -23,7 +23,6 @@ import {
   Lock,
   LogOut,
   RefreshCw,
-  RotateCcw,
   Settings,
   Shield,
   Sparkles,
@@ -36,7 +35,6 @@ import type {
   ClientState,
   InboundView,
   LangCode,
-  PendingItem,
   TabKey,
   ThemeMode,
   UpgradeStatus,
@@ -52,6 +50,7 @@ import { QrModal } from './components/QrModal'
 import { Spinner } from './components/Spinner'
 import { Toast, type ToastState } from './components/Toast'
 import { GlassToaster, toast as glassToast } from '@/components/liquid-glass/glass-toast'
+import { PendingChanges } from './components/PendingChanges'
 import { PanelLens } from './components/GlassPanel'
 import { RecordMark } from './components/RecordMark'
 import { GlassLayer } from './components/liquid-glass/glass-layer'
@@ -806,26 +805,6 @@ export function App() {
     void runMutation('/api/settings', { auto_update: next }, '/api/settings', '')
   }
 
-  const formatPendingItem = (item: PendingItem): string => {
-    if (item.op === 'custom') return t('自定义服务端')
-    if (item.op === 'routing') return t('服务端分流')
-    if (item.op === 'client-routing') return t('客户端分流')
-    if (item.kind === 'outbound') {
-      const symbol = item.op === 'add' ? '+' : item.op === 'delete' ? '−' : '↻'
-      return symbol + ' ' + t('服务端出站') + ' · ' + item.name
-    }
-    if (item.op === 'add') {
-      return item.port && item.port > 0
-        ? t('+ 添加节点「{name}」（端口 {port}）', { name: item.name, port: item.port })
-        : t('+ 添加节点「{name}」', { name: item.name })
-    }
-    if (item.op === 'delete') return t('- 删除节点「{name}」', { name: item.name })
-    if (item.op === 'edit') return t('~ 编辑节点「{name}」', { name: item.name })
-    if (item.op === 'reset-password') return t('~ 修改凭证「{name}」', { name: item.name })
-    if (item.op === 'reset-sub') return t('~ 更换订阅链接')
-    return item.name
-  }
-
   // Core status helpers
   const coreMeta = useMemo(() => {
     const act = state?.status.active || 'unknown'
@@ -1339,43 +1318,7 @@ export function App() {
                 data-glass-host={glass ? '' : undefined}
               >
                 {glass && <PanelLens tint={0.42} />}
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <span>
-                      {t('待生效变更明细')}（{state.pending_count}）
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <SgButton
-                      tone="secondary"
-                      size="sm"
-                      disabled={busyKey === '/api/discard' || busyKey === '/api/apply'}
-                      onClick={handleDiscard}
-                      icon={busyKey === '/api/discard' ? <Spinner size={12} /> : <RotateCcw size={12} />}
-                    >
-                      {busyKey === '/api/discard' ? t('丢弃中…') : t('丢弃草稿')}
-                    </SgButton>
-                    <SgButton
-                      tone="primary"
-                      size="sm"
-                      disabled={busyKey === '/api/apply' || busyKey === '/api/discard'}
-                      onClick={handleApply}
-                      icon={busyKey === '/api/apply' ? <Spinner size={12} /> : <Sparkles size={12} />}
-                    >
-                      {busyKey === '/api/apply' ? t('应用中…') : t('应用配置')}
-                    </SgButton>
-                  </div>
-                </div>
-                <div className="sg-pending-list">
-                  {state.pending_items.map((item, idx) => (
-                    <div
-                      key={`${item.op}-${item.name}-${idx}`}
-                      className="sg-pending-item"
-                    >
-                      {formatPendingItem(item)}
-                    </div>
-                  ))}
-                </div>
+                <PendingChanges items={state.pending_items} busyKey={busyKey} t={t} onDiscard={handleDiscard} onApply={handleApply} />
               </motion.div>
             )}
           </AnimatePresence>

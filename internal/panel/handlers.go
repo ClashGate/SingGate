@@ -22,6 +22,7 @@ type ClientState struct {
 	ManualConfig        bool                   `json:"manual_config"`
 	ClientRouting       config.ClientRouting   `json:"client_routing"`
 	Routing             config.Routing         `json:"routing"`
+	RoutingRevision     string                 `json:"routing_revision"`
 	RoutingDefaults     config.Routing         `json:"routing_defaults"`
 	Targets             []string               `json:"route_targets"`
 	RuleSetPresets      []config.RuleSetPreset `json:"rule_set_presets"`
@@ -309,6 +310,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 		ManualConfig:        st.ManualConfig,
 		ClientRouting:       st.ClientRouting,
 		Routing:             st.Routing,
+		RoutingRevision:     draftRevision(st.Routing),
 		Targets:             config.ServerTargetsForCluster(st.Sources, cc),
 		ClusterMemberCount:  clusterMemberCount,
 		ClusterInventory:    panelInventory(clusterInventory),
