@@ -200,6 +200,7 @@ export function SgInput({
 }
 
 export interface SgSelectOption {
+  group?: string
   value: string
   label: ReactNode
   disabled?: boolean
@@ -230,6 +231,11 @@ export function SgSelect({
 }: SgSelectProps) {
   const generatedId = useId()
   const fieldId = id ?? generatedId
+  const groups = new Map<string, ReactNode[]>()
+  for (const { value, label, disabled, group = '' } of options) {
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group)!.push(<option key={value} value={value} disabled={disabled}>{label}</option>)
+  }
   return (
     <div className={className}>
       <label
@@ -261,6 +267,9 @@ export function SgSelect({
             max-height: min(20rem, 50vh);
             overflow-y: auto;
           }
+          .sg-select optgroup { color: var(--sg-text-muted); font-size: 12px; padding: 4px; }
+          .sg-select optgroup + optgroup { border-top: 1px solid var(--sg-border); }
+          .sg-select optgroup option { color: var(--sg-text); font-weight: 400; }
           .sg-select option {
             align-items: center;
             line-height: 1.25rem;
@@ -284,11 +293,9 @@ export function SgSelect({
         className="sg-input sg-select w-full h-10 px-3.5 text-sm"
       >
         {placeholder && <option value="" disabled>{placeholder}</option>}
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
+        {Array.from(groups, ([label, children]) => label
+          ? <optgroup key={label} label={label}>{children}</optgroup>
+          : children)}
       </select>
     </div>
   )

@@ -4,19 +4,21 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2026-12-31 (after `v0.68`)
+## 0. Current status · 2027-01-01 · `v0.69-test.1`
 
-### Unreleased work on `test`
+### Test branch changes
 
-- Stable `main` remains at `v0.68`. This review does not change the version or publish packages. Leave TFO unspecified for generated HY2 nodes.
+- Stable `main` remains at `v0.68`. Keep HY2 TFO unspecified and AnyTLS padding automatic. The owner cancelled the credential reset on protocol changes. Keep the current shared fields. Skip parameter previews and compatibility badges.
+- Keep one grouped protocol select. Passwords, PSKs and UUIDs use reveal and copy controls. VLESS Reality uses TCP Vision, Chrome by default and a configurable TLS handshake host on port 443 (default www.microsoft.com). Keep private keys out of subscriptions and share URIs. Preserve keys on edit and regenerate on rotation or backup restore.
+- Allow available listener port 443 for DNS, manual and Cloudflare Origin certificates. Reserve it for IP and port validation. Real sing-box 1.14.13 checks passed for generated Reality server and client configurations. No live connectivity test yet.
 - The routing page sends its original `routing_revision` as `revision` to `POST /api/routing`. Check it before downloading external rules and compare the snapshot again under the state lock before writing. Older callers may omit the revision. Keep unsaved edits on conflicts. Discarding local edits loads the latest panel draft.
 - Home shows the action, target and protocol or source for pending changes. Routing shows the number of match entries and the first outbound for each group. The JSON editor distinguishes connection failures from validation errors and offers a retry. Both editors share a navigation and unload guard.
 - Local and imported share links now use URL user information for credentials. Preserve spaces and literal plus signs, TUIC relay mode without congestion control, SNI aliases and client fingerprints. Reject unsupported security modes and Reality links missing a public key. Keep the TLS checks in `internal/config/outbound_import.go`.
-- Focused Go tests cover link round trips, the shared editor and stale routing writes. The frontend production build, translation check and Go build passed. All 41 checks in `web/scripts/panel-regression.html` passed in a local DOM harness. The browser could not reach the workspace preview. Check the updated screens in light, dark and liquid themes when a preview is available. No live server was used.
+- Focused Go tests cover link round trips, the shared editor and stale routing writes. The frontend production build, translation check and Go build passed. Before the Reality changes, all 41 checks in `web/scripts/panel-regression.html` passed in a local DOM harness. The browser could not reach the workspace preview. Check the updated screens in light, dark and liquid themes when a preview is available. No live server was used.
 
 ### Released baseline
 
-- `v0.68` (main and test): routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
+- `v0.68` (main): routine switches, draft changes, node actions and renaming use existing inline busy indicators. Do not open a second progress dialog for those requests. Preserve errors, explicit confirmations, one-time credentials and core operation progress. Backup recovery reuses the confirmation dialog. Slow switch coverage lives in `web/scripts/panel-regression.html`.
 - `v0.68`: the JSON editor shares node, outbound and server routing drafts with the panel. See decision 16 and `internal/config/editor.go`.
 - Home retains its existing authenticated read-only server configuration. The shared select aligns the selected text vertically in browsers supporting base-select.
 - The post-v0.66 portless Cloudflared/Tailscale sync fix is included. Certificate and update locks still guard custom saves. Keep legacy manual files intact until explicit replacement. See decision 16.
@@ -105,6 +107,7 @@ Both `test` and `main` share the same version-bump model:
 
 | Version | Highlights |
 | --- | --- |
+| `0.69` | Test branch adds VLESS Reality with Vision, grouped protocol selection, masked credentials and certificate-aware port 443 checks. |
 | `0.68` | Editor shares node, outbound and routing drafts with the panel; inline busy indicators instead of progress dialogs for switches and draft actions. |
 | `0.67` | Isolated custom drafts, compiler-owned cluster links, guarded legacy replacement and centered select text. |
 | `0.66` | Custom mode no longer locks certificates, routing, nodes, or outbounds (`51fa40b`). The custom page cannot be opened while custom mode is off, and it only validates and saves or resets to the panel default (`808817a`). |

@@ -174,6 +174,11 @@ try {
   const modal = {open:true, onSubmit:async () => {submitted++; return false}}
   render(AddNodeModal, modal)
   const select = byId('node-kind')
+  check(select.querySelectorAll('optgroup').length === 5 && !select.querySelector('option[value="vmess-ws"]'), 'grouped protocols without legacy WS')
+  select.value = 'vless-reality'
+  select.dispatchEvent(new Event('change', {bubbles:true}))
+  await tick()
+  check(byId('reality-target') && byId('reality-uuid')?.type === 'password', 'Reality target and masked UUID')
   select.value = 'cloudflared'
   select.dispatchEvent(new Event('change', {bubbles:true}))
   await tick()
@@ -195,6 +200,9 @@ try {
   await checkSecret('cf-tunnel-token', 'x'.repeat(16))
   render(AddNodeModal, {...modal,key:'client',tailscale:{enabled:true},node:{kind:'tailscale',name:'Client',ts_auth_mode:'custom',ts_auth_key:'c'.repeat(20)}})
   await checkSecret('ts-custom-auth-key', 'c'.repeat(20))
+  const uuid = '98bd13cb-66c1-4945-aa24-d0fc392d8910'
+  render(AddNodeModal, {...modal,key:'reality-edit',node:{kind:'vless-reality',name:'Reality',uuid,sni:'target.example.org',port:443}})
+  await checkSecret('reality-uuid', uuid)
 } catch (error) {
   check(false,error.stack)
 } finally {

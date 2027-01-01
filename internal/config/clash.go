@@ -24,7 +24,7 @@ func EvaluateClashCompat(inb Inbound) bool {
 	case ProtoHysteria2:
 		// Mihomo supports standard Hysteria2 and Salamander obfuscation, not Gecko.
 		return inb.Obfs == "" || inb.Obfs == "salamander"
-	case ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoSnell, ProtoShadowTLS,
+	case ProtoReality, ProtoTUIC, ProtoAnyTLS, ProtoNaive, ProtoSnell, ProtoShadowTLS,
 		ProtoVMessHTTPUpgrade, ProtoVMessWS, ProtoShadowsocks, ProtoMixed,
 		ProtoHTTP, ProtoWireGuard, ProtoTailscale:
 		return true
@@ -134,6 +134,8 @@ func BuildClashProxy(inb Inbound, settings Settings) (map[string]any, bool) {
 			"udp":                   true,
 		}, true
 
+	case ProtoReality:
+		return buildClashProxyFromOutbounds(inb.Name, inb.Kind, BuildClientOutbounds(inb, settings))
 	case ProtoAnyTLS:
 		p := map[string]any{
 			"name":     inb.Name,
@@ -397,6 +399,16 @@ func buildClashProxyFromOutbounds(name string, _ ProtocolKind, outbounds []map[s
 			"udp":                   true,
 		}, true
 
+	case "vless":
+		reality := mapObj(tlsObj, "reality")
+		pk, sid := mapString(reality, "public_key"), mapString(reality, "short_id")
+		uuid := mapString(primary, "uuid")
+		if !hasPort || server == "" || pk == "" || sid == "" || fp == "" || uuid == "" || mapString(primary, "flow") != visionFlow || reality["enabled"] != true || tlsObj["enabled"] != true || primary["transport"] != nil {
+			return nil, false
+		}
+		return map[string]any{"name": name, "type": "vless", "server": server, "port": port, "uuid": uuid,
+			"network": "tcp", "flow": visionFlow, "tls": true, "udp": true, "servername": sni, "client-fingerprint": fp,
+			"reality-opts": map[string]any{"public-key": pk, "short-id": sid}}, true
 	case "anytls":
 		if server == "" || !hasPort {
 			return nil, false
@@ -655,20 +667,20 @@ func BuildClashProxyFromImported(imp ImportedNode) (map[string]any, bool) {
 // from live local inbounds and imported cluster nodes, filtering out Clash-unsupported nodes.
 func CompileClientClashConfig(settings Settings, liveInbounds []Inbound, imported ...ImportedNode) ([]byte, error) {
 	usedNames := map[string]bool{
-		"DIRECT":    true,
-		"REJECT":    true,
-		"GLOBAL":    true,
-		"🚀 节点选择":   true,
-		"♻️ 自动选择":   true,
-		"🌍 国外媒体":   true,
-		"📲 电报信息":   true,
-		"Ⓜ️ 微软服务":   true,
-		"🍎 苹果服务":   true,
-		"📢 谷歌FCM":  true,
-		"🎯 全球直连":   true,
-		"🛑 全球拦截":   true,
-		"🍃 应用净化":   true,
-		"🐟 漏网之鱼":   true,
+		"DIRECT":  true,
+		"REJECT":  true,
+		"GLOBAL":  true,
+		"🚀 节点选择":  true,
+		"♻️ 自动选择": true,
+		"🌍 国外媒体":  true,
+		"📲 电报信息":  true,
+		"Ⓜ️ 微软服务": true,
+		"🍎 苹果服务":  true,
+		"📢 谷歌FCM": true,
+		"🎯 全球直连":  true,
+		"🛑 全球拦截":  true,
+		"🍃 应用净化":  true,
+		"🐟 漏网之鱼":  true,
 	}
 
 	proxies := make([]map[string]any, 0, len(liveInbounds)+len(imported))

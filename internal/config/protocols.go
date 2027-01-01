@@ -38,6 +38,7 @@ var (
 		ProtoHysteria2:        "Hysteria2",
 		ProtoTUIC:             "TUIC",
 		ProtoAnyTLS:           "AnyTLS",
+		ProtoReality:          "VLESS-Reality",
 		ProtoNaive:            "NaiveProxy",
 		ProtoSnell:            "Snell",
 		ProtoShadowTLS:        "ShadowTLS",
@@ -59,6 +60,7 @@ var (
 		ProtoHysteria2:        "Hysteria2",
 		ProtoTUIC:             "TUIC",
 		ProtoAnyTLS:           "AnyTLS",
+		ProtoReality:          "VLESS-Reality",
 		ProtoNaive:            "NaiveProxy",
 		ProtoSnell:            "Snell v6",
 		ProtoShadowTLS:        "ShadowTLS v3",
@@ -240,7 +242,7 @@ func ProtosForKind(kind ProtocolKind) []string {
 		return []string{"udp"}
 	case ProtoNaive, ProtoSnell, ProtoShadowsocks, ProtoMASQUE, ProtoHTTP:
 		return []string{"tcp", "udp"}
-	case ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed, ProtoSSTP:
+	case ProtoReality, ProtoAnyTLS, ProtoShadowTLS, ProtoVMessHTTPUpgrade, ProtoMixed, ProtoSSTP:
 		return []string{"tcp"}
 	case ProtoCloudflared, ProtoTailscale:
 		return nil
@@ -439,7 +441,7 @@ func protocolUsesPassword(kind ProtocolKind) bool {
 }
 
 func protocolUsesUUID(kind ProtocolKind) bool {
-	return kind == ProtoTUIC || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
+	return kind == ProtoReality || kind == ProtoTUIC || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
 }
 
 func protocolUsesUsername(kind ProtocolKind) bool {
@@ -456,7 +458,7 @@ func protocolUsesPSK(kind ProtocolKind) bool {
 }
 
 func protocolUsesFingerprint(kind ProtocolKind) bool {
-	return kind == ProtoAnyTLS || kind == ProtoShadowTLS || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
+	return kind == ProtoReality || kind == ProtoAnyTLS || kind == ProtoShadowTLS || kind == ProtoVMessHTTPUpgrade || kind == ProtoVMessWS
 }
 
 func setOptionalSecret(current *string, value string, generate func() string) error {
@@ -757,6 +759,21 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 			cc = "bbr"
 		}
 		inb.CongestionControl = cc
+	case ProtoReality:
+		target := strings.ToLower(strings.TrimSpace(in.SNI))
+		if target == "" {
+			target = inb.SNI
+		}
+		if target == "" {
+			target = "www.microsoft.com"
+		}
+		if !IsValidDomain(target, false) || strings.EqualFold(target, BaseDomain(st.Settings)) {
+			return Inbound{}, NewValidationError("invalid_sni", nil)
+		}
+		inb.SNI = target
+		if inb.ClientFingerprint == "" {
+			inb.ClientFingerprint = "chrome"
+		}
 	case ProtoShadowTLS:
 		sni := NormalizeHost(in.SNI)
 		if sni == "" {
@@ -853,6 +870,11 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 		if inb.Password == "" {
 			inb.Password = TokenURLSafe(18)
 		}
+	case ProtoReality:
+		if inb.UUID == "" {
+			inb.UUID = NewUUIDv4()
+		}
+		rotateReality(&inb)
 	case ProtoAnyTLS:
 		if inb.Password == "" {
 			inb.Password = TokenURLSafe(18)
@@ -963,6 +985,9 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 	case ProtoTUIC:
 		cp.UUID = NewUUIDv4()
 		cp.Password = TokenURLSafe(18)
+	case ProtoReality:
+		cp.UUID = NewUUIDv4()
+		rotateReality(&cp)
 	case ProtoAnyTLS:
 		cp.Password = TokenURLSafe(18)
 		cp.PaddingScheme = RandomAnyTLSPadding()
@@ -1012,7 +1037,7 @@ func RotateInboundCredentials(inb Inbound) Inbound {
 func UsedPorts(st State) map[int]bool {
 	used := map[int]bool{
 		80:  true,
-		443: true,
+		443: st.Settings.CertMode != CertModeManual && st.Settings.CertMode != CertModeDNS && st.Settings.CertMode != CertModeCFOrigin,
 	}
 	if st.Settings.PanelPort > 0 {
 		used[st.Settings.PanelPort] = true
@@ -1090,6 +1115,10 @@ func BuildShareURI(inb Inbound, settings Settings) string {
 		q.Set("udp_relay_mode", "native")
 		return shareURI("tuic", url.UserPassword(inb.UUID, inb.Password), address, q, inb.Name)
 
+	case ProtoReality:
+		q := url.Values{"type": {"tcp"}, "flow": {visionFlow}, "encryption": {"none"}}
+		addShareTLS(q, realityOutbound(inb, host)["tls"])
+		return shareURI("vless", url.User(inb.UUID), address, q, inb.Name)
 	case ProtoAnyTLS:
 		q := url.Values{}
 		q.Set("sni", host)
@@ -1232,6 +1261,8 @@ func BuildClientOutbounds(inb Inbound, settings Settings) []map[string]any {
 			},
 		}}
 
+	case ProtoReality:
+		return []map[string]any{realityOutbound(inb, host)}
 	case ProtoAnyTLS:
 		tlsObj := map[string]any{
 			"enabled":     true,

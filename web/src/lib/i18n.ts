@@ -3,6 +3,13 @@ import type { LangCode } from './types'
 const STORAGE_KEY = 'singgate_lang'
 
 export const EN_UI: Record<string, string> = {
+  '常用代理': 'Popular proxies',
+  '其他代理': 'Other proxies',
+  '网络接入': 'Network access',
+  '基础代理': 'Basic proxies',
+  'TCP / Vision，自动生成密钥对和 Short ID，无需节点证书': 'TCP / Vision with generated keys and Short ID. No node certificate needed.',
+  '握手目标域名（SNI）': 'Handshake target (SNI)',
+  '填写支持 TLS 1.3 的外部域名，使用 443 端口。留空默认使用 www.microsoft.com。': 'Use an external TLS 1.3 domain on port 443. Defaults to www.microsoft.com.',
   '证书目录': 'Certificate directory',
   '填写服务器上的证书目录路径，自动识别证书链和私钥。': 'Enter the certificate directory on the server; the certificate chain and private key are detected automatically.',
   '读取失败，请检查文件和网络连接。': 'Read failed. Check the files and network connection.',
@@ -535,8 +542,7 @@ export const EN_UI: Record<string, string> = {
   '操作失败': 'Operation failed',
   'TLS + WebSocket，仅兼容已有节点': 'TLS + WebSocket for existing nodes only',
   '连接与协议参数': 'Connection & protocol settings',
-  '当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。':
-    'Current values are shown in plain text. Change only what is needed; clear a credential to regenerate only that field.',
+  '凭证默认隐藏，点击眼睛可查看并复制。清空凭证后保存会重新生成。': 'Reveal a credential to view or copy it. Clear it and save to generate a new one.',
   '留空自动生成': 'Leave blank to generate',
   'UDP 混淆': 'UDP obfuscation',
   '混淆密码': 'Obfuscation password',

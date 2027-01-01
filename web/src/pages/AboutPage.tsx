@@ -9,6 +9,11 @@ import type { ClientState, LangCode } from '../lib/types'
 // version (internal/config/guard_test.go). Add the new version on every release.
 const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
   {
+    v: '0.69',
+    zh: '新增 VLESS Reality + Vision。添加节点时可按协议分组选择，凭证默认隐藏。DNS、源站和手动证书模式可使用空闲的 443 端口。',
+    en: 'Added VLESS Reality with Vision, grouped protocols and masked credentials. DNS, Origin CA and manual certificates allow an available port 443.',
+  },
+  {
     v: '0.68',
     zh: '自定义服务端编辑器与面板共享节点、出站和分流草稿。设置开关等操作改为就地显示进度，不再弹出进度框。',
     en: 'The custom server editor shares node, outbound and routing drafts with the panel. Switches and similar actions show progress inline instead of a dialog.',
@@ -42,11 +47,6 @@ const CHANGELOG: Array<{ v: string; zh: string; en: string }> = [
     v: '0.62',
     zh: '添加或编辑 Cloudflared 节点时，明确标注 Cloudflare Tunnel Token 为必填项，留空或仅输入空格时禁用提交按钮。',
     en: 'When adding or editing a Cloudflared node, the form marks the Cloudflare Tunnel Token as required and disables submission if it is empty or contains only whitespace.',
-  },
-  {
-    v: '0.61',
-    zh: '添加节点时节点名称默认留空；不填写时后端自动以「协议名-端口号」命名（无端口协议仍沿用协议名并在重名时加后缀），避免默认同名冲突。',
-    en: 'New node names now default to blank in AddNodeModal; when omitted, the backend auto-names port-based nodes as Protocol-Port (portless nodes keep their protocol name with suffix on collision) to avoid duplicate name conflicts.',
   },
 ]
 

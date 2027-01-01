@@ -150,6 +150,8 @@ func CompileRoutedServer(p Paths, settings Settings, inbounds []Inbound, sources
 				"tls": tlsObj,
 			})
 
+		case ProtoReality:
+			compiledInbounds = append(compiledInbounds, realityInbound(inb, listenAddr))
 		case ProtoAnyTLS:
 			entry := map[string]any{
 				"type":        "anytls",

@@ -63,26 +63,27 @@ interface CredentialFields {
   tsAuthKey: string
 }
 
-function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; defaultName: string; description: string; legacy?: boolean }> {
+function protocols(t: AddNodeModalProps['t']): Array<{ kind: ProtocolKind; label: string; group: string; description: string; legacy?: boolean }> {
   return [
-    { kind: 'hysteria2', label: 'Hysteria2', defaultName: 'Hysteria2', description: t('QUIC / UDP，可选 Salamander / Gecko 混淆、BBR 与 HTTP/3 伪装') },
-    { kind: 'tuic', label: 'TUIC', defaultName: 'TUIC', description: t('QUIC / UDP，原生转发 UDP，已关闭 0-RTT') },
-    { kind: 'anytls', label: 'AnyTLS', defaultName: 'AnyTLS', description: t('TCP / TLS，支持随机填充和客户端指纹') },
-    { kind: 'naive', label: 'NaiveProxy', defaultName: 'NaiveProxy', description: t('使用本机证书，支持 HTTP/2 和 HTTP/3') },
-    { kind: 'snell', label: 'Snell v6', defaultName: 'Snell', description: t('使用预共享密钥（PSK），默认启用流量整形') },
-    { kind: 'shadowtls', label: 'ShadowTLS v3', defaultName: 'ShadowTLS', description: t('TLS 握手伪装，自动配对本机 Shadowsocks') },
-    { kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', defaultName: 'VMess-HTTPUpgrade', description: t('TLS + HTTPUpgrade，支持 CDN 中转') },
-    { kind: 'vmess-ws', label: 'VMess + WS (legacy)', defaultName: 'VMess-WS', legacy: true, description: t('TLS + WebSocket，仅兼容已有节点') },
-    { kind: 'shadowsocks', label: 'Shadowsocks', defaultName: 'Shadowsocks', description: t('使用 aes-256-gcm 加密') },
-    { kind: 'mixed', label: 'Mixed', defaultName: 'Mixed', description: t('HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密') },
-    { kind: 'masque', label: 'MASQUE (HTTP/3 VPN)', defaultName: 'MASQUE', description: t('HTTP/3 CONNECT-IP 隧道，使用本机证书与账号密码（仅 singbox）') },
-    { kind: 'http', label: 'HTTPS Proxy (H2/H3)', defaultName: 'HTTPS-Proxy', description: t('TLS 加密代理，支持 HTTP/2、HTTP/3 与 CONNECT-UDP') },
-    { kind: 'ikev2', label: 'IKEv2 VPN', defaultName: 'IKEv2', description: t('IPSec / IKEv2 VPN（UDP NAT-T），预共享密钥与抗量子协商（仅 singbox）') },
-    { kind: 'sstp', label: 'SSTP VPN', defaultName: 'SSTP', description: t('TLS 封装 PPP VPN，使用本机证书与账号密码（仅 singbox）') },
-    { kind: 'wireguard', label: 'WireGuard', defaultName: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 singbox 与 Clash') },
-    { kind: 'openvpn', label: 'OpenVPN', defaultName: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 singbox）') },
-    { kind: 'cloudflared', label: 'Cloudflared', defaultName: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 singbox）') },
-    { kind: 'tailscale', label: 'Tailscale', defaultName: 'Tailscale', description: '' },
+    { group: t('常用代理'), kind: 'hysteria2', label: 'Hysteria2', description: t('QUIC / UDP，可选 Salamander / Gecko 混淆、BBR 与 HTTP/3 伪装') },
+    { group: t('常用代理'), kind: 'anytls', label: 'AnyTLS', description: t('TCP / TLS，支持随机填充和客户端指纹') },
+    { group: t('常用代理'), kind: 'vless-reality', label: 'VLESS + Reality', description: t('TCP / Vision，自动生成密钥对和 Short ID，无需节点证书') },
+    { group: t('常用代理'), kind: 'tuic', label: 'TUIC', description: t('QUIC / UDP，原生转发 UDP，已关闭 0-RTT') },
+    { group: t('其他代理'), kind: 'naive', label: 'NaiveProxy', description: t('使用本机证书，支持 HTTP/2 和 HTTP/3') },
+    { group: t('其他代理'), kind: 'snell', label: 'Snell v6', description: t('使用预共享密钥（PSK），默认启用流量整形') },
+    { group: t('其他代理'), kind: 'shadowtls', label: 'ShadowTLS v3', description: t('TLS 握手伪装，自动配对本机 Shadowsocks') },
+    { group: t('其他代理'), kind: 'vmess-httpupgrade', label: 'VMess + HTTPUpgrade', description: t('TLS + HTTPUpgrade，支持 CDN 中转') },
+    { group: t('其他代理'), kind: 'vmess-ws', label: 'VMess + WS (legacy)', legacy: true, description: t('TLS + WebSocket，仅兼容已有节点') },
+    { group: t('其他代理'), kind: 'shadowsocks', label: 'Shadowsocks', description: t('使用 aes-256-gcm 加密') },
+    { group: 'VPN', kind: 'wireguard', label: 'WireGuard', description: t('自动生成 X25519 密钥对与预共享密钥，支持 singbox 与 Clash') },
+    { group: 'VPN', kind: 'openvpn', label: 'OpenVPN', description: t('内置固定 TLS 证书与账号密码认证，支持 UDP / TCP（仅 singbox）') },
+    { group: 'VPN', kind: 'ikev2', label: 'IKEv2 VPN', description: t('IPSec / IKEv2 VPN（UDP NAT-T），预共享密钥与抗量子协商（仅 singbox）') },
+    { group: 'VPN', kind: 'sstp', label: 'SSTP VPN', description: t('TLS 封装 PPP VPN，使用本机证书与账号密码（仅 singbox）') },
+    { group: 'VPN', kind: 'masque', label: 'MASQUE (HTTP/3 VPN)', description: t('HTTP/3 CONNECT-IP 隧道，使用本机证书与账号密码（仅 singbox）') },
+    { group: t('网络接入'), kind: 'cloudflared', label: 'Cloudflared', description: t('Cloudflare Zero Trust 隧道入站，无需开放本机端口（仅 singbox）') },
+    { group: t('网络接入'), kind: 'tailscale', label: 'Tailscale', description: '' },
+    { group: t('基础代理'), kind: 'mixed', label: 'Mixed', description: t('HTTP / SOCKS5，使用独立账号密码，不含 TLS 加密') },
+    { group: t('基础代理'), kind: 'http', label: 'HTTPS Proxy (H2/H3)', description: t('TLS 加密代理，支持 HTTP/2、HTTP/3 与 CONNECT-UDP') },
   ]
 }
 
@@ -124,6 +125,7 @@ function Field({
   onChange,
   placeholder,
   readOnly,
+  secret,
   mono = true,
 }: {
   id: string
@@ -131,6 +133,7 @@ function Field({
   value: string
   onChange?: (value: string) => void
   placeholder?: string
+  secret?: AddNodeModalProps['t']
   readOnly?: boolean
   mono?: boolean
 }) {
@@ -144,7 +147,9 @@ function Field({
       >
         {label}
       </label>
-      <SgInput
+      {secret ? (
+        <SecretInput key={id} t={secret} id={id} value={value} placeholder={placeholder} onChange={event => onChange?.(event.target.value)} />
+      ) : <SgInput
         id={id}
         dir="ltr"
         type="text"
@@ -158,7 +163,7 @@ function Field({
         clearable={false}
         className="w-full"
         inputClassName={`${mono ? 'font-mono' : ''} ${readOnly ? 'opacity-70' : ''}`}
-      />
+      />}
     </div>
   )
 }
@@ -238,7 +243,7 @@ export function AddNodeModal({
     ) {
       put('password', credentials.primaryPassword)
     }
-    if (kind === 'tuic' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') put('uuid', credentials.uuid)
+    if (kind === 'tuic' || kind === 'vless-reality' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') put('uuid', credentials.uuid)
     if (kind === 'snell' || kind === 'ikev2' || kind === 'wireguard') put('psk', credentials.psk)
     if (kind === 'shadowtls') put('inner_password', credentials.innerPassword)
     if (kind === 'hysteria2') {
@@ -248,7 +253,9 @@ export function AddNodeModal({
       put('bbr_profile', credentials.bbrProfile, !!node)
       put('masquerade', obfsValue === 'off' ? credentials.masquerade.trim() : '', !!node)
     }
-    if (kind === 'anytls' || kind === 'shadowtls' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') {
+    if (kind === 'vless-reality') {
+      put('client_fingerprint', credentials.fingerprint || 'chrome')
+    } else if (kind === 'anytls' || kind === 'shadowtls' || kind === 'vmess-httpupgrade' || kind === 'vmess-ws') {
       put('client_fingerprint', credentials.fingerprint)
     }
     if (kind === 'openvpn') {
@@ -328,6 +335,7 @@ export function AddNodeModal({
               options={choices.filter((protocol) => !protocol.legacy).map((protocol) => ({
                 value: protocol.kind,
                 label: protocol.label,
+                group: protocol.group,
               }))}
             />
             {current.description && (
@@ -363,14 +371,14 @@ export function AddNodeModal({
           </div>
           {!isPortless && node && (
             <p className="mb-3 text-xs leading-relaxed text-[var(--sg-text-secondary)]">
-              {t('当前值已明文回填。只修改需要变化的字段；将某个凭证留空可单独重新生成。')}
+              {t('凭证默认隐藏，点击眼睛可查看并复制。清空凭证后保存会重新生成。')}
             </p>
           )}
 
           {kind === 'hysteria2' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field
+                <Field secret={t}
                   id="node-password"
                   label={t('密码')}
                   value={credentials.primaryPassword}
@@ -389,7 +397,7 @@ export function AddNodeModal({
                   ]}
                 />
                 {(credentials.obfs === 'salamander' || credentials.obfs === 'gecko') && (
-                  <Field
+                  <Field secret={t}
                     id="hy2-obfs-password"
                     label={t('混淆密码')}
                     value={credentials.obfsPassword}
@@ -429,8 +437,8 @@ export function AddNodeModal({
 
           {kind === 'tuic' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
-              <Field id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="tuic-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="tuic-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
                 id="tuic-cc"
                 label={t('拥塞控制')}
@@ -445,9 +453,22 @@ export function AddNodeModal({
             </div>
           )}
 
+          {kind === 'vless-reality' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <Field id="reality-target" label={t('握手目标域名（SNI）')} value={sni} onChange={setSni} placeholder="www.microsoft.com" />
+                <p className="mt-1.5 text-xs text-[var(--sg-text-muted)]">{t('填写支持 TLS 1.3 的外部域名，使用 443 端口。留空默认使用 www.microsoft.com。')}</p>
+              </div>
+              <Field secret={t} id="reality-uuid" label="UUID" value={credentials.uuid} onChange={value => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
+              <SgSelect id="reality-fingerprint" label={t('客户端 TLS 指纹')} value={credentials.fingerprint || 'chrome'}
+                onValueChange={value => setCredential('fingerprint', value)}
+                options={FINGERPRINTS.map(value => ({ value, label: value }))} />
+            </div>
+          )}
+
           {kind === 'anytls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="anytls-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
                 id="anytls-fingerprint"
                 label={t('客户端 TLS 指纹')}
@@ -464,17 +485,17 @@ export function AddNodeModal({
           {(kind === 'naive' || kind === 'masque' || kind === 'http' || kind === 'sstp') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="auth-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
-              <Field id="auth-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="auth-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
 
           {(kind === 'snell' || kind === 'ikev2') && (
-            <Field id="psk-field" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
+            <Field secret={t} id="psk-field" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
           )}
 
           {kind === 'wireguard' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="wg-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="wg-psk" label={t('预共享密钥（PSK）')} value={credentials.psk} onChange={(value) => setCredential('psk', value)} placeholder={t('留空自动生成')} />
               {node?.public_key && (
                 <Field id="wg-pub" label={t('服务端公钥')} value={node.public_key} readOnly />
               )}
@@ -484,7 +505,7 @@ export function AddNodeModal({
           {kind === 'openvpn' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="ovpn-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
-              <Field id="ovpn-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="ovpn-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <SgSelect
                 id="ovpn-network"
                 label={t('传输协议')}
@@ -644,8 +665,8 @@ export function AddNodeModal({
 
           {kind === 'shadowtls' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
-              <Field id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="st-password" label={t('外层密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="st-inner-password" label={t('内部 Shadowsocks 密码')} value={credentials.innerPassword} onChange={(value) => setCredential('innerPassword', value)} placeholder={t('留空自动生成')} />
               <Field id="st-sni" label={t('握手伪装域名（SNI）')} value={sni} onChange={setSni} placeholder={node?.sni || t('留空随机选择域名')} />
               <SgSelect
                 id="st-fingerprint"
@@ -662,7 +683,7 @@ export function AddNodeModal({
 
           {(kind === 'vmess-httpupgrade' || kind === 'vmess-ws') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="vmess-uuid" label="UUID" value={credentials.uuid} onChange={(value) => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
               <Field id="ws-host" label={t('CDN / Host（可选）')} value={wsHost} onChange={setWsHost} placeholder={t('留空默认使用面板域名')} />
               <Field id="ws-path" label={kind === 'vmess-ws' ? 'WebSocket Path' : t('HTTPUpgrade 路径（可选）')} value={wsPath} onChange={setWsPath} placeholder={node?.ws_path || t('留空自动生成随机路径')} />
               <SgSelect
@@ -680,7 +701,7 @@ export function AddNodeModal({
 
           {kind === 'shadowsocks' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field id="ss-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="ss-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
               <Field id="ss-method" label={t('加密方式')} value="aes-256-gcm" readOnly />
             </div>
           )}
@@ -688,7 +709,7 @@ export function AddNodeModal({
           {kind === 'mixed' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field id="mixed-username" label={t('用户名')} value={credentials.username} onChange={(value) => setCredential('username', value)} placeholder={t('留空自动生成')} />
-              <Field id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
+              <Field secret={t} id="mixed-password" label={t('密码')} value={credentials.primaryPassword} onChange={(value) => setCredential('primaryPassword', value)} placeholder={t('留空自动生成')} />
             </div>
           )}
         </div>

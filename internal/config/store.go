@@ -212,6 +212,7 @@ func InboundEqual(a, b Inbound) bool {
 		a.BBRProfile == b.BBRProfile &&
 		a.Masquerade == b.Masquerade &&
 		a.ClientFingerprint == b.ClientFingerprint &&
+		a.ShortID == b.ShortID &&
 		a.PrivateKey == b.PrivateKey &&
 		a.PublicKey == b.PublicKey &&
 		a.ClientPrivateKey == b.ClientPrivateKey &&

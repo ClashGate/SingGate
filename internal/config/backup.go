@@ -24,9 +24,10 @@ var ErrBackupNode = errors.New("backup node protocol or port conflict")
 // These are portable settings only. Never serialize State, Settings, Source,
 // Inbound, a raw server document or the private custom-mode baseline.
 type NodeSpec struct {
-	Name string       `json:"name"`
-	Kind ProtocolKind `json:"kind"`
-	Port int          `json:"port"`
+	Name          string       `json:"name"`
+	Kind          ProtocolKind `json:"kind"`
+	Port          int          `json:"port"`
+	RealityTarget string       `json:"reality_target,omitempty"`
 }
 type defaultBackup struct {
 	Fragment string        `json:"fragment,omitempty"`
@@ -53,7 +54,11 @@ func ExportBackup(st State, _ []byte) ([]byte, error) {
 	}
 	d := &defaultBackup{Fragment: st.Settings.LiveFragment, Server: st.LiveRouting, Client: ClientRouting{}, Nodes: []NodeSpec{}}
 	for _, n := range st.Live {
-		d.Nodes = append(d.Nodes, NodeSpec{n.Name, n.Kind, n.Port})
+		spec := NodeSpec{Name: n.Name, Kind: n.Kind, Port: n.Port}
+		if n.Kind == ProtoReality {
+			spec.RealityTarget = n.SNI
+		}
+		d.Nodes = append(d.Nodes, spec)
 	}
 	b.Managed = d
 	raw, e := json.Marshal(b)
@@ -130,7 +135,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 		if seen[spec.Name] || !NodeNameRe.MatchString(spec.Name) {
 			return plan, ErrBackup
 		}
-		if !IsSupportedProtocol(spec.Kind) {
+		if !IsSupportedProtocol(spec.Kind) || spec.Kind != ProtoReality && spec.RealityTarget != "" {
 			return plan, ErrBackupNode
 		}
 		seen[spec.Name] = true
@@ -151,7 +156,7 @@ func (b Backup) Plan(p Paths, st State, available func(int, []string) bool, clus
 		if spec.Kind != ProtoCloudflared && spec.Kind != ProtoTailscale {
 			portStr = strconv.Itoa(spec.Port)
 		}
-		n, e := BuildInbound(AddInboundInput{Kind: string(spec.Kind), Name: spec.Name, Port: portStr}, next, available)
+		n, e := BuildInbound(AddInboundInput{Kind: string(spec.Kind), Name: spec.Name, Port: portStr, SNI: spec.RealityTarget}, next, available)
 		if e != nil {
 			var ve *ValidationError
 			if errors.As(e, &ve) && (ve.Code == "port_in_use" || ve.Code == "invalid_port" || ve.Code == "invalid_protocol") {

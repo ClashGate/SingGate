@@ -3,6 +3,7 @@ export type ProtocolKind =
   | 'hysteria2'
   | 'tuic'
   | 'anytls'
+  | 'vless-reality'
   | 'naive'
   | 'snell'
   | 'shadowtls'

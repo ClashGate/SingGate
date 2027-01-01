@@ -25,6 +25,7 @@ type ProtocolKind string
 const (
 	ProtoHysteria2        ProtocolKind = "hysteria2"
 	ProtoTUIC             ProtocolKind = "tuic"
+	ProtoReality          ProtocolKind = "vless-reality"
 	ProtoAnyTLS           ProtocolKind = "anytls"
 	ProtoNaive            ProtocolKind = "naive"
 	ProtoSnell            ProtocolKind = "snell"
@@ -113,6 +114,7 @@ type Inbound struct {
 	ObfsPassword      string       `json:"obfs_password,omitempty"`
 	BBRProfile        string       `json:"bbr_profile,omitempty"`
 	Masquerade        string       `json:"masquerade,omitempty"`
+	ShortID           string       `json:"short_id,omitempty"`
 	PaddingScheme     []string     `json:"padding_scheme,omitempty"`
 	ClientFingerprint string       `json:"client_fingerprint,omitempty"`
 	ClashCompatible   *bool        `json:"clash_compatible,omitempty"`
