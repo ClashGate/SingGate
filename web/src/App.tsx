@@ -1,4 +1,5 @@
-import { RailArt } from './components/RailArt'
+import { TrafficTrace, traceWindow, type DownloadSample } from './components/TrafficTrace'
+import { RailArt, type VersionPhase } from './components/RailArt'
 import { copyText } from './lib/clipboard'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -215,7 +216,13 @@ export function App() {
   const [busyKey, renderBusyKey] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
   // A detached panel upgrade is being tracked; the page reloads when it lands.
-  const [upgradeMessage, setUpgradeMessage] = useState('')
+  const [installedVersion, setInstalledVersion] = useState('')
+  const [upgradePhase, setUpgradePhase] = useState<VersionPhase>('idle')
+  useEffect(() => {
+    if (upgradePhase !== 'failed') return
+    const timer = window.setTimeout(() => setUpgradePhase('idle'), 6000)
+    return () => window.clearTimeout(timer)
+  }, [upgradePhase])
   const [loggingOut, setLoggingOut] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const upgradingRef = useRef(false)
@@ -262,8 +269,17 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null)
 
   // Speed calculation between 15s state polls
-  const [trafficRate, setTrafficRate] = useState<{ down: string; seconds: number } | null>(null)
   const trafficSampleRef = useRef<{ down: number; at: number } | null>(null)
+  const [samples, setSamples] = useState<DownloadSample[]>([])
+  const trafficRate = samples.at(-1)
+  useEffect(() => {
+    if (!trafficRate) return
+    const timer = window.setTimeout(() => {
+      trafficSampleRef.current = null
+      setSamples([])
+    }, 60_000)
+    return () => window.clearTimeout(timer)
+  }, [trafficRate])
   const busyKeyRef = useRef('')
   const setBusyKey = useCallback((key: string) => {
     busyKeyRef.current = key
@@ -319,20 +335,23 @@ export function App() {
     setState(next)
     setMetaVersion(next.version)
     if (next.core_version) setMetaCoreVer(next.core_version)
-    const now = Date.now()
-    const down = Number(next.status.traffic_down_bytes || 0)
+    const now = performance.now()
+    const down = next.status.traffic_down_bytes
+    if (!Number.isFinite(down)) {
+      trafficSampleRef.current = null
+      setSamples([])
+      return
+    }
     const prev = trafficSampleRef.current
-    if (!prev || now - prev.at >= 3000) {
+    if (!prev || down < prev.down || now - prev.at >= 3000) {
       trafficSampleRef.current = { down, at: now }
       if (prev) {
         const dt = (now - prev.at) / 1000
-        if (dt > 120 || down < prev.down) {
-          setTrafficRate(null)
+        if (dt > 60 || down < prev.down) {
+          setSamples([])
         } else {
-          setTrafficRate({
-            seconds: Math.round(dt),
-            down: fmtBytes((down - prev.down) / dt),
-          })
+          const sample = { at: now, seconds: Math.round(dt), rate: (down - prev.down) / dt }
+          setSamples(history => [...history.filter(s => now - s.at <= traceWindow), sample])
         }
       }
     }
@@ -342,7 +361,9 @@ export function App() {
   useEffect(() => {
     if (authed) return
     trafficSampleRef.current = null
-    setTrafficRate(null)
+    setSamples([])
+    setInstalledVersion('')
+    setUpgradePhase('idle')
     setAddModalOpen(false)
     setPwModalOpen(false)
     setEditNode(null)
@@ -555,12 +576,11 @@ export function App() {
     async () => {
       if (upgradingRef.current) return
       upgradingRef.current = true
-      setUpgradeMessage(t('升级中…'))
+      setUpgradePhase('installing')
       setUpgrading(true)
       setBusyKey('upgrade')
       const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
       const deadline = Date.now() + 360000
-      let restartShown = false
       while (Date.now() < deadline) {
         await sleep(2000)
         let d: UpgradeStatus | null = null
@@ -571,20 +591,18 @@ export function App() {
             window.location.reload()
             return
           }
-          if (!restartShown) {
-            restartShown = true
-            setUpgradeMessage(t('面板正在重启，请稍候……'))
-          }
+          setUpgradePhase('reconnecting')
           continue
         }
         if (!d) continue
         if (d.state !== 'done') {
-          setUpgradeMessage(t('升级中…'))
+          setUpgradePhase('installing')
           if (d.stale) break
           continue
         }
         if (Number(d.rc) === 0) {
-          setUpgradeMessage('')
+          setInstalledVersion(d.version)
+          setUpgradePhase(d.core_failed ? 'partial' : 'success')
           if (d.core_failed) {
             showToast(
               t('面板已升级到 v{v}，但 singbox 内核本次未更新成功，可稍后重新执行面板升级', { v: d.version }),
@@ -598,13 +616,14 @@ export function App() {
           window.location.reload()
           return
         }
+        setUpgradePhase('failed')
         showToast(t('升级失败'), false, d.tail || '')
         upgradingRef.current = false
         setUpgrading(false)
         setBusyKey('')
         return
       }
-      setUpgradeMessage('')
+      setUpgradePhase('timeout')
       showToast(t('升级超时，正在刷新页面……'), false)
       await sleep(2500)
       window.location.reload()
@@ -615,6 +634,7 @@ export function App() {
   const startUpgrade = useCallback(async (channel?: 'stable' | 'test') => {
     const ok = await runMutation('/api/upgrade', channel ? { channel } : {}, '/api/upgrade', '')
     if (ok) void trackUpgrade()
+    else setUpgradePhase('failed')
   }, [runMutation, trackUpgrade])
 
   function confirmChannel(channel: 'stable' | 'test') {
@@ -636,6 +656,7 @@ export function App() {
       showToast(t('上一个操作还在进行，请稍候'), false)
       return
     }
+    setUpgradePhase('idle')
     setBusyKey('check-update')
     let res: ApiResult | null = null
     try {
@@ -1026,6 +1047,16 @@ export function App() {
   // The About page is opened from Settings, so Settings stays highlighted.
   const navTab: TabKey = activeTab === 'about' ? 'settings' : activeTab
   const panelHasUpdate = !!state.updates?.panel?.has_update && !upgrading
+  const versionPhase: VersionPhase = busyKey === 'check-update' ? 'checking'
+    : busyKey === '/api/upgrade' ? 'installing'
+    : upgradePhase === 'idle' && panelHasUpdate ? 'available' : upgradePhase
+  const upgradeMessage = upgradePhase === 'reconnecting' ? t('面板正在重启，请稍候……')
+    : upgradePhase === 'installing' ? t('升级中…') : ''
+  const versionLabel = {
+    idle: '', available: '', checking: t('检查中…'), installing: t('升级中…'),
+    reconnecting: t('正在重连…'), success: t('升级完成'), partial: t('内核未更新'),
+    failed: t('升级失败'), timeout: t('升级超时'),
+  }[versionPhase]
   const subImportName = state.settings.domain || 'SingGate'
   const subImportURL = state.sub_url
     ? state.sub_import_url ||
@@ -1214,9 +1245,9 @@ export function App() {
                 </div>
 
                 {/* Traffic */}
-                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
+                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell sg-traffic">
                   {glass && <PanelLens tint={0.4} />}
-                  <RailArt metric="traffic" />
+                  <TrafficTrace samples={samples} />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
@@ -1230,7 +1261,7 @@ export function App() {
                     <span>{t('下行速度')}</span>
                     <bdi dir="ltr" className="sg-rail-sub-key tabular-nums"
                       title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
-                      {trafficRate ? `${trafficRate.down}/s` : '—'}
+                      {trafficRate ? `${fmtBytes(trafficRate.rate)}/s` : '—'}
                     </bdi>
                   </div>
                 </div>
@@ -1238,12 +1269,13 @@ export function App() {
                 {/* Versions */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
                   {glass && <PanelLens tint={0.4} />}
-                  <RailArt metric="version" />
+                  <RailArt metric="version" phase={versionPhase} />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
                       <span className="sg-rail-label">{t('版本')}</span>
                     </span>
+                    <span className="sg-version-phase" data-phase={versionPhase} role="status">{versionLabel}</span>
                   </div>
                   <div className="sg-ver-stack">
                     <div className="sg-ver-row">
@@ -1254,8 +1286,8 @@ export function App() {
                     </div>
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('面板')}</span>
-                      <span className="sg-ver-v" dir="ltr">v{state.version}</span>
-                      {panelHasUpdate && state.updates.panel.latest && (
+                      <span className="sg-ver-v" dir="ltr">v{installedVersion || state.version}</span>
+                      {versionPhase === 'available' && state.updates.panel.latest && (
                         <button
                           type="button"
                           onClick={() => void handleCheckUpdate()}
@@ -1426,7 +1458,8 @@ export function App() {
       </div>
 
       {/* Dialogs & Toast */}
-      <TaskDialog title="SingGate" closeLabel={t('关闭')} message={
+      <TaskDialog title="SingGate" decoration={upgrading || busyKey === '/api/upgrade'
+        ? <RailArt metric="version" phase={versionPhase} /> : undefined} closeLabel={t('关闭')} message={
         upgrading ? upgradeMessage
           : busyKey === '/api/upgrade' ? t('正在提交升级请求…')
           : busyKey === '/api/apply' ? t('正在应用配置…') : ''

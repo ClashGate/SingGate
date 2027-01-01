@@ -166,7 +166,8 @@ export function Modal({ progress, locked = !!progress, open, title, subtitle, cl
 }
 
 // Avoid flashing an overlay for fast requests. Background polls never open this dialog.
-export function TaskDialog({ title, message, closeLabel, elapsed, onDismiss }: {
+export function TaskDialog({ title, message, closeLabel, elapsed, onDismiss, decoration }: {
+  decoration?: ReactNode
   title: string
   message: string
   closeLabel: string
@@ -186,6 +187,7 @@ export function TaskDialog({ title, message, closeLabel, elapsed, onDismiss }: {
   if (!active || !visible) return null
   return (
     <Modal open locked={!onDismiss} title={title} closeLabel={closeLabel} onClose={onDismiss ?? (() => {})}>
+      {decoration && <div className="sg-task-art">{decoration}</div>}
       <TaskProgress message={message} elapsed={elapsed} />
     </Modal>
   )
