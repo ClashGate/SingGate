@@ -137,7 +137,7 @@ html[data-theme="dark"] {
   .sg-nav-indicator { background: #8eeaff; box-shadow: 0 0 10px #79ceff; }
   .sg-art { color: color-mix(in srgb,var(--ink) 75%,white); }
   .sg-art-wave { opacity: .58; }
-  .sg-ver-row, .sg-host-row { background: #10182a9c; }
+  .sg-host-row { background: #10182a9c; }
   .sg-rail-icon.is-blue, .sg-setting-icon { color: #9ccfff; }
 }
 @keyframes sleeve-rise {

@@ -262,8 +262,8 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null)
 
   // Speed calculation between 15s state polls
-  const [trafficRate, setTrafficRate] = useState<{ up: string; down: string; seconds: number } | null>(null)
-  const trafficSampleRef = useRef<{ up: number; down: number; at: number } | null>(null)
+  const [trafficRate, setTrafficRate] = useState<{ down: string; seconds: number } | null>(null)
+  const trafficSampleRef = useRef<{ down: number; at: number } | null>(null)
   const busyKeyRef = useRef('')
   const setBusyKey = useCallback((key: string) => {
     busyKeyRef.current = key
@@ -320,19 +320,17 @@ export function App() {
     setMetaVersion(next.version)
     if (next.core_version) setMetaCoreVer(next.core_version)
     const now = Date.now()
-    const up = Number(next.status.traffic_up_bytes || 0)
     const down = Number(next.status.traffic_down_bytes || 0)
     const prev = trafficSampleRef.current
     if (!prev || now - prev.at >= 3000) {
-      trafficSampleRef.current = { up, down, at: now }
+      trafficSampleRef.current = { down, at: now }
       if (prev) {
         const dt = (now - prev.at) / 1000
-        if (dt > 120 || up < prev.up || down < prev.down) {
+        if (dt > 120 || down < prev.down) {
           setTrafficRate(null)
         } else {
           setTrafficRate({
             seconds: Math.round(dt),
-            up: fmtBytes((up - prev.up) / dt),
             down: fmtBytes((down - prev.down) / dt),
           })
         }
@@ -1192,7 +1190,6 @@ export function App() {
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
                       <span className="sg-rail-label">{t('运行状态')}</span>
                     </span>
-                    <span className="sg-rail-mode">{state.custom_active ? t('自定义') : t('面板管理')}</span>
                   </div>
                   <div className="sg-rail-main">
                     <span className={`sg-live-dot is-${coreMeta.tone}`} />
@@ -1225,22 +1222,16 @@ export function App() {
                       <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
                       <span className="sg-rail-label">{t('流量')}</span>
                     </span>
-                    {trafficRate && (
-                      <bdi
-                        dir="ltr"
-                        title={t('最近 {n} 秒的平均速度', { n: trafficRate.seconds })}
-                        className="sg-rail-rate"
-                      >
-                        ↓ {trafficRate.down}/s · ↑ {trafficRate.up}/s
-                      </bdi>
-                    )}
                   </div>
                   <div className="sg-rail-main sg-rail-big font-mono tabular-nums" dir="ltr">
                     {state.status.traffic_display || '0 B'}
                   </div>
-                  <div className="sg-rail-sub tabular-nums" dir="ltr">
-                    <bdi className="sg-rail-chip"><span className="text-[var(--sg-live)]">↓</span> {fmtBytes(state.status.traffic_down_bytes)}</bdi>
-                    <bdi className="sg-rail-chip"><span style={{ color: 'var(--sg-text-secondary)' }}>↑</span> {fmtBytes(state.status.traffic_up_bytes)}</bdi>
+                  <div className="sg-rail-sub">
+                    <span>{t('下行速度')}</span>
+                    <bdi dir="ltr" className="sg-rail-sub-key tabular-nums"
+                      title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
+                      {trafficRate ? `${trafficRate.down}/s` : '—'}
+                    </bdi>
                   </div>
                 </div>
 
@@ -1255,7 +1246,6 @@ export function App() {
                     </span>
                   </div>
                   <div className="sg-ver-stack">
-                    {/* Per-component update shortcuts (ClashGate 1.36 status rail) */}
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('内核')}</span>
                       <span className="sg-ver-v">

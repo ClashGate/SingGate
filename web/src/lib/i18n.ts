@@ -101,7 +101,7 @@ export const EN_UI: Record<string, string> = {
   '保存规则': 'Save rule',
   '自定义服务端': 'Custom server',
   '自定义': 'Custom',
-  '面板管理': 'Panel-managed',
+  '下行速度': 'Download speed',
   '默认出站': 'Default outbound',
   '已同步': 'Synced',
   '重试': 'Retry',

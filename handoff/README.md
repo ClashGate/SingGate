@@ -8,7 +8,7 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 ### Test branch changes
 
-- UI follow-up after 3defbde. Keep the home sections and their data intact. The new decoration uses inline SVG in RailArt and CSS in studio.css. Default uses record rotation and lift, dark uses moving strokes and highlights, and liquid uses floating contours and spring transitions. Keep reduced-motion support and avoid new image assets. The owner wants brief checks for UI changes.
+- UI follow-up after 3defbde. Keep the three home cards. Omit the mode badge. Show combined traffic and sampled download speed only. Keep status and version text unboxed across themes. The new decoration uses inline SVG in RailArt and CSS in studio.css. Default uses record rotation and lift, dark uses moving strokes and highlights, and liquid uses floating contours and spring transitions. Keep reduced-motion support and avoid new image assets. The owner wants brief checks for UI changes.
 - Production build and locale checks passed. Chromium with mock data covered desktop and mobile layouts. The regression harness passed 48 checks before the last empty-state and protocol hint edits. A repeat could not connect to the dev server. No deployment or new package for this follow-up.
 
 - Stable `main` remains at `v0.68`. Keep HY2 TFO unspecified and AnyTLS padding automatic. The owner cancelled the credential reset on protocol changes. Keep the current shared fields. Skip parameter previews and compatibility badges.
