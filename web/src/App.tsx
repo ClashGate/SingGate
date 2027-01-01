@@ -1184,7 +1184,7 @@ export function App() {
                 {/* Core status */}
                 <div data-glass-host={glass ? '' : undefined} className={`sg-rail-cell tone-${coreMeta.tone}`}>
                   {glass && <PanelLens tint={0.4} />}
-                  <RailArt motif="record" />
+                  <RailArt metric="status" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
@@ -1216,7 +1216,7 @@ export function App() {
                 {/* Traffic */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
                   {glass && <PanelLens tint={0.4} />}
-                  <RailArt motif="wave" />
+                  <RailArt metric="traffic" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
@@ -1238,7 +1238,7 @@ export function App() {
                 {/* Versions */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
                   {glass && <PanelLens tint={0.4} />}
-                  <RailArt motif="layers" />
+                  <RailArt metric="version" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
@@ -1255,23 +1255,21 @@ export function App() {
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('面板')}</span>
                       <span className="sg-ver-v" dir="ltr">v{state.version}</span>
-                      <span className="flex items-center gap-1 min-w-0">
-                        {panelHasUpdate && state.updates.panel.latest && (
-                          <button
-                            type="button"
-                            onClick={() => void handleCheckUpdate()}
-                            disabled={busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading}
-                            aria-label={t('检查更新')}
-                            title={t('检查更新')}
-                            className="sg-ver-up"
-                            data-glass-host={glass ? '' : undefined}
-                          >
-                            {glass && <GlassLayer tint={0.52} />}
-                            {busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
-                            <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
-                          </button>
-                        )}
-                      </span>
+                      {panelHasUpdate && state.updates.panel.latest && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCheckUpdate()}
+                          disabled={busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading}
+                          aria-label={t('检查更新')}
+                          title={t('检查更新')}
+                          className="sg-ver-up"
+                          data-glass-host={glass ? '' : undefined}
+                        >
+                          {glass && <GlassLayer tint={0.52} />}
+                          {busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
+                          <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
