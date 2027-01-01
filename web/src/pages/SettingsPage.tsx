@@ -230,7 +230,7 @@ export function SettingsPage({
           className="w-full p-5 sm:p-6 text-start rounded-2xl transition-colors hover:bg-[var(--sg-surface-hover)] flex items-center justify-between gap-4"
         >
           <span className="min-w-0 block">
-            <span className="block text-base font-bold tracking-tight">{liquid && <KeyRound aria-hidden className="sg-setting-icon" />}{t('修改面板密码')}</span>
+            <span className="block text-base font-bold tracking-tight"><KeyRound aria-hidden className="sg-setting-icon" />{t('修改面板密码')}</span>
             {!liquid && <span className="sg-setting-description">{t('更改当前账号的登录密码')}</span>}
           </span>
           <span className="sg-setting-link sg-btn-secondary sg-btn-sm shrink-0">
@@ -242,7 +242,7 @@ export function SettingsPage({
 
       <Panel id="settings-channel-card" className="sg-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-h-[80px]">
         <div className="sg-setting-copy">
-          <h2 className="text-base font-bold tracking-tight">{liquid && <GitBranch aria-hidden className="sg-setting-icon" />}{t('更新通道')}</h2>
+          <h2 className="text-base font-bold tracking-tight"><GitBranch aria-hidden className="sg-setting-icon" />{t('更新通道')}</h2>
           {!liquid && <span className="sg-setting-description">{t('测试版包含新功能，可能不稳定')}</span>}
         </div>
         {liquid ? (
@@ -281,7 +281,7 @@ export function SettingsPage({
       <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <RotateCw aria-hidden className="sg-setting-icon" />}{t('自动更新')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><RotateCw aria-hidden className="sg-setting-icon" />{t('自动更新')}</h2>
             {!liquid && <span className="sg-setting-description">{t('每周自动更新面板和 singbox 内核')}</span>}
           </div>
           <Switch checked={autoUpdate} label={t('自动更新')} busy={autoBusy} onChange={onToggleAutoUpdate} />
@@ -291,7 +291,7 @@ export function SettingsPage({
       <Panel className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <Palette aria-hidden className="sg-setting-icon" />}{t('皮肤')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><Palette aria-hidden className="sg-setting-icon" />{t('皮肤')}</h2>
             {!liquid && <span className="sg-setting-description">{t('外观偏好仅保存在当前浏览器')}</span>}
           </div>
           {liquid ? (
@@ -328,7 +328,7 @@ export function SettingsPage({
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
             <h2 className="text-base font-bold tracking-tight flex items-center gap-2 flex-wrap">
-              {liquid && <Braces aria-hidden className="sg-setting-icon" />}{t('自定义服务端')}
+              <Braces aria-hidden className="sg-setting-icon" />{t('自定义服务端')}
             </h2>
             {!liquid && <span className="sg-setting-description">{t('用 JSON 编辑现有节点、服务端出站、分流规则、日志和 DNS。')}</span>}
           </div>
@@ -344,7 +344,7 @@ export function SettingsPage({
       <Panel id="settings-mcp-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <Cable aria-hidden className="sg-setting-icon" />}{t('MCP 接口')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><Cable aria-hidden className="sg-setting-icon" />{t('MCP 接口')}</h2>
             {!liquid && <span className="sg-setting-description">{t('允许 AI 客户端通过 /mcp 管理面板')}</span>}
           </div>
           <div className="flex items-center gap-4">
@@ -393,7 +393,7 @@ export function SettingsPage({
       <Panel id="settings-remote-control-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center gap-3 min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <Radio aria-hidden className="sg-setting-icon" />}{t('客户端远程控制')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><Radio aria-hidden className="sg-setting-icon" />{t('客户端远程控制')}</h2>
             {!liquid && <span className="sg-setting-description">{t('允许官方 singbox 客户端连接并远程控制内核')}</span>}
           </div>
           <div className="flex items-center gap-4">
@@ -444,7 +444,7 @@ export function SettingsPage({
       <Panel id="settings-backup-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-3">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <Archive aria-hidden className="sg-setting-icon" />}{t('备份与恢复')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><Archive aria-hidden className="sg-setting-icon" />{t('备份与恢复')}</h2>
             {!liquid && <span className="sg-setting-description">{t('导出或恢复配置，不含证书和集群身份')}</span>}
           </div>
           <div className="flex gap-2 shrink-0">
@@ -497,7 +497,7 @@ export function SettingsPage({
       <Panel id="settings-telemetry-card" className="sg-card p-5 sm:p-6 flex flex-col justify-center min-h-[80px]">
         <div className="flex items-center justify-between gap-4">
           <div className="sg-setting-copy">
-            <h2 className="text-base font-bold tracking-tight">{liquid && <ChartNoAxesColumn aria-hidden className="sg-setting-icon" />}{t('匿名统计')}</h2>
+            <h2 className="text-base font-bold tracking-tight"><ChartNoAxesColumn aria-hidden className="sg-setting-icon" />{t('匿名统计')}</h2>
             {!liquid && <span className="sg-setting-description">{t('暂未开放，不收集数据')}</span>}
           </div>
           <Switch checked={false} label={t('匿名统计')} disabled onChange={() => {}} />

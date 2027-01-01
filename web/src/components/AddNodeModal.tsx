@@ -339,7 +339,7 @@ export function AddNodeModal({
               }))}
             />
             {current.description && (
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--sg-text-secondary)]">{current.description}</p>
+              <p key={kind} className="mt-1.5 text-xs leading-relaxed text-[var(--sg-text-secondary)]">{current.description}</p>
             )}
           </div>
         )}

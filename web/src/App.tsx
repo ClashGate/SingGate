@@ -1,3 +1,4 @@
+import { RailArt } from './components/RailArt'
 import { copyText } from './lib/clipboard'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -1068,13 +1069,13 @@ export function App() {
                 onClick={() => selectTab(item.tab)}
                 className={`sg-nav ${active ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
               >
-                {theme === 'default' && active && (
+                {!glass && active && (
                   <motion.span layoutId="nav-indicator" className="sg-nav-indicator" aria-hidden="true"
                     transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }} />
                 )}
                 {glass && active && (
                   <motion.span layoutId="current-section" className="sg-nav-lens" data-glass-host=""
-                    transition={{ type: 'spring', stiffness: 400, damping: 31 }} aria-hidden="true">
+                    transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 31 }} aria-hidden="true">
                     <GlassLayer swell={false} tint={0.58} blur={0} except=".sg-shell" />
                   </motion.span>
                 )}
@@ -1091,7 +1092,7 @@ export function App() {
         <header className="sg-top sticky top-0 z-30">
           <div className="sg-topbar px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="hidden lg:block min-w-0">
-              <h1 className="sg-page-title truncate">{pageTitle}</h1>
+              <h1 key={activeTab} className="sg-page-title truncate">{pageTitle}</h1>
             </div>
             <div className="flex items-center gap-2.5 min-w-0 lg:hidden">
               <img src="/brand/singgate.svg?record3" width="32" height="32" className="shrink-0" alt="" />
@@ -1185,6 +1186,7 @@ export function App() {
                 {/* Core status */}
                 <div data-glass-host={glass ? '' : undefined} className={`sg-rail-cell tone-${coreMeta.tone}`}>
                   {glass && <PanelLens tint={0.4} />}
+                  <RailArt motif="record" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
@@ -1217,6 +1219,7 @@ export function App() {
                 {/* Traffic */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
                   {glass && <PanelLens tint={0.4} />}
+                  <RailArt motif="wave" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
@@ -1244,6 +1247,7 @@ export function App() {
                 {/* Versions */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
                   {glass && <PanelLens tint={0.4} />}
+                  <RailArt motif="layers" />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
                       <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
@@ -1326,10 +1330,13 @@ export function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: glass ? 15 : 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: reduceMotion ? 0 : glass ? 0.32 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="sg-page"
+              initial={reduceMotion ? false : { opacity: 0, x: theme === 'dark' ? -12 : 0, y: glass ? 14 : theme === 'dark' ? 0 : 8 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={{ opacity: 0, y: -4, transition: { duration: reduceMotion ? 0 : 0.09 } }}
+              transition={glass && !reduceMotion
+                ? { type: 'spring', stiffness: 340, damping: 24 }
+                : { duration: reduceMotion ? 0 : 0.26, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === 'home' && (
                 <HomePage

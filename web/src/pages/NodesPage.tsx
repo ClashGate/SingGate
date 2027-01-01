@@ -1,6 +1,6 @@
 import { Panel } from '../components/GlassPanel'
 import { useEffect, useMemo, useRef } from 'react'
-import { Braces, Check, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Braces, Check, Copy, Network, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { SgButton } from '../components/AdaptiveControls'
 import { Spinner } from '../components/Spinner'
 import type { ClientState, ClusterMemberView, InboundView } from '../lib/types'
@@ -170,6 +170,7 @@ export function NodesPage({
               color: 'var(--sg-text-muted)',
             }}
           >
+            <span aria-hidden="true" className="sg-empty-network"><Network size={23} /></span>
             {t('暂无入站节点，点击右上角「添加节点」创建第一个代理入口。')}
           </div>
         ) : (

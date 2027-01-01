@@ -8,6 +8,9 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 ### Test branch changes
 
+- UI follow-up after 3defbde. Keep the home sections and their data intact. The new decoration uses inline SVG in RailArt and CSS in studio.css. Default uses record rotation and lift, dark uses moving strokes and highlights, and liquid uses floating contours and spring transitions. Keep reduced-motion support and avoid new image assets. The owner wants brief checks for UI changes.
+- Production build and locale checks passed. Chromium with mock data covered desktop and mobile layouts. The regression harness passed 48 checks before the last empty-state and protocol hint edits. A repeat could not connect to the dev server. No deployment or new package for this follow-up.
+
 - Stable `main` remains at `v0.68`. Keep HY2 TFO unspecified and AnyTLS padding automatic. The owner cancelled the credential reset on protocol changes. Keep the current shared fields. Skip parameter previews and compatibility badges.
 - Keep one grouped protocol select. Passwords, PSKs and UUIDs use reveal and copy controls. VLESS Reality uses TCP Vision, Chrome by default and a configurable TLS handshake host on port 443 (default www.microsoft.com). Keep private keys out of subscriptions and share URIs. Preserve keys on edit and regenerate on rotation or backup restore.
 - Allow available listener port 443 for DNS, manual and Cloudflare Origin certificates. Reserve it for IP and port validation. Real sing-box 1.14.13 checks passed for generated Reality server and client configurations. No live connectivity test yet.
