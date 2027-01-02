@@ -765,7 +765,7 @@ func configureInbound(in AddInboundInput, st State, inb Inbound, portCheck func(
 			target = inb.SNI
 		}
 		if target == "" {
-			target = "www.microsoft.com"
+			target = randomRealityTarget(BaseDomain(st.Settings))
 		}
 		if !IsValidDomain(target, false) || strings.EqualFold(target, BaseDomain(st.Settings)) {
 			return Inbound{}, NewValidationError("invalid_sni", nil)

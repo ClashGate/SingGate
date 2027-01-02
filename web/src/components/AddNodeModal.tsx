@@ -454,15 +454,21 @@ export function AddNodeModal({
           )}
 
           {kind === 'vless-reality' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <Field id="reality-target" label={t('握手目标域名（SNI）')} value={sni} onChange={setSni} placeholder="www.microsoft.com" />
-                <p className="mt-1.5 text-xs text-[var(--sg-text-muted)]">{t('填写支持 TLS 1.3 的外部域名，使用 443 端口。留空默认使用 www.microsoft.com。')}</p>
+            <div className="space-y-3">
+              <div>
+                <Field id="reality-target" label={t('握手目标域名（SNI）')} value={sni} onChange={setSni}
+                  placeholder={node?.sni || t('留空随机选择域名')} />
+                <p className="mt-1.5 text-xs text-[var(--sg-text-muted)]">
+                  {t('填写支持 TLS 1.3 的外部域名，使用 443 端口。')}
+                  {' '}{node?.sni ? t('留空保留当前域名。') : t('留空时从默认清单中随机选择。')}
+                </p>
               </div>
-              <Field secret={t} id="reality-uuid" label="UUID" value={credentials.uuid} onChange={value => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
-              <SgSelect id="reality-fingerprint" label={t('客户端 TLS 指纹')} value={credentials.fingerprint || 'chrome'}
-                onValueChange={value => setCredential('fingerprint', value)}
-                options={FINGERPRINTS.map(value => ({ value, label: value }))} />
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                <Field secret={t} id="reality-uuid" label="UUID" value={credentials.uuid} onChange={value => setCredential('uuid', value)} placeholder={t('留空自动生成')} />
+                <SgSelect id="reality-fingerprint" label={t('客户端 TLS 指纹')} value={credentials.fingerprint || 'chrome'}
+                  onValueChange={value => setCredential('fingerprint', value)}
+                  options={FINGERPRINTS.map(value => ({ value, label: value }))} />
+              </div>
             </div>
           )}
 

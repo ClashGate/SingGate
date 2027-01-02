@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -103,6 +104,22 @@ func TestRealityPortAndTarget(t *testing.T) {
 		in.SNI = target
 		if _, err := BuildInbound(in, State{Settings: Settings{CertMode: CertModeDNS, Domain: "gateway.example.org"}}, nil); err == nil {
 			t.Fatal("bad target accepted")
+		}
+	}
+}
+
+func TestRealityDefaultTarget(t *testing.T) {
+	for _, local := range realityTargets {
+		st := State{Settings: Settings{CertMode: CertModeDNS, Domain: local}}
+		input := AddInboundInput{Kind: string(ProtoReality), Port: "443", SNI: "  "}
+		n, err := BuildInbound(input, st, nil)
+		if err != nil || n.SNI == local || !slices.Contains(realityTargets, n.SNI) {
+			t.Fatalf("local %q: target %q, error %v", local, n.SNI, err)
+		}
+		st.Inbounds = []Inbound{n}
+		edited, err := UpdateInbound(AddInboundInput{Name: "Renamed"}, st, 0, nil)
+		if err != nil || edited.SNI != n.SNI {
+			t.Fatalf("edit changed target %q to %q: %v", n.SNI, edited.SNI, err)
 		}
 	}
 }

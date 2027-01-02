@@ -4,9 +4,33 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"strings"
 )
 
 const visionFlow = "xtls-rprx-vision"
+
+// Keep TLS 1.3 handshake targets separate from the ShadowTLS defaults.
+var realityTargets = []string{
+	"www.microsoft.com",
+	"www.apple.com",
+	"www.cloudflare.com",
+	"addons.mozilla.org",
+	"www.nvidia.com",
+	"www.samsung.com",
+}
+
+func randomRealityTarget(local string) string {
+	candidates := make([]string, 0, len(realityTargets))
+	for _, host := range realityTargets {
+		if !strings.EqualFold(host, local) {
+			candidates = append(candidates, host)
+		}
+	}
+	if len(candidates) == 0 {
+		return ""
+	}
+	return candidates[cryptoRandInt(0, len(candidates)-1)]
+}
 
 func rotateReality(n *Inbound) {
 	key, err := ecdh.X25519().GenerateKey(rand.Reader)
