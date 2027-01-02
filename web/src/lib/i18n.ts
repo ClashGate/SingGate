@@ -102,10 +102,12 @@ export const EN_UI: Record<string, string> = {
   '每行一条，域名前加 = 仅匹配该域名': 'One per line. Prefix a domain with = for an exact match.',
   '保存规则': 'Save rule',
   '自定义服务端': 'Custom server',
-  '自定义': 'Custom',
   '节点全部离线': 'All nodes offline',
   '部分节点离线': 'Some nodes offline',
   '总流量': 'Total traffic',
+  '面板版本': 'Panel version',
+  '更新至 v{v}': 'Update to v{v}',
+  '采样中': 'Sampling',
   '下行速度': 'Download speed',
   '默认出站': 'Default outbound',
   '已同步': 'Synced',
@@ -296,9 +298,6 @@ export const EN_UI: Record<string, string> = {
   '本地订阅备份未更新（{files}）。请检查磁盘空间和目录权限，再到节点页刷新节点。': 'Local subscription backups could not be updated ({files}). Check disk space and directory permissions, then refresh nodes on the Nodes page.',
   '流量': 'Traffic',
   '最近 {n} 秒的平均速度': 'Average speed over the last {n} seconds',
-  '版本': 'Versions',
-  '内核': 'Core',
-  '面板': 'Panel',
   '没有找到有效的 HTTPS 证书，客户端可能无法连接或更新订阅':
     'No valid HTTPS certificate detected; clients may fail to connect or update subscriptions',
   '证书已过期，客户端无法连接或更新订阅':

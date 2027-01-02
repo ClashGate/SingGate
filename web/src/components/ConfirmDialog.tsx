@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { Modal } from './Modal'
 import { SgButton } from './AdaptiveControls'
 
 export interface ConfirmState {
   open: boolean
+  decoration?: ReactNode
   title: string
   message: string
   confirmText: string
@@ -30,6 +32,7 @@ export function ConfirmDialog({ dialog, t, onClose }: ConfirmDialogProps) {
 
   return (
     <Modal open={dialog.open} title={dialog.title || t('确认操作')} closeLabel={t('关闭')} onClose={cancel}>
+      {dialog.decoration && <div className="sg-task-art">{dialog.decoration}</div>}
       <p className="text-sm leading-relaxed sg-wrap" style={{ color: 'var(--sg-text-secondary)' }}>
         {dialog.message}
       </p>

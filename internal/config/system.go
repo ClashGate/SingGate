@@ -417,6 +417,7 @@ type TrafficTracker struct {
 	connState map[string]NodeTraffic
 	dirty     bool
 	lastSaved time.Time
+	downloads downloadWindow
 }
 
 // NewTrafficTracker initializes a tracker backed by traffic.json.
@@ -472,6 +473,7 @@ func (t *TrafficTracker) PollWithSaveInterval(settings Settings, minSaveInterval
 	}
 
 	t.mu.Lock()
+	t.downloads.record(time.Now(), snap.DownloadTotal)
 	changed := false
 	if snap.UploadTotal >= t.store.LastCoreUp {
 		delta := snap.UploadTotal - t.store.LastCoreUp

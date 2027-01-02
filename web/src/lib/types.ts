@@ -54,7 +54,14 @@ export interface PublicSettings {
   tailscale?: PublicTailscaleSettings
 }
 
+export interface DownloadSample {
+  at: number
+  rate: number
+  seconds: number
+}
+
 export interface StatusView {
+  download_history?: DownloadSample[]
   active: string
   live_total: number
   live_up: number

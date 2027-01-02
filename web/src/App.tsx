@@ -1,5 +1,5 @@
-import { TrafficTrace, traceWindow, type DownloadSample } from './components/TrafficTrace'
-import { RailArt, type VersionPhase } from './components/RailArt'
+import { HomeMetrics } from './components/HomeMetrics'
+import { VersionArt, type VersionPhase } from './components/RailArt'
 import { copyText } from './lib/clipboard'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -9,12 +9,9 @@ import {
   Route,
   Braces,
   SquareArrowUpRight,
-  Activity,
   Send,
   UserRound,
   ArrowUp,
-  ArrowDown,
-  ArrowRightLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -91,15 +88,6 @@ function tabFromPath(pathname: string): TabKey {
   if (pathname === '/settings') return 'settings'
   if (pathname === '/about') return 'about'
   return 'home'
-}
-
-function fmtBytes(b: number): string {
-  const n = Math.max(0, Number(b) || 0)
-  if (n >= 1024 ** 4) return `${(n / 1024 ** 4).toFixed(2)} TB`
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`
-  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`
-  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`
-  return `${Math.round(n)} B`
 }
 
 function LanguageMenu({
@@ -269,18 +257,6 @@ export function App() {
   })
   const toastTimerRef = useRef<number | null>(null)
 
-  // Speed calculation between 15s state polls
-  const trafficSampleRef = useRef<{ down: number; at: number } | null>(null)
-  const [samples, setSamples] = useState<DownloadSample[]>([])
-  const trafficRate = samples.at(-1)
-  useEffect(() => {
-    if (!trafficRate) return
-    const timer = window.setTimeout(() => {
-      trafficSampleRef.current = null
-      setSamples([])
-    }, 60_000)
-    return () => window.clearTimeout(timer)
-  }, [trafficRate])
   const busyKeyRef = useRef('')
   const setBusyKey = useCallback((key: string) => {
     busyKeyRef.current = key
@@ -336,33 +312,11 @@ export function App() {
     setState(next)
     setMetaVersion(next.version)
     if (next.core_version) setMetaCoreVer(next.core_version)
-    const now = performance.now()
-    const down = next.status.traffic_down_bytes
-    if (!Number.isFinite(down)) {
-      trafficSampleRef.current = null
-      setSamples([])
-      return
-    }
-    const prev = trafficSampleRef.current
-    if (!prev || down < prev.down || now - prev.at >= 3000) {
-      trafficSampleRef.current = { down, at: now }
-      if (prev) {
-        const dt = (now - prev.at) / 1000
-        if (dt > 60 || down < prev.down) {
-          setSamples([])
-        } else {
-          const sample = { at: now, seconds: Math.round(dt), rate: (down - prev.down) / dt }
-          setSamples(history => [...history.filter(s => now - s.at <= traceWindow), sample])
-        }
-      }
-    }
   }, [])
 
   // Never carry a revealed QR, edit form or confirmation into a new session.
   useEffect(() => {
     if (authed) return
-    trafficSampleRef.current = null
-    setSamples([])
     setInstalledVersion('')
     setUpgradePhase('idle')
     setAddModalOpen(false)
@@ -684,6 +638,7 @@ export function App() {
       setConfirm({
         open: true,
         title: t('检查更新'),
+        decoration: <VersionArt phase="available" />,
         message: t('检测到新版本 v{latest}（当前版本 v{current}），是否立即升级？', { latest, current }),
         confirmText: t('立即升级'),
         tone: 'default',
@@ -826,26 +781,6 @@ export function App() {
     void runMutation('/api/settings', { auto_update: next }, '/api/settings', '')
   }
 
-  // Core status helpers
-  const coreMeta = useMemo(() => {
-    const act = state?.status.active || 'unknown'
-    const textMap: Record<string, string> = {
-      active: t('运行中'),
-      inactive: t('已停止'),
-      failed: t('失败'),
-      activating: t('启动中'),
-    }
-    const total = state?.status.live_total ?? 0
-    const online = state?.status.live_up ?? 0
-    if (act === 'active' && total > 0 && online < total) {
-      return online === 0
-        ? { label: t('节点全部离线'), tone: 'bad' }
-        : { label: t('部分节点离线'), tone: 'warn' }
-    }
-    const tone = act === 'active' ? 'ok' : act === 'inactive' || act === 'failed' ? 'bad' : 'warn'
-    return { label: textMap[act] || t('未知'), tone }
-  }, [state?.status.active, state?.status.live_total, state?.status.live_up, t])
-
   const certAlert = useMemo(() => {
     if (!state) return ''
     const c = state.cert
@@ -862,17 +797,6 @@ export function App() {
     }
     return ''
   }, [state, t])
-
-  const coreUptimeText = useMemo(() => {
-    const sec = state?.status.uptime_s
-    if (sec === null || sec === undefined || sec < 0) return ''
-    const d = Math.floor(sec / 86400)
-    const h = Math.floor((sec % 86400) / 3600)
-    const m = Math.floor((sec % 3600) / 60)
-    if (d > 0) return t('已运行 {d} 天 {h} 小时', { d, h })
-    if (h > 0) return t('已运行 {h} 小时 {m} 分钟', { h, m })
-    return t('已运行 {m} 分钟', { m: Math.max(1, m) })
-  }, [state?.status.uptime_s, t])
 
   const mobileNav = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -1054,12 +978,6 @@ export function App() {
     : upgradePhase === 'idle' && panelHasUpdate ? 'available' : upgradePhase
   const upgradeMessage = upgradePhase === 'reconnecting' ? t('面板正在重启，请稍候……')
     : upgradePhase === 'installing' ? t('升级中…') : ''
-  const versionLabel = {
-    idle: '', available: '', checking: '', installing: t('升级中…'),
-    reconnecting: t('正在重连…'), success: t('升级完成'), partial: t('内核未更新'),
-    failed: t('升级失败'), timeout: t('升级超时'),
-  }[versionPhase]
-  const [speedValue, speedUnit] = trafficRate ? fmtBytes(trafficRate.rate).split(' ') : ['—', '']
   const subImportName = state.settings.domain || 'SingGate'
   const subImportURL = state.sub_url
     ? state.sub_import_url ||
@@ -1214,99 +1132,8 @@ export function App() {
           {/* Home 3-Column Status Rail */}
           {activeTab === 'home' && (
             <div className="space-y-3">
-              <div className="sg-rail">
-                {/* Core status */}
-                <div data-glass-host={glass ? '' : undefined} className={`sg-rail-cell tone-${coreMeta.tone}`}>
-                  {glass && <PanelLens tint={0.4} />}
-                  <RailArt metric="status" />
-                  <div className="sg-rail-head">
-                    <span className="sg-rail-title">
-                      <span className={`sg-rail-icon is-${coreMeta.tone}`}><Activity size={14} /></span>
-                      <span className="sg-rail-label">{t('运行状态')}</span>
-                    </span>
-                  </div>
-                  <div className="sg-rail-main">
-                    <span className={`sg-live-dot is-${coreMeta.tone}`} />
-                    <span className="sg-rail-big">{coreMeta.label}</span>
-                  </div>
-                  <div className="sg-rail-sub">
-                    <span className="sg-rail-sub-key">
-                      {state.status.live_total > 0
-                        ? t('节点 {up}/{total} 在线', {
-                            up: state.status.live_up,
-                            total: state.status.live_total,
-                          })
-                        : t('还没有节点')}
-                    </span>
-                    {coreUptimeText && (
-                      <>
-                        <span className="sg-rail-sep" aria-hidden="true" />
-                        <span className="truncate">{coreUptimeText}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Traffic */}
-                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell sg-traffic">
-                  {glass && <PanelLens tint={0.4} />}
-                  <div className="sg-rail-head">
-                    <span className="sg-rail-title">
-                      <span className="sg-rail-icon is-blue"><ArrowRightLeft size={14} /></span>
-                      <span className="sg-rail-label">{t('流量')}</span>
-                    </span>
-                    <span className="sg-speed-label"><ArrowDown size={15} aria-hidden />{t('下行速度')}</span>
-                  </div>
-                  <div className="sg-traffic-values">
-                    <bdi className="sg-traffic-total" dir="ltr" title={t('总流量')}>{state.status.traffic_display || '0 B'}</bdi>
-                    <bdi className="sg-speed" dir="ltr"
-                      title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
-                      {speedValue}{speedUnit && <span className="sg-speed-unit">{speedUnit}/s</span>}
-                    </bdi>
-                  </div>
-                  <TrafficTrace samples={samples} />
-                </div>
-
-                {/* Versions */}
-                <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell">
-                  {glass && <PanelLens tint={0.4} />}
-                  <RailArt metric="version" phase={versionPhase} />
-                  <div className="sg-rail-head">
-                    <span className="sg-rail-title">
-                      <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
-                      <span className="sg-rail-label">{t('版本')}</span>
-                    </span>
-                  </div>
-                  <div className="sg-ver-stack">
-                    <div className="sg-ver-row">
-                      <span className="sg-ver-k">{t('内核')}</span>
-                      <span className="sg-ver-v">
-                        {state.core_version ? `singbox v${state.core_version}` : '—'}
-                      </span>
-                    </div>
-                    <div className="sg-ver-row">
-                      <span className="sg-ver-k">{t('面板')}</span>
-                      <span className="sg-ver-v" dir="ltr">v{installedVersion || state.version}</span>
-                      <span className="sg-version-phase" data-phase={versionPhase} role="status">{versionLabel}</span>
-                      {versionPhase === 'available' && state.updates.panel.latest && (
-                        <button
-                          type="button"
-                          onClick={() => void handleCheckUpdate()}
-                          disabled={busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading}
-                          aria-label={t('检查更新')}
-                          title={t('检查更新')}
-                          className="sg-ver-up"
-                          data-glass-host={glass ? '' : undefined}
-                        >
-                          {glass && <GlassLayer tint={0.52} />}
-                          {busyKey === 'check-update' || busyKey === '/api/upgrade' || upgrading ? <Spinner size={11} /> : <ArrowUp size={11} />}
-                          <bdi dir="ltr">v{state.updates.panel.latest}</bdi>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <HomeMetrics state={state} phase={versionPhase} installedVersion={installedVersion}
+                t={t} onCheck={handleCheckUpdate} />
 
               {/* Certificate warning alert (shown only when expiring/missing) */}
               {certAlert && (
@@ -1460,7 +1287,7 @@ export function App() {
 
       {/* Dialogs & Toast */}
       <TaskDialog title="SingGate" decoration={upgrading || busyKey === '/api/upgrade'
-        ? <RailArt metric="version" phase={versionPhase} /> : undefined} closeLabel={t('关闭')} message={
+        ? <VersionArt phase={versionPhase} /> : undefined} closeLabel={t('关闭')} message={
         upgrading ? upgradeMessage
           : busyKey === '/api/upgrade' ? t('正在提交升级请求…')
           : busyKey === '/api/apply' ? t('正在应用配置…') : ''

@@ -1,47 +1,112 @@
-import { memo, useId } from 'react'
-import { useThemeMode } from '../lib/theme-context'
+import { useEffect, useId, useState, type PointerEvent } from 'react'
+import { ArrowDown, ArrowRightLeft } from 'lucide-react'
+import { Panel } from './GlassPanel'
+import type { TranslateMetric } from './HomeMetrics'
+import type { DownloadSample } from '../lib/types'
 
-export type DownloadSample = { at: number; rate: number; seconds: number }
-export const traceWindow = 300_000
+const traceWindow = 300_000
 
-// Right-align samples by time, including early refreshes after panel actions.
-// The endpoint is the same interval average as the number printed beside it.
-export const TrafficTrace = memo(function TrafficTrace({ samples }: { samples: DownloadSample[] }) {
-  const theme = useThemeMode()
-  const id = useId()
+function formatRate(rate: number) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  while (rate >= 1024 && i < units.length - 1) {
+    rate /= 1024
+    i++
+  }
+  return [rate.toFixed(i < 2 ? 0 : i === 2 ? 1 : 2), units[i] + '/s']
+}
+
+const endX = 314
+const floorY = 46
+
+// Interpolate only between measured points. Horizontal tangents keep each
+// segment within its two endpoints, even when the sampling interval varies.
+function trace(samples: DownloadSample[]) {
   const latest = samples.at(-1)
-  if (!latest) return null
+  if (!latest) return { points: [], line: '', start: 0 }
+  const span = Math.min(traceWindow, Math.max(60_000, latest.at - samples[0].at + samples[0].seconds * 1000))
   const peak = Math.max(1024, ...samples.map(s => s.rate))
-  const span = Math.max(60_000, latest.at - samples[0].at)
   const points = samples.map(s => ({
-    x: 170 - (latest.at - s.at) * 164 / span,
-    y: 26 - 20 * s.rate / peak,
+    x: endX * (1 - (latest.at - s.at) / span),
+    y: floorY - 37 * s.rate / peak,
+    sample: s,
   }))
-  const last = points[points.length - 1]
-  // Show the measured interval even when only one poll has completed.
-  if (points.length === 1) points.unshift({ x: 170 - 164 * latest.seconds * 1000 / span, y: last.y })
-  const line = 'M' + points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L')
-  const flowing = latest.rate > 0
-  const duration = Math.max(1.25, 5 - Math.log2(1 + latest.rate / 1024) * .25)
+  const start = Math.max(0, points[0].x - endX * samples[0].seconds * 1000 / span)
+  let line = `M${start} ${points[0].y} H${points[0].x}`
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1], next = points[i]
+    const mid = (prev.x + next.x) / 2
+    line += ` C${mid} ${prev.y} ${mid} ${next.y} ${next.x} ${next.y}`
+  }
+  return { points, line, start }
+}
+
+interface TrafficProps {
+  samples?: DownloadSample[]
+  total: string
+  active: boolean
+  t: TranslateMetric
+}
+
+export function TrafficCard({ samples, total, active, t }: TrafficProps) {
+  const id = useId()
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    setExpired(false)
+    if (!samples?.length) return
+    const timer = window.setTimeout(() => setExpired(true), 60_000)
+    return () => window.clearTimeout(timer)
+  }, [samples])
+  const { points, line, start } = trace(expired || !active ? [] : samples ?? [])
+  const last = points.at(-1)
+  const selected = points.find(p => p.sample.at === cursor)
+  const current = selected ?? last
+  const [amount, unit] = total.split(' ')
+  const [speed, speedUnit] = current ? formatRate(current.sample.rate) : []
+  const flowing = last && last.sample.rate > 0 && !selected
+  const duration = flowing ? Math.max(1.25, 5 - Math.log2(1 + last.sample.rate / 1024) * .25) : 0
+
+  function inspect(e: PointerEvent<SVGSVGElement>) {
+    if (!last || e.pointerType === 'touch') return
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    const x = (e.clientX - left) * 330 / width
+    if (x < start) return setCursor(null)
+    const nearest = points.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)
+    setCursor(nearest.sample.at)
+  }
+
   return (
-    <svg className="sg-trace" aria-hidden="true" viewBox="0 0 180 32" preserveAspectRatio="none" fill="none">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop stopColor="currentColor" stopOpacity=".36" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d="M6 26H170" stroke="currentColor" opacity=".28" strokeDasharray="2 5" />
-      <path d={`${line} V31 H${points[0].x} Z`} fill={`url(#${id})`} />
-      <path d={line} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      {flowing && theme !== 'liquid' &&
-        <path className="sg-flow" d={line} pathLength="100" stroke={theme === 'dark' ? 'white' : 'currentColor'}
-          strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
-          strokeDasharray={theme === 'dark' ? '1 24' : '14 86'} style={{ animationDuration: `${duration}s` }} />}
-      <g transform={`translate(170 ${last.y})`}>
-        {flowing && <circle className="sg-sample-ring" r="7" stroke="currentColor" style={{ animationDuration: `${duration}s` }} />}
-        <circle r="3.5" fill="currentColor" />
-      </g>
-    </svg>
+    <Panel className="metric metric-traffic">
+      <div className="metric-heading"><ArrowRightLeft />{t('总流量')}</div>
+      <div className="metric-heading down-label">
+        <ArrowDown />{selected ? new Date(selected.sample.at).toLocaleTimeString([], { hour12: false }) : t('下行速度')}
+      </div>
+      <strong className="metric-main" dir="ltr">{amount} <small>{unit}</small></strong>
+      <bdi className="down-value" dir="ltr" title={current && t('最近 {n} 秒的平均速度', { n: current.sample.seconds })}>
+        {current ? <>{speed} <small>{speedUnit}</small></> : <span className="sampling">{active && !expired ? t('采样中') : '—'}</span>}
+      </bdi>
+      <svg className="download-trace" viewBox="0 0 330 56" preserveAspectRatio="none"
+        onPointerMove={inspect} onPointerLeave={() => setCursor(null)} aria-hidden fill="none">
+        <defs>
+          <linearGradient id={id} x2="0" y2="1">
+            <stop stopColor="currentColor" stopOpacity=".32" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M0 46H330 M0 26H330 M0 6H330" stroke="currentColor" opacity=".19" strokeDasharray="1 4" />
+        {current ? <>
+          <path d={`${line} V56 H${start} Z`} fill={`url(#${id})`} />
+          <path d={line} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+          {flowing && <path className="trace-light" d={line} pathLength="100" strokeWidth="3.5"
+            strokeLinecap="round" style={{ animationDuration: `${duration}s` }} />}
+          {selected && <path stroke="currentColor" opacity=".55" strokeDasharray="3 2" d={`M${current.x} 0V56`} />}
+          <g transform={`translate(${current.x} ${current.y})`}>
+            {flowing && <circle className="trace-halo" r="8" fill="currentColor" opacity=".24" />}
+            <circle r="4" fill="currentColor" stroke="var(--rim)" strokeWidth="1.6"/>
+          </g>
+        </> : <path className={active && !expired ? 'trace-wait' : 'trace-empty'} d="M0 46H330" stroke="currentColor" strokeWidth="2" />}
+      </svg>
+    </Panel>
   )
-})
+}

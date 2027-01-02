@@ -77,16 +77,17 @@ type PublicSettings struct {
 
 // StatusView summarizes runtime status, live node counts, and persistent traffic counters.
 type StatusView struct {
-	Active            string `json:"active"`
-	LiveTotal         int    `json:"live_total"`
-	LiveUp            int    `json:"live_up"`
-	InboundTotal      int    `json:"inbound_total"`
-	InboundListening  int    `json:"inbound_listening"`
-	UptimeS           *int64 `json:"uptime_s"`
-	TrafficUpBytes    uint64 `json:"traffic_up_bytes"`
-	TrafficDownBytes  uint64 `json:"traffic_down_bytes"`
-	TrafficTotalBytes uint64 `json:"traffic_total_bytes"`
-	TrafficDisplay    string `json:"traffic_display"`
+	DownloadHistory   []config.DownloadSample `json:"download_history,omitempty"`
+	Active            string                  `json:"active"`
+	LiveTotal         int                     `json:"live_total"`
+	LiveUp            int                     `json:"live_up"`
+	InboundTotal      int                     `json:"inbound_total"`
+	InboundListening  int                     `json:"inbound_listening"`
+	UptimeS           *int64                  `json:"uptime_s"`
+	TrafficUpBytes    uint64                  `json:"traffic_up_bytes"`
+	TrafficDownBytes  uint64                  `json:"traffic_down_bytes"`
+	TrafficTotalBytes uint64                  `json:"traffic_total_bytes"`
+	TrafficDisplay    string                  `json:"traffic_display"`
 }
 
 // InboundView represents one row on the Nodes page (either a draft node or a pending-delete live node).
@@ -343,6 +344,7 @@ func (s *Server) buildClientState(csrf string) ClientState {
 			Tailscale:            ts,
 		},
 		Status: StatusView{
+			DownloadHistory:   s.traffic.DownloadHistory(),
 			Active:            coreSt.Active,
 			LiveTotal:         len(st.Live),
 			LiveUp:            liveUp,
