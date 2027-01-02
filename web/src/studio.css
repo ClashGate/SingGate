@@ -297,44 +297,45 @@ html[data-theme="dark"] {
   .sg-art { transition: opacity .3s; }
 }
 
-/* The line follows actual sample timestamps. Only the highlight travels. */
-/* Give the chart its own track so it never runs through the numbers. */
-html .sg-shell .sg-rail-cell.sg-traffic {
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 10px;
-  justify-items: start;
-  text-align: start;
+/* Pair each value with the heading above it. The trace belongs to download speed. */
+.sg-shell .sg-rail-cell.sg-traffic {
+  --speed-color: #205dc1;
   container-type: inline-size;
+  justify-items: stretch;
+  grid-template-rows: auto minmax(32px,auto) 24px;
 }
-.sg-traffic > :is(.sg-rail-head,.sg-speed,.sg-traffic-total) { grid-column: 1; }
-.sg-speed, .sg-traffic-total {
+html[data-theme="dark"] .sg-traffic { --speed-color: #72deff; }
+html[data-theme="liquid"] .sg-traffic { --speed-color: #134997; }
+.sg-speed-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--speed-color);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sg-traffic-values {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.sg-speed {
-  align-self: center;
-  color: var(--sg-rail-value);
-  font-size: clamp(23px, 10cqi, 32px);
+  letter-spacing: -.035em;
   font-weight: 650;
-  line-height: 1.12;
-  letter-spacing: -.04em;
+  line-height: 1.15;
+  flex-wrap: wrap;
 }
-.sg-speed-unit { font-size: 14px; letter-spacing: 0; color: var(--sg-accent-text); }
-.sg-traffic-total { font-size: 13px; color: var(--sg-text-secondary); }
-.sg-traffic-total bdi { color: var(--sg-text); font-weight: 550; }
+.sg-traffic-total { color: var(--sg-rail-value); font-size: clamp(18px, 7.8cqi, 26px); }
+.sg-speed { margin-inline-start: auto; color: var(--speed-color); font-size: clamp(21px, 9.4cqi, 32px); }
+.sg-speed-unit { margin-inline-start: 4px; font-size: .5em; letter-spacing: 0; font-weight: 550; }
 .sg-traffic .sg-trace {
-  grid-area: 1 / 2 / 4 / 3;
-  align-self: center;
-  width: 100%;
-  max-height: 100px;
-  color: #316bd7;
+  grid-row: 3;
+  justify-self: end;
+  width: 48%;
+  height: 24px;
+  color: var(--speed-color);
   pointer-events: none;
 }
-html[data-theme="dark"] .sg-trace { color: #62dfff; }
-html[data-theme="liquid"] .sg-trace { color: #1851b9; }
 .sg-flow, .sg-sample-ring { display: none; }
 .sg-version-phase {
   color: var(--sg-accent-text);

@@ -14,6 +14,7 @@ import {
   UserRound,
   ArrowUp,
   ArrowDown,
+  ArrowRightLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -1251,18 +1252,17 @@ export function App() {
                   {glass && <PanelLens tint={0.4} />}
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
-                      <span className="sg-rail-icon is-blue"><ArrowDown size={14} /></span>
-                      <span className="sg-rail-label">{t('下行速度')}</span>
+                      <span className="sg-rail-icon is-blue"><ArrowRightLeft size={14} /></span>
+                      <span className="sg-rail-label">{t('流量')}</span>
                     </span>
+                    <span className="sg-speed-label"><ArrowDown size={15} aria-hidden />{t('下行速度')}</span>
                   </div>
-                  <div className="sg-speed" dir="ltr"
-                    title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
-                    <span>{speedValue}</span>
-                    {speedUnit && <span className="sg-speed-unit">{speedUnit}/s</span>}
-                  </div>
-                  <div className="sg-traffic-total">
-                    <span>{t('总流量')}</span>
-                    <bdi dir="ltr">{state.status.traffic_display || '0 B'}</bdi>
+                  <div className="sg-traffic-values">
+                    <bdi className="sg-traffic-total" dir="ltr" title={t('总流量')}>{state.status.traffic_display || '0 B'}</bdi>
+                    <bdi className="sg-speed" dir="ltr"
+                      title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
+                      {speedValue}{speedUnit && <span className="sg-speed-unit">{speedUnit}/s</span>}
+                    </bdi>
                   </div>
                   <TrafficTrace samples={samples} />
                 </div>
