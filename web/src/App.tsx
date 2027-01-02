@@ -13,7 +13,7 @@ import {
   Send,
   UserRound,
   ArrowUp,
-  ArrowUpDown,
+  ArrowDown,
   Check,
   ChevronDown,
   ChevronRight,
@@ -834,14 +834,15 @@ export function App() {
       failed: t('失败'),
       activating: t('启动中'),
     }
-    const label = textMap[act] || t('未知')
-    let tone: 'ok' | 'warn' | 'bad' = 'ok'
-    if (act === 'inactive' || act === 'failed') tone = 'bad'
-    else if (act !== 'active') tone = 'warn'
-    else if ((state?.status.live_total || 0) > 0 && (state?.status.live_up || 0) < (state?.status.live_total || 0)) {
-      tone = 'warn'
+    const total = state?.status.live_total ?? 0
+    const online = state?.status.live_up ?? 0
+    if (act === 'active' && total > 0 && online < total) {
+      return online === 0
+        ? { label: t('节点全部离线'), tone: 'bad' }
+        : { label: t('部分节点离线'), tone: 'warn' }
     }
-    return { label, tone }
+    const tone = act === 'active' ? 'ok' : act === 'inactive' || act === 'failed' ? 'bad' : 'warn'
+    return { label: textMap[act] || t('未知'), tone }
   }, [state?.status.active, state?.status.live_total, state?.status.live_up, t])
 
   const certAlert = useMemo(() => {
@@ -1053,10 +1054,11 @@ export function App() {
   const upgradeMessage = upgradePhase === 'reconnecting' ? t('面板正在重启，请稍候……')
     : upgradePhase === 'installing' ? t('升级中…') : ''
   const versionLabel = {
-    idle: '', available: '', checking: t('检查中…'), installing: t('升级中…'),
+    idle: '', available: '', checking: '', installing: t('升级中…'),
     reconnecting: t('正在重连…'), success: t('升级完成'), partial: t('内核未更新'),
     failed: t('升级失败'), timeout: t('升级超时'),
   }[versionPhase]
+  const [speedValue, speedUnit] = trafficRate ? fmtBytes(trafficRate.rate).split(' ') : ['—', '']
   const subImportName = state.settings.domain || 'SingGate'
   const subImportURL = state.sub_url
     ? state.sub_import_url ||
@@ -1247,23 +1249,22 @@ export function App() {
                 {/* Traffic */}
                 <div data-glass-host={glass ? '' : undefined} className="sg-rail-cell sg-traffic">
                   {glass && <PanelLens tint={0.4} />}
-                  <TrafficTrace samples={samples} />
                   <div className="sg-rail-head">
                     <span className="sg-rail-title">
-                      <span className="sg-rail-icon is-blue"><ArrowUpDown size={14} /></span>
-                      <span className="sg-rail-label">{t('流量')}</span>
+                      <span className="sg-rail-icon is-blue"><ArrowDown size={14} /></span>
+                      <span className="sg-rail-label">{t('下行速度')}</span>
                     </span>
                   </div>
-                  <div className="sg-rail-main sg-rail-big font-mono tabular-nums" dir="ltr">
-                    {state.status.traffic_display || '0 B'}
+                  <div className="sg-speed" dir="ltr"
+                    title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
+                    <span>{speedValue}</span>
+                    {speedUnit && <span className="sg-speed-unit">{speedUnit}/s</span>}
                   </div>
-                  <div className="sg-rail-sub">
-                    <span>{t('下行速度')}</span>
-                    <bdi dir="ltr" className="sg-rail-sub-key tabular-nums"
-                      title={trafficRate ? t('最近 {n} 秒的平均速度', { n: trafficRate.seconds }) : undefined}>
-                      {trafficRate ? `${fmtBytes(trafficRate.rate)}/s` : '—'}
-                    </bdi>
+                  <div className="sg-traffic-total">
+                    <span>{t('总流量')}</span>
+                    <bdi dir="ltr">{state.status.traffic_display || '0 B'}</bdi>
                   </div>
+                  <TrafficTrace samples={samples} />
                 </div>
 
                 {/* Versions */}
@@ -1275,7 +1276,6 @@ export function App() {
                       <span className="sg-rail-icon is-slate"><Layers size={14} /></span>
                       <span className="sg-rail-label">{t('版本')}</span>
                     </span>
-                    <span className="sg-version-phase" data-phase={versionPhase} role="status">{versionLabel}</span>
                   </div>
                   <div className="sg-ver-stack">
                     <div className="sg-ver-row">
@@ -1287,6 +1287,7 @@ export function App() {
                     <div className="sg-ver-row">
                       <span className="sg-ver-k">{t('面板')}</span>
                       <span className="sg-ver-v" dir="ltr">v{installedVersion || state.version}</span>
+                      <span className="sg-version-phase" data-phase={versionPhase} role="status">{versionLabel}</span>
                       {versionPhase === 'available' && state.updates.panel.latest && (
                         <button
                           type="button"

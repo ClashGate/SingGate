@@ -4,9 +4,11 @@ This guide is for whoever maintains SingGate, agent or person. It records curren
 
 > **Keep this file.** Nothing imports it, so a cleanup may think it is unused; it is the only record of these decisions. Do not delete or move it. Keep it in English. Update it in the same commit as every version bump (status, owner decisions, and version table).
 
-## 0. Current status · 2027-01-01 · `v0.69-test.1`
+## 0. Current status · 2027-01-02 · `v0.69-test.1`
 
 ### Test branch changes
+
+- Desktop home cards: highlight the entire status card amber for startup, unknown state or partial node outages and red for a stopped/failed core or all configured live nodes down. Use download speed as the primary value, total traffic below and a separate chart column. Only the toolbar shows checking text. Keep upgrade feedback beside the panel version, clear of top-right notifications.
 
 - UI follow-up after 3defbde. Use a distinct layout for each theme across all three home cards. Keep separate animations by theme and metric. TrafficTrace uses the existing state poll and the latest five minutes of measured download rates. Stop motion at zero, clear on counter resets, logout or a minute without a sample. The version card and upgrade dialog share the task phase. Use the reported panel version on completion and distinguish core failure. Do not invent a progress percentage. Pause status motion unless running. Omit the mode badge. Show combined traffic and sampled download speed only. Keep status and version text unboxed across themes. The new decoration uses inline SVG in RailArt and CSS in studio.css. Default uses record rotation and lift, dark uses moving strokes and highlights, and liquid uses floating contours and spring transitions. Keep reduced-motion support and avoid new image assets. The owner wants brief checks for UI changes.
 - Production build and locale checks passed. Chromium with mock data covered desktop and mobile layouts. The regression harness passed 48 checks before the last empty-state and protocol hint edits. A repeat could not connect to the dev server. No deployment or new package for this follow-up.

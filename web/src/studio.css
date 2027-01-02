@@ -298,22 +298,43 @@ html[data-theme="dark"] {
 }
 
 /* The line follows actual sample timestamps. Only the highlight travels. */
-.sg-trace {
-  position: absolute;
-  z-index: -1;
-  inset: auto 3% 6% auto;
-  width: 46%;
-  max-height: 85%;
+/* Give the chart its own track so it never runs through the numbers. */
+html .sg-shell .sg-rail-cell.sg-traffic {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px;
+  justify-items: start;
+  text-align: start;
+  container-type: inline-size;
+}
+.sg-traffic > :is(.sg-rail-head,.sg-speed,.sg-traffic-total) { grid-column: 1; }
+.sg-speed, .sg-traffic-total {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sg-speed {
+  align-self: center;
+  color: var(--sg-rail-value);
+  font-size: clamp(23px, 10cqi, 32px);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+}
+.sg-speed-unit { font-size: 14px; letter-spacing: 0; color: var(--sg-accent-text); }
+.sg-traffic-total { font-size: 13px; color: var(--sg-text-secondary); }
+.sg-traffic-total bdi { color: var(--sg-text); font-weight: 550; }
+.sg-traffic .sg-trace {
+  grid-area: 1 / 2 / 4 / 3;
+  align-self: center;
+  width: 100%;
+  max-height: 100px;
   color: #316bd7;
   pointer-events: none;
 }
 html[data-theme="dark"] .sg-trace { color: #62dfff; }
-html[data-theme="liquid"] .sg-trace {
-  width: 32%;
-  color: #1851b9;
-  opacity: .74;
-  inset-inline-end: 1%;
-}
+html[data-theme="liquid"] .sg-trace { color: #1851b9; }
 .sg-flow, .sg-sample-ring { display: none; }
 .sg-version-phase {
   color: var(--sg-accent-text);
@@ -321,7 +342,7 @@ html[data-theme="liquid"] .sg-trace {
   font-weight: 600;
 }
 .sg-version-phase:empty { display: none; }
-.sg-rail-cell:has(.sg-version-phase:not(:empty)) .sg-rail-head { justify-self: stretch; }
+.sg-ver-row:has(.sg-version-phase:not(:empty)) { flex-wrap: wrap; row-gap: 3px; }
 .sg-art-version[data-phase="available"] { --cycle: 2.4s; opacity: .38; }
 .sg-art-version[data-phase="checking"] { --cycle: 1.9s; opacity: .5; }
 .sg-art-version[data-phase="installing"] { --cycle: 1.35s; opacity: .62; }
@@ -352,4 +373,21 @@ html[data-theme="liquid"] .sg-trace {
   html[data-theme="liquid"] .sg-sample-ring { display: block; animation: glass-ripple ease-out infinite; }
   .sg-art-version[data-phase="reconnecting"] { animation: sg-reconnect 1s ease-in-out infinite alternate; }
   .sg-art-version[data-phase="success"] path { animation: sg-check-in .4s var(--studio-ease); transform-origin: center; }
+}
+
+/* Alerts override the normal surface and its hover treatment in every theme. */
+html .sg-shell .sg-rail .sg-rail-cell:is(.tone-warn,.tone-bad) {
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--ink) 9%, var(--sg-surface)),
+    color-mix(in srgb, var(--ink) 20%, var(--sg-surface)));
+  border-color: color-mix(in srgb,var(--ink) 60%,var(--sg-border));
+  box-shadow: inset 4px 0 var(--ink), var(--sg-shadow-card);
+}
+html[data-theme="dark"] .sg-rail-cell.tone-bad { --ink: #ff8293; }
+html:not([data-theme="dark"]) .sg-rail-cell.tone-bad { --ink: #bf2348; }
+html .sg-shell .sg-rail-cell:is(.tone-warn,.tone-bad) :is(.sg-rail-big,.sg-rail-sub-key,.sg-rail-icon) {
+  color: var(--ink);
+}
+html[data-theme="liquid"] .sg-rail-cell:is(.tone-warn,.tone-bad) {
+  --glass-tint: color-mix(in srgb,var(--ink) 18%,white);
 }
